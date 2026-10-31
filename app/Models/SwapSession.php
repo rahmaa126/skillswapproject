@@ -11,13 +11,23 @@ class SwapSession extends Model
 {
     use HasFactory;
 
-    protected $guarded = ['id', 'pair_low_id', 'pair_high_id', 'active_flag', 'created_at', 'updated_at'];
+    protected $guarded = ['id', 'active_flag', 'created_at', 'updated_at'];
 
     protected $casts = [
         'accepted_at' => 'datetime',
         'expires_at' => 'datetime',
         'completed_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $model): void {
+            if ($model->requester_id && $model->partner_id) {
+                $model->pair_low_id = min((int) $model->requester_id, (int) $model->partner_id);
+                $model->pair_high_id = max((int) $model->requester_id, (int) $model->partner_id);
+            }
+        });
+    }
 
     public function requester(): BelongsTo
     {

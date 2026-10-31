@@ -3,13 +3,33 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert,
 
 const INITIAL_PARTNERS = [
   {
+    id: 101,
+    name: 'Dian Permata',
+    avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=200&auto=format&fit=crop&q=80',
+    rating: 4.95,
+    matchScore: 94,
+    teachSkill: 'Microsoft Excel & Pivot Table',
+    learnSkill: 'Desain Grafis Canva',
+    location: 'Bandung',
+  },
+  {
+    id: 102,
+    name: 'Bayu Nugroho',
+    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
+    rating: 4.90,
+    matchScore: 91,
+    teachSkill: 'Akuntansi Dasar & Pajak',
+    learnSkill: 'Bahasa Inggris Bisnis',
+    location: 'Jakarta Barat',
+  },
+  {
     id: 3,
     name: 'Siti Nurhaliza',
     avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&auto=format&fit=crop&q=80',
     rating: 5.0,
     matchScore: 96,
-    teachSkill: 'Figma UI/UX Design',
-    learnSkill: 'Laravel Framework',
+    teachSkill: 'Desain Grafis Canva & Photoshop',
+    learnSkill: 'Copywriting Iklan',
     location: 'Yogyakarta',
   },
   {
@@ -19,7 +39,7 @@ const INITIAL_PARTNERS = [
     rating: 4.8,
     matchScore: 88,
     teachSkill: 'React Native & Expo',
-    learnSkill: 'Python Machine Learning',
+    learnSkill: 'Video Editing CapCut',
     location: 'Surabaya',
   },
   {
@@ -29,7 +49,7 @@ const INITIAL_PARTNERS = [
     rating: 4.75,
     matchScore: 82,
     teachSkill: 'Bahasa Jepang (JLPT N2)',
-    learnSkill: 'Web Development Dasar',
+    learnSkill: 'Microsoft Excel Pemula',
     location: 'Jakarta Selatan',
   },
 ];
@@ -39,7 +59,7 @@ export default function ExploreScreen() {
   const [search, setSearch] = useState('');
   const [partners, setPartners] = useState(INITIAL_PARTNERS);
 
-  const categories = ['Semua', 'Web', 'Mobile', 'Design', 'AI', 'Bahasa', 'Musik'];
+  const categories = ['Semua', 'Akuntansi', 'Excel', 'Desain', 'Marketing', 'Bisnis', 'Bahasa', 'Teknologi', 'Musik'];
 
   const handleRequestSwap = (partnerName) => {
     Alert.alert(
@@ -55,10 +75,22 @@ export default function ExploreScreen() {
     );
   };
 
-  const filteredPartners = partners.filter(p =>
-    p.name.toLowerCase().includes(search.toLowerCase()) ||
-    p.teachSkill.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredPartners = partners.filter(p => {
+    const term = search.toLowerCase();
+    const matchesSearch = p.name.toLowerCase().includes(term) ||
+      p.teachSkill.toLowerCase().includes(term) ||
+      p.learnSkill.toLowerCase().includes(term);
+
+    if (!matchesSearch) return false;
+    if (selectedCategory === 'Semua') return true;
+    if (selectedCategory === 'Akuntansi') return p.teachSkill.includes('Akuntansi') || p.learnSkill.includes('Akuntansi');
+    if (selectedCategory === 'Excel') return p.teachSkill.includes('Excel') || p.learnSkill.includes('Excel');
+    if (selectedCategory === 'Desain') return p.teachSkill.includes('Desain') || p.teachSkill.includes('Figma') || p.learnSkill.includes('Desain');
+    if (selectedCategory === 'Marketing') return p.teachSkill.includes('Marketing') || p.learnSkill.includes('Copywriting');
+    if (selectedCategory === 'Bahasa') return p.teachSkill.includes('Bahasa') || p.learnSkill.includes('Bahasa') || p.learnSkill.includes('Inggris');
+    if (selectedCategory === 'Teknologi') return p.teachSkill.includes('React') || p.teachSkill.includes('Laravel') || p.learnSkill.includes('Web');
+    return true;
+  });
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>

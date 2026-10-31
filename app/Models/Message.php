@@ -25,4 +25,39 @@ class Message extends Model
     {
         return $this->belongsTo(User::class, 'sender_id');
     }
+
+    public function isImage(): bool
+    {
+        return $this->type === 'image';
+    }
+
+    public function isDocument(): bool
+    {
+        return $this->type === 'document' || $this->type === 'file';
+    }
+
+    public function isAudio(): bool
+    {
+        return $this->type === 'audio' || $this->type === 'voice';
+    }
+
+    public function isVideoCall(): bool
+    {
+        return $this->type === 'video_call';
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function getAttachmentAttribute(): ?array
+    {
+        if (in_array($this->type, ['image', 'document', 'file', 'audio', 'voice', 'video_call'], true)) {
+            $decoded = json_decode((string) $this->body, true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+
+        return null;
+    }
 }

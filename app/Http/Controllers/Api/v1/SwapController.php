@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api\v1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Conversation;
+use App\Models\Notification;
 use App\Models\Review;
+use App\Models\Skill;
 use App\Models\SwapMeeting;
 use App\Models\SwapSession;
 use App\Models\User;
@@ -25,6 +27,7 @@ class SwapController extends Controller
 
         $potentialPartners = User::where('id', '!=', $user->id)
             ->where('is_active', 1)
+            ->where('role', 'user')
             ->with(['teachSkills', 'learnSkills'])
             ->get()
             ->map(function ($partner) use ($learnSkillIds, $teachSkillIds) {
@@ -115,6 +118,20 @@ class SwapController extends Controller
             'expires_at' => now()->addDays(7),
         ]);
 
+        // Buat notifikasi untuk partner yang dituju
+        $partner = User::find($validated['partner_id']);
+        $partnerSkill = Skill::find($validated['partner_skill_id']);
+        $requesterSkill = Skill::find($validated['requester_skill_id']);
+
+        if ($partner && $partnerSkill && $requesterSkill) {
+            Notification::create([
+                'user_id' => $partner->id,
+                'title' => 'Ajakan Swap Skill Baru! 🤝',
+                'body' => "{$user->name} ingin bertukar keahlian denganmu! Ingin belajar {$partnerSkill->name} dan menawarkan {$requesterSkill->name}.",
+                'is_read' => 0,
+            ]);
+        }
+
         return response()->json([
             'status' => 'success',
             'message' => 'Permintaan tukar skill berhasil dikirim',
@@ -130,7 +147,7 @@ class SwapController extends Controller
             ->where('status', 'pending')
             ->firstOrFail();
 
-        DB::transaction(function () use ($swap) {
+        DB::transaction(function () use ($swap, $user) {
             // Buat percakapan jika belum ada
             $userOneId = min($swap->requester_id, $swap->partner_id);
             $userTwoId = max($swap->requester_id, $swap->partner_id);
@@ -170,6 +187,14 @@ class SwapController extends Controller
                     'proposed_by' => $swap->partner_id,
                 ]
             );
+
+            // Buat notifikasi persetujuan untuk Requester
+            Notification::create([
+                'user_id' => $swap->requester_id,
+                'title' => 'Ajakan Swap Disetujui! 🎉',
+                'body' => "{$user->name} telah menyetujui permintaan swap skill kamu! Ruang chat dan sesi belajar telah aktif.",
+                'is_read' => 0,
+            ]);
         });
 
         return response()->json([
@@ -181,12 +206,21 @@ class SwapController extends Controller
 
     public function rejectSwap(Request $request, int $id): JsonResponse
     {
+        $user = $request->user();
         $swap = SwapSession::where('id', $id)
-            ->where('partner_id', $request->user()->id)
+            ->where('partner_id', $user->id)
             ->where('status', 'pending')
             ->firstOrFail();
 
         $swap->update(['status' => 'rejected']);
+
+        // Buat notifikasi penolakan untuk Requester
+        Notification::create([
+            'user_id' => $swap->requester_id,
+            'title' => 'Permintaan Swap Ditolak',
+            'body' => "{$user->name} belum dapat menerima ajakan swap skill saat ini.",
+            'is_read' => 0,
+        ]);
 
         return response()->json([
             'status' => 'success',

@@ -28,4 +28,14 @@ class DiscoverPageTest extends TestCase
         $response->assertSee('Semua Level');
         $response->assertSee('Match Tertinggi');
     }
+
+    public function test_admin_and_super_admin_are_not_displayed_on_discover_page(): void
+    {
+        $response = $this->get(route('user.discover'));
+
+        $response->assertStatus(200);
+        $response->assertDontSee('Super Administrator');
+        $response->assertDontSee('admin_skillswap');
+        $response->assertDontSee('Admin SkillSwap');
+    }
 }

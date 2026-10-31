@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Discover Skills &amp; People - SkillSwap</title>
     <link rel="icon" type="image/png" href="{{ asset('images/logo-dark.png') }}">
     <!-- Google Fonts: Plus Jakarta Sans & Inter -->
@@ -857,10 +858,7 @@
             </div>
 
             <div class="topbar-right">
-                <div class="icon-btn" title="Notifikasi">
-                    <i class="fas fa-bell"></i>
-                    <span class="badge-dot"></span>
-                </div>
+                @include('partials.notification-dropdown')
                 <div class="icon-btn" title="Pengaturan">
                     <i class="fas fa-gear"></i>
                 </div>
@@ -1024,13 +1022,27 @@
                 @endforeach
 
                 <!-- Empty State -->
-                <div class="empty-state" id="emptyState">
+                <div class="empty-state" id="emptyState" @if($users->isEmpty()) style="display: block;" @endif>
                     <div class="empty-state-icon">
-                        <i class="fas fa-search-minus"></i>
+                        <i class="fas @if($users->isEmpty()) fa-users-slash @else fa-search-minus @endif"></i>
                     </div>
-                    <h3 class="empty-state-title">Tidak ada mitra yang cocok</h3>
-                    <p class="empty-state-desc">Coba sesuaikan kata kunci pencarian atau bersihkan filter yang aktif.</p>
-                    <button type="button" class="btn-reset-filters" onclick="resetFilters()">Reset Semua Filter</button>
+                    <h3 class="empty-state-title" id="emptyStateTitle">
+                        @if($users->isEmpty())
+                            Belum Ada Pengguna Lain Terdaftar
+                        @else
+                            Tidak ada mitra yang cocok
+                        @endif
+                    </h3>
+                    <p class="empty-state-desc" id="emptyStateDesc">
+                        @if($users->isEmpty())
+                            Saat ini belum ada pengguna reguler lain yang terdaftar. Ajak rekanmu bergabung di SkillSwap untuk mulai bertukar keahlian!
+                        @else
+                            Coba sesuaikan kata kunci pencarian atau bersihkan filter yang aktif.
+                        @endif
+                    </p>
+                    @if($users->isNotEmpty())
+                        <button type="button" class="btn-reset-filters" onclick="resetFilters()">Reset Semua Filter</button>
+                    @endif
                 </div>
             </div>
 
@@ -1064,12 +1076,14 @@
                     <label class="form-label">Skill yang Akan Kamu Ajarkan</label>
                     <select id="mySkillSelect" class="modal-select" required>
                         <option value="">Pilih Skill Kamu...</option>
-                        @if(isset($user) && $user && $user->teachSkills)
+                        @if(isset($user) && $user && $user->teachSkills && $user->teachSkills->isNotEmpty())
                             @foreach($user->teachSkills as $mySkill)
-                                <option value="{{ $mySkill->id }}">{{ $mySkill->name }} ({{ ucfirst($mySkill->pivot->level ?? '') }})</option>
+                                <option value="{{ $mySkill->id }}">{{ $mySkill->name }} ({{ ucfirst($mySkill->pivot->level ?? 'INTERMEDIATE') }})</option>
                             @endforeach
                         @else
-                            <option value="1">Laravel Framework (Intermediate)</option>
+                            @foreach($allSkills as $s)
+                                <option value="{{ $s->id }}">{{ $s->name }}</option>
+                            @endforeach
                         @endif
                     </select>
                 </div>
@@ -1199,10 +1213,12 @@
                     partnerSkillSelect.appendChild(opt);
                 });
             } else {
-                const opt = document.createElement('option');
-                opt.value = '1';
-                opt.textContent = 'Laravel Framework';
-                partnerSkillSelect.appendChild(opt);
+                @foreach($allSkills as $s)
+                    const opt{{ $s->id }} = document.createElement('option');
+                    opt{{ $s->id }}.value = '{{ $s->id }}';
+                    opt{{ $s->id }}.textContent = '{{ addslashes($s->name) }}';
+                    partnerSkillSelect.appendChild(opt{{ $s->id }});
+                @endforeach
             }
 
             swapModal.style.display = 'flex';
@@ -1212,11 +1228,62 @@
             swapModal.style.display = 'none';
         }
 
-        function handleSwapSubmit(e) {
+        async function handleSwapSubmit(e) {
             e.preventDefault();
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            const originalBtnHtml = submitBtn.innerHTML;
+
+            const partnerId = document.getElementById('partnerId').value;
+            const partnerSkillId = document.getElementById('partnerSkillSelect').value;
+            const requesterSkillId = document.getElementById('mySkillSelect').value;
+            const message = document.getElementById('swapMessage').value;
             const partnerName = document.getElementById('partnerNameDisplay').value;
-            alert(`🎉 Permintaan pertukaran skill berhasil diajukan ke ${partnerName}! Permintaan kamu telah dicatat.`);
-            closeSwapModal();
+
+            if (!partnerSkillId || !requesterSkillId) {
+                alert('Silakan pilih skill yang ingin dipelajari dan skill yang akan diajarkan.');
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Mengirim Ajakan...';
+
+            const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
+
+            try {
+                const response = await fetch('{{ route('user.swaps.request') }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': token,
+                    },
+                    body: JSON.stringify({
+                        partner_id: partnerId,
+                        partner_skill_id: partnerSkillId,
+                        requester_skill_id: requesterSkillId,
+                        message: message,
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.status === 'success') {
+                    alert(`🎉 Berhasil!\n\nPermintaan swap skill telah dikirimkan ke ${partnerName}.\nNotifikasi telah dikirimkan ke akun mitra untuk persetujuan.`);
+                    closeSwapModal();
+                    document.getElementById('swapMessage').value = '';
+                } else if (response.status === 401) {
+                    alert('Sesi login telah berakhir atau Anda belum login. Mengarahkan ke halaman login...');
+                    window.location.href = '{{ route('login') }}';
+                } else {
+                    alert(`⚠️ ${data.message || 'Gagal mengajukan pertukaran skill.'}`);
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Terjadi kesalahan jaringan saat mengirim permintaan swap.');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalBtnHtml;
+            }
         }
 
         // Close modal on click outside

@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Route;
 // ================= LANDING PAGE =================
 Route::get('/', function () {
     $stats = [
-        'total_users' => User::count(),
+        'total_users' => User::where('role', 'user')->count(),
         'total_skills' => Skill::count(),
         'completed_swaps' => SwapSession::where('status', 'completed')->count(),
         'total_xp_awarded' => XpTransaction::sum('amount'),
@@ -55,6 +55,24 @@ Route::get('/chat', [WebAuthController::class, 'chat'])
 Route::post('/chat/send', [WebAuthController::class, 'sendChatMessage'])
     ->name('user.chat.send');
 
+Route::post('/chat/video-call/initiate', [WebAuthController::class, 'initiateVideoCall'])
+    ->name('user.chat.videoCallInitiate');
+
+Route::get('/chat/video-call/incoming', [WebAuthController::class, 'checkIncomingCall'])
+    ->name('user.chat.videoCallIncoming');
+
+Route::get('/chat/video-call/{id}/status', [WebAuthController::class, 'getCallStatus'])
+    ->name('user.chat.videoCallStatus');
+
+Route::post('/chat/video-call/{id}/respond', [WebAuthController::class, 'respondVideoCall'])
+    ->name('user.chat.videoCallRespond');
+
+Route::post('/chat/video-call/{id}/ice-candidate', [WebAuthController::class, 'sendIceCandidate'])
+    ->name('user.chat.videoCallCandidate');
+
+Route::post('/chat/video-call/log', [WebAuthController::class, 'logVideoCall'])
+    ->name('user.chat.videoCallLog');
+
 Route::get('/chat/start/{userId}', [WebAuthController::class, 'startChat'])
     ->name('user.chat.start');
 
@@ -69,6 +87,19 @@ Route::post('/profile/skills', [WebAuthController::class, 'addUserSkill'])
 
 Route::delete('/profile/skills/{skillId}/{type}', [WebAuthController::class, 'removeUserSkill'])
     ->name('user.profile.removeSkill');
+
+// ================= SWAP REQUESTS & NOTIFICATIONS =================
+Route::post('/swaps/request', [WebAuthController::class, 'requestSwap'])
+    ->name('user.swaps.request');
+
+Route::post('/swaps/{id}/accept', [WebAuthController::class, 'acceptSwap'])
+    ->name('user.swaps.accept');
+
+Route::post('/swaps/{id}/reject', [WebAuthController::class, 'rejectSwap'])
+    ->name('user.swaps.reject');
+
+Route::post('/notifications/mark-all-read', [WebAuthController::class, 'markAllNotificationsRead'])
+    ->name('user.notifications.markAllRead');
 
 // ================= ADMIN PANEL (AdminLTE 3 + Hotwire Turbo + AJAX) =================
 Route::prefix('admin')->group(function () {

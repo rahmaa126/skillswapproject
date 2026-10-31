@@ -5,10 +5,13 @@ namespace App\Http\Controllers;
 use App\Mail\EmailVerificationMail;
 use App\Models\Badge;
 use App\Models\Battle;
+use App\Models\CallSession;
 use App\Models\Conversation;
 use App\Models\EmailVerificationCode;
 use App\Models\Message;
+use App\Models\Notification;
 use App\Models\Skill;
+use App\Models\SwapMeeting;
 use App\Models\SwapSession;
 use App\Models\User;
 use App\Models\UserSkill;
@@ -17,6 +20,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 
@@ -285,12 +289,13 @@ class WebAuthController extends Controller
             $currentTeachIds = [];
         }
 
-        // Ambil semua pengguna aktif
+        // Ambil semua pengguna aktif (khusus role pengguna reguler, tidak menampilkan admin / super admin)
         $users = User::where('is_active', 1)
+            ->where('role', 'user')
             ->when($currentUser, fn ($q) => $q->where('id', '!=', $currentUser->id))
             ->with(['teachSkills', 'learnSkills'])
             ->withCount('reviewsReceived')
-            ->orderByRaw("CASE WHEN username = 'user1' THEN 1 WHEN username = 'user2' THEN 2 WHEN username = 'alexrivers' THEN 3 ELSE 4 END, id ASC")
+            ->orderBy('id', 'ASC')
             ->get()
             ->map(function ($u) use ($currentLearnIds, $currentTeachIds, $currentUser) {
                 $teachIds = $u->teachSkills->pluck('id')->toArray();
@@ -314,9 +319,10 @@ class WebAuthController extends Controller
                 return $u;
             });
 
-        $totalUsersCount = User::where('is_active', 1)->count();
+        $totalUsersCount = User::where('is_active', 1)->where('role', 'user')->count();
         $allSkills = Skill::where('is_active', 1)->orderBy('name')->get();
         $locations = User::where('is_active', 1)
+            ->where('role', 'user')
             ->whereNotNull('location')
             ->where('location', '!=', '')
             ->distinct()
@@ -361,6 +367,7 @@ class WebAuthController extends Controller
             ->get();
 
         $potentialOpponents = User::where('is_active', 1)
+            ->where('role', 'user')
             ->when($currentUser, fn ($q) => $q->where('id', '!=', $currentUser->id))
             ->with(['teachSkills'])
             ->get();
@@ -491,11 +498,28 @@ class WebAuthController extends Controller
                         ->update(['read_at' => now()]);
                 }
             }
+
+            // Bersihkan sesi calling stale
+            CallSession::where('caller_id', $userId)
+                ->where('status', 'calling')
+                ->where('created_at', '<', now()->subSeconds(60))
+                ->update(['status' => 'missed', 'ended_at' => now()]);
+
+            // Hitung kuota panggilan harian (maksimal 2x/hari)
+            $todayCallsCount = CallSession::where('caller_id', $userId)
+                ->whereDate('created_at', today())
+                ->whereIn('status', ['calling', 'accepted', 'ended'])
+                ->count();
+            $dailyCallLimit = 2;
+            $remainingCalls = max(0, $dailyCallLimit - $todayCallsCount);
         } else {
             $conversations = collect();
             $activeConnections = collect();
             $selectedConversation = null;
             $activeMessages = collect();
+            $dailyCallLimit = 2;
+            $todayCallsCount = 0;
+            $remainingCalls = 2;
         }
 
         return view('user.chat', [
@@ -504,6 +528,9 @@ class WebAuthController extends Controller
             'activeConnections' => $activeConnections,
             'selectedConversation' => $selectedConversation,
             'activeMessages' => $activeMessages,
+            'dailyCallLimit' => $dailyCallLimit,
+            'todayCallsCount' => $todayCallsCount,
+            'remainingCalls' => $remainingCalls,
         ]);
     }
 
@@ -546,18 +573,105 @@ class WebAuthController extends Controller
 
         $validated = $request->validate([
             'conversation_id' => 'required|exists:conversations,id',
-            'body' => 'required|string|max:5000',
+            'body' => 'nullable|string|max:5000',
+            'type' => 'nullable|string|in:text,image,document,file,audio,voice,video_call',
+            'file' => 'nullable|file|max:20480',
+            'audio' => 'nullable|file|max:10240',
+            'duration' => 'nullable|integer',
         ]);
 
         $conversation = Conversation::where('id', $validated['conversation_id'])
             ->where(fn ($q) => $q->where('user_one_id', $currentUser->id)->orWhere('user_two_id', $currentUser->id))
             ->firstOrFail();
 
+        $type = $validated['type'] ?? 'text';
+        $body = $validated['body'] ?? '';
+
+        $uploadDir = public_path('uploads/chat');
+        if (! is_dir($uploadDir)) {
+            mkdir($uploadDir, 0755, true);
+        }
+
+        // 1. Handle File Attachment (Gambar atau Dokumen)
+        if ($request->hasFile('file')) {
+            $file = $request->file('file');
+            $originalName = $file->getClientOriginalName();
+            $mime = $file->getMimeType() ?: '';
+            $size = $file->getSize();
+            $extension = strtolower($file->getClientOriginalExtension());
+
+            $filename = 'att_'.time().'_'.uniqid().'.'.($extension ?: 'bin');
+            $file->move($uploadDir, $filename);
+
+            $isImage = str_starts_with($mime, 'image/') || in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'], true);
+            $type = $isImage ? 'image' : 'document';
+
+            $body = json_encode([
+                'url' => asset('uploads/chat/'.$filename),
+                'name' => $originalName,
+                'size' => $size,
+                'extension' => $extension,
+                'mime' => $mime,
+                'caption' => $validated['body'] ?? '',
+            ], JSON_UNESCAPED_SLASHES);
+        }
+        // 2. Handle Voice Note Audio
+        elseif ($request->hasFile('audio') || $type === 'audio' || $type === 'voice') {
+            $type = 'audio';
+            if ($request->hasFile('audio')) {
+                $audio = $request->file('audio');
+                $size = 0;
+                try {
+                    $size = (int) $audio->getSize();
+                } catch (\Throwable) {
+                    $size = 0;
+                }
+
+                $ext = $audio->getClientOriginalExtension() ?: 'webm';
+                $filename = 'vn_'.time().'_'.uniqid().'.'.$ext;
+                $targetPath = $uploadDir.'/'.$filename;
+                $audio->move($uploadDir, $filename);
+
+                if ($size === 0 && file_exists($targetPath)) {
+                    $size = (int) filesize($targetPath);
+                }
+
+                $duration = (int) ($request->input('duration', 0));
+                $body = json_encode([
+                    'url' => asset('uploads/chat/'.$filename),
+                    'name' => 'Voice Note',
+                    'duration' => $duration,
+                    'size' => $size,
+                ], JSON_UNESCAPED_SLASHES);
+            }
+        }
+        // 3. Handle Video Call
+        elseif ($type === 'video_call') {
+            $durationSeconds = (int) $request->input('duration_seconds', 0);
+            $minutes = floor($durationSeconds / 60);
+            $seconds = $durationSeconds % 60;
+
+            $body = json_encode([
+                'call_status' => $request->input('call_status', 'completed'),
+                'duration_seconds' => $durationSeconds,
+                'duration_formatted' => sprintf('%02d:%02d', $minutes, $seconds),
+                'room_id' => $request->input('room_id', 'room_'.$conversation->id),
+            ], JSON_UNESCAPED_SLASHES);
+        }
+
+        if (empty($body)) {
+            if ($request->wantsJson()) {
+                return response()->json(['error' => 'Pesan atau file tidak boleh kosong.'], 422);
+            }
+
+            return back()->withErrors(['body' => 'Pesan tidak boleh kosong.']);
+        }
+
         $message = Message::create([
             'conversation_id' => $conversation->id,
             'sender_id' => $currentUser->id,
-            'body' => $validated['body'],
-            'type' => 'text',
+            'body' => $body,
+            'type' => $type,
         ]);
 
         $conversation->update(['last_message_at' => now()]);
@@ -570,6 +684,316 @@ class WebAuthController extends Controller
         }
 
         return redirect()->route('user.chat', ['conversation_id' => $conversation->id]);
+    }
+
+    public function initiateVideoCall(Request $request): JsonResponse
+    {
+        /** @var User|null $currentUser */
+        $currentUser = Auth::user();
+        if (! $currentUser) {
+            return response()->json(['error' => 'Unauthenticated'], 401);
+        }
+
+        $validated = $request->validate([
+            'conversation_id' => 'required|exists:conversations,id',
+            'offer_sdp' => 'nullable|string',
+        ]);
+
+        $conversation = Conversation::where('id', $validated['conversation_id'])
+            ->where(fn ($q) => $q->where('user_one_id', $currentUser->id)->orWhere('user_two_id', $currentUser->id))
+            ->firstOrFail();
+
+        $partnerId = $conversation->user_one_id === $currentUser->id
+            ? $conversation->user_two_id
+            : $conversation->user_one_id;
+
+        $partner = User::findOrFail($partnerId);
+
+        // Tandai panggilan stale sebelumnya sebagai missed jika > 60 detik
+        CallSession::where('caller_id', $currentUser->id)
+            ->where('status', 'calling')
+            ->where('created_at', '<', now()->subSeconds(60))
+            ->update(['status' => 'missed', 'ended_at' => now()]);
+
+        // Cek kuota panggilan harian (maksimal 2 kali panggilan per hari)
+        $todayCallsCount = CallSession::where('caller_id', $currentUser->id)
+            ->whereDate('created_at', today())
+            ->whereIn('status', ['calling', 'accepted', 'ended'])
+            ->count();
+
+        if ($todayCallsCount >= 2) {
+            return response()->json([
+                'status' => 'error',
+                'error' => 'Batas panggilan harian tercapai. Anda hanya dapat melakukan 2 panggilan video per hari.',
+                'message' => 'Batas panggilan harian tercapai. Anda hanya dapat melakukan 2 panggilan video per hari.',
+                'today_calls_count' => $todayCallsCount,
+                'remaining_calls' => 0,
+            ], 422);
+        }
+
+        $call = CallSession::create([
+            'conversation_id' => $conversation->id,
+            'caller_id' => $currentUser->id,
+            'receiver_id' => $partner->id,
+            'room_id' => 'room_'.$conversation->id.'_'.time(),
+            'status' => 'calling',
+            'offer_sdp' => $validated['offer_sdp'] ?? null,
+            'started_at' => null,
+        ]);
+
+        Notification::create([
+            'user_id' => $partner->id,
+            'title' => 'Panggilan Video Masuk! 📹',
+            'body' => "{$currentUser->name} sedang memanggilmu untuk sesi Video Call.",
+            'is_read' => 0,
+        ]);
+
+        return response()->json([
+            'status' => 'success',
+            'call' => $call->load(['caller', 'receiver']),
+            'max_duration_seconds' => 1800,
+            'today_calls_count' => $todayCallsCount + 1,
+            'remaining_calls' => max(0, 2 - ($todayCallsCount + 1)),
+        ]);
+    }
+
+    public function checkIncomingCall(Request $request): JsonResponse
+    {
+        /** @var User|null $currentUser */
+        $currentUser = Auth::user();
+        if (! $currentUser) {
+            return response()->json(['incoming' => false]);
+        }
+
+        $call = CallSession::where('receiver_id', $currentUser->id)
+            ->where('status', 'calling')
+            ->where('created_at', '>=', now()->subSeconds(45))
+            ->with(['caller', 'conversation'])
+            ->latest('id')
+            ->first();
+
+        if ($call) {
+            return response()->json([
+                'incoming' => true,
+                'call' => [
+                    'id' => $call->id,
+                    'conversation_id' => $call->conversation_id,
+                    'room_id' => $call->room_id,
+                    'offer_sdp' => $call->offer_sdp,
+                    'caller' => [
+                        'id' => $call->caller->id,
+                        'name' => $call->caller->name,
+                        'avatar' => $call->caller->avatar,
+                    ],
+                ],
+            ]);
+        }
+
+        return response()->json(['incoming' => false]);
+    }
+
+    public function getCallStatus(Request $request, int $id): JsonResponse
+    {
+        /** @var User|null $currentUser */
+        $currentUser = Auth::user();
+        if (! $currentUser) {
+            return response()->json(['error' => 'Unauthenticated'], 401);
+        }
+
+        $call = CallSession::findOrFail($id);
+
+        if ($call->caller_id !== $currentUser->id && $call->receiver_id !== $currentUser->id) {
+            return response()->json(['error' => 'Forbidden'], 403);
+        }
+
+        // Auto-terminate jika panggilan ongoing telah mencapai limit 30 menit (1800 detik)
+        if ($call->status === 'accepted' && $call->started_at && now()->diffInSeconds($call->started_at) >= 1800) {
+            $call->update([
+                'status' => 'ended',
+                'ended_at' => now(),
+                'duration_seconds' => 1800,
+            ]);
+
+            $body = json_encode([
+                'call_status' => 'completed',
+                'duration_seconds' => 1800,
+                'duration_formatted' => '30:00',
+                'room_id' => $call->room_id,
+            ], JSON_UNESCAPED_SLASHES);
+
+            Message::create([
+                'conversation_id' => $call->conversation_id,
+                'sender_id' => $call->caller_id,
+                'body' => $body,
+                'type' => 'video_call',
+            ]);
+
+            $call->conversation->update(['last_message_at' => now()]);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'call_status' => $call->status,
+            'answer_sdp' => $call->answer_sdp,
+            'candidates' => $call->candidates,
+            'started_at' => $call->started_at,
+            'duration_seconds' => $call->duration_seconds,
+            'max_duration_seconds' => 1800,
+        ]);
+    }
+
+    public function respondVideoCall(Request $request, int $id): JsonResponse
+    {
+        /** @var User|null $currentUser */
+        $currentUser = Auth::user();
+        if (! $currentUser) {
+            return response()->json(['error' => 'Unauthenticated'], 401);
+        }
+
+        $validated = $request->validate([
+            'action' => 'required|in:accept,reject,end',
+            'answer_sdp' => 'nullable|string',
+            'duration_seconds' => 'nullable|integer',
+        ]);
+
+        $call = CallSession::findOrFail($id);
+
+        if ($call->caller_id !== $currentUser->id && $call->receiver_id !== $currentUser->id) {
+            return response()->json(['error' => 'Forbidden'], 403);
+        }
+
+        if ($validated['action'] === 'accept') {
+            $call->update([
+                'status' => 'accepted',
+                'started_at' => now(),
+                'answer_sdp' => $validated['answer_sdp'] ?? $call->answer_sdp,
+            ]);
+        } elseif ($validated['action'] === 'reject') {
+            $call->update([
+                'status' => 'rejected',
+                'ended_at' => now(),
+            ]);
+
+            $body = json_encode([
+                'call_status' => 'rejected',
+                'duration_seconds' => 0,
+                'duration_formatted' => '00:00',
+                'room_id' => $call->room_id,
+            ], JSON_UNESCAPED_SLASHES);
+
+            Message::create([
+                'conversation_id' => $call->conversation_id,
+                'sender_id' => $currentUser->id,
+                'body' => $body,
+                'type' => 'video_call',
+            ]);
+
+            $call->conversation->update(['last_message_at' => now()]);
+        } elseif ($validated['action'] === 'end') {
+            $duration = min((int) ($validated['duration_seconds'] ?? 0), 1800);
+            $call->update([
+                'status' => 'ended',
+                'ended_at' => now(),
+                'duration_seconds' => $duration,
+            ]);
+
+            $minutes = floor($duration / 60);
+            $seconds = $duration % 60;
+            $timeFormatted = sprintf('%02d:%02d', $minutes, $seconds);
+            $callStatus = $duration > 0 ? 'completed' : 'missed';
+
+            $body = json_encode([
+                'call_status' => $callStatus,
+                'duration_seconds' => $duration,
+                'duration_formatted' => $timeFormatted,
+                'room_id' => $call->room_id,
+            ], JSON_UNESCAPED_SLASHES);
+
+            Message::create([
+                'conversation_id' => $call->conversation_id,
+                'sender_id' => $currentUser->id,
+                'body' => $body,
+                'type' => 'video_call',
+            ]);
+
+            $call->conversation->update(['last_message_at' => now()]);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'call' => $call,
+        ]);
+    }
+
+    public function sendIceCandidate(Request $request, int $id): JsonResponse
+    {
+        /** @var User|null $currentUser */
+        $currentUser = Auth::user();
+        if (! $currentUser) {
+            return response()->json(['error' => 'Unauthenticated'], 401);
+        }
+
+        $validated = $request->validate([
+            'candidate' => 'required',
+        ]);
+
+        $call = CallSession::findOrFail($id);
+
+        $candidates = $call->candidates ?: [];
+        $candidates[] = [
+            'sender_id' => $currentUser->id,
+            'candidate' => $validated['candidate'],
+            'time' => now()->toISOString(),
+        ];
+
+        $call->update(['candidates' => $candidates]);
+
+        return response()->json(['status' => 'success']);
+    }
+
+    public function logVideoCall(Request $request): JsonResponse
+    {
+        /** @var User|null $currentUser */
+        $currentUser = Auth::user();
+        if (! $currentUser) {
+            return response()->json(['error' => 'Unauthenticated'], 401);
+        }
+
+        $validated = $request->validate([
+            'conversation_id' => 'required|exists:conversations,id',
+            'duration_seconds' => 'nullable|integer',
+            'status' => 'nullable|string',
+        ]);
+
+        $conversation = Conversation::where('id', $validated['conversation_id'])
+            ->where(fn ($q) => $q->where('user_one_id', $currentUser->id)->orWhere('user_two_id', $currentUser->id))
+            ->firstOrFail();
+
+        $duration = min((int) ($validated['duration_seconds'] ?? 0), 1800);
+        $minutes = floor($duration / 60);
+        $seconds = $duration % 60;
+        $timeFormatted = sprintf('%02d:%02d', $minutes, $seconds);
+
+        $body = json_encode([
+            'call_status' => $validated['status'] ?? 'completed',
+            'duration_seconds' => $duration,
+            'duration_formatted' => $timeFormatted,
+            'started_by' => $currentUser->name,
+        ], JSON_UNESCAPED_SLASHES);
+
+        $message = Message::create([
+            'conversation_id' => $conversation->id,
+            'sender_id' => $currentUser->id,
+            'body' => $body,
+            'type' => 'video_call',
+        ]);
+
+        $conversation->update(['last_message_at' => now()]);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => $message->load('sender'),
+        ]);
     }
 
     public function profile(Request $request): View
@@ -668,6 +1092,209 @@ class WebAuthController extends Controller
 
         return redirect()->route('user.profile')
             ->with('success', 'Keahlian berhasil dihapus.');
+    }
+
+    public function requestSwap(Request $request): JsonResponse|RedirectResponse
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+        if (! $user) {
+            if ($request->expectsJson()) {
+                return response()->json(['status' => 'error', 'message' => 'Silakan login terlebih dahulu untuk mengajukan swap.'], 401);
+            }
+
+            return redirect()->route('login')->with('info', 'Silakan login terlebih dahulu.');
+        }
+
+        $validated = $request->validate([
+            'partner_id' => 'required|integer|exists:users,id|different:'.$user->id,
+            'requester_skill_id' => 'required|integer|exists:skills,id',
+            'partner_skill_id' => 'required|integer|exists:skills,id',
+            'message' => 'nullable|string|max:1000',
+        ]);
+
+        $pairLow = min($user->id, (int) $validated['partner_id']);
+        $pairHigh = max($user->id, (int) $validated['partner_id']);
+
+        $existing = SwapSession::where('pair_low_id', $pairLow)
+            ->where('pair_high_id', $pairHigh)
+            ->whereIn('status', ['pending', 'accepted', 'ongoing'])
+            ->first();
+
+        if ($existing) {
+            $msg = 'Sudah ada sesi swap yang sedang aktif atau menunggu persetujuan antara kamu dan pengguna ini.';
+            if ($request->expectsJson()) {
+                return response()->json(['status' => 'error', 'message' => $msg], 422);
+            }
+
+            return back()->withErrors(['swap' => $msg]);
+        }
+
+        $partner = User::findOrFail($validated['partner_id']);
+        $partnerSkill = Skill::findOrFail($validated['partner_skill_id']);
+        $requesterSkill = Skill::findOrFail($validated['requester_skill_id']);
+
+        $swap = SwapSession::create([
+            'requester_id' => $user->id,
+            'partner_id' => $partner->id,
+            'requester_skill_id' => $requesterSkill->id,
+            'partner_skill_id' => $partnerSkill->id,
+            'message' => $validated['message'] ?: 'Hai, saya ingin mengajak swap skill dengan kamu!',
+            'status' => 'pending',
+            'expires_at' => now()->addDays(7),
+        ]);
+
+        Notification::create([
+            'user_id' => $partner->id,
+            'title' => 'Ajakan Swap Skill Baru! 🤝',
+            'body' => "{$user->name} ingin bertukar keahlian denganmu! Ingin belajar {$partnerSkill->name} dan menawarkan {$requesterSkill->name}.",
+            'is_read' => 0,
+        ]);
+
+        $successMsg = "Permintaan swap berhasil dikirim ke {$partner->name}! Notifikasi telah dikirimkan ke mitra untuk persetujuan.";
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'status' => 'success',
+                'message' => $successMsg,
+                'data' => $swap->load(['requester', 'partner', 'requesterSkill', 'partnerSkill']),
+            ], 201);
+        }
+
+        return back()->with('success', $successMsg);
+    }
+
+    public function acceptSwap(Request $request, int $id): JsonResponse|RedirectResponse
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+        if (! $user) {
+            if ($request->expectsJson()) {
+                return response()->json(['status' => 'error', 'message' => 'Unauthenticated.'], 401);
+            }
+
+            return redirect()->route('login');
+        }
+
+        $swap = SwapSession::where('id', $id)
+            ->where('partner_id', $user->id)
+            ->where('status', 'pending')
+            ->with(['requester', 'partner', 'requesterSkill', 'partnerSkill'])
+            ->firstOrFail();
+
+        DB::transaction(function () use ($swap, $user): void {
+            $userOneId = min($swap->requester_id, $swap->partner_id);
+            $userTwoId = max($swap->requester_id, $swap->partner_id);
+
+            $conversation = Conversation::firstOrCreate(
+                ['user_one_id' => $userOneId, 'user_two_id' => $userTwoId],
+                ['last_message_at' => now()]
+            );
+
+            $swap->update([
+                'status' => 'accepted',
+                'accepted_at' => now(),
+                'conversation_id' => $conversation->id,
+            ]);
+
+            SwapMeeting::firstOrCreate(
+                ['swap_id' => $swap->id, 'meeting_no' => 1],
+                [
+                    'teacher_id' => $swap->requester_id,
+                    'learner_id' => $swap->partner_id,
+                    'skill_id' => $swap->requester_skill_id,
+                    'status' => 'scheduled',
+                    'scheduled_at' => now()->addDay()->setHour(14)->setMinute(0),
+                    'proposed_by' => $swap->requester_id,
+                ]
+            );
+
+            SwapMeeting::firstOrCreate(
+                ['swap_id' => $swap->id, 'meeting_no' => 2],
+                [
+                    'teacher_id' => $swap->partner_id,
+                    'learner_id' => $swap->requester_id,
+                    'skill_id' => $swap->partner_skill_id,
+                    'status' => 'scheduled',
+                    'scheduled_at' => now()->addDays(2)->setHour(14)->setMinute(0),
+                    'proposed_by' => $swap->partner_id,
+                ]
+            );
+
+            Notification::create([
+                'user_id' => $swap->requester_id,
+                'title' => 'Ajakan Swap Disetujui! 🎉',
+                'body' => "{$user->name} telah menyetujui permintaan swap skill kamu! Ruang chat dan sesi belajar telah aktif.",
+                'is_read' => 0,
+            ]);
+        });
+
+        $msg = 'Permintaan swap berhasil disetujui! Sesi belajar dan ruang chat telah aktif.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'status' => 'success',
+                'message' => $msg,
+                'data' => $swap->fresh(['meetings.skill', 'conversation']),
+            ]);
+        }
+
+        return back()->with('success', $msg);
+    }
+
+    public function rejectSwap(Request $request, int $id): JsonResponse|RedirectResponse
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+        if (! $user) {
+            if ($request->expectsJson()) {
+                return response()->json(['status' => 'error', 'message' => 'Unauthenticated.'], 401);
+            }
+
+            return redirect()->route('login');
+        }
+
+        $swap = SwapSession::where('id', $id)
+            ->where('partner_id', $user->id)
+            ->where('status', 'pending')
+            ->firstOrFail();
+
+        $swap->update(['status' => 'rejected']);
+
+        Notification::create([
+            'user_id' => $swap->requester_id,
+            'title' => 'Permintaan Swap Ditolak',
+            'body' => "{$user->name} belum dapat menerima ajakan swap skill saat ini.",
+            'is_read' => 0,
+        ]);
+
+        $msg = 'Permintaan swap telah ditolak.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'status' => 'success',
+                'message' => $msg,
+            ]);
+        }
+
+        return back()->with('info', $msg);
+    }
+
+    public function markAllNotificationsRead(Request $request): JsonResponse|RedirectResponse
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+        if ($user) {
+            Notification::where('user_id', $user->id)
+                ->where('is_read', 0)
+                ->update(['is_read' => 1]);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json(['status' => 'success']);
+        }
+
+        return back();
     }
 
     public function logout(Request $request): RedirectResponse

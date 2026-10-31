@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Dashboard Pengguna - SkillSwap</title>
     <link rel="icon" type="image/png" href="{{ asset('images/logo-dark.png') }}">
     <!-- Google Fonts: Plus Jakarta Sans & Inter -->
@@ -526,10 +527,7 @@
             </div>
 
             <div class="topbar-right">
-                <div class="icon-btn" title="Notifikasi">
-                    <i class="fas fa-bell"></i>
-                    <span class="badge-dot"></span>
-                </div>
+                @include('partials.notification-dropdown')
                 <div class="icon-btn" title="Pengaturan">
                     <i class="fas fa-cog"></i>
                 </div>
@@ -544,6 +542,27 @@
 
         <!-- Content Area -->
         <div class="content-area">
+            @if(isset($pendingSwapRequests) && $pendingSwapRequests->isNotEmpty())
+                <div style="background: linear-gradient(135deg, rgba(124, 92, 255, 0.22), rgba(236, 72, 153, 0.22)); border: 1px solid rgba(124, 92, 255, 0.45); border-radius: 16px; padding: 1.1rem 1.4rem; margin-bottom: 1.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; box-shadow: 0 8px 24px rgba(124, 92, 255, 0.15);">
+                    <div style="display: flex; align-items: center; gap: 1rem;">
+                        <div style="width: 44px; height: 44px; border-radius: 12px; background: var(--primary); display: flex; align-items: center; justify-content: center; font-size: 1.3rem; color: #fff; flex-shrink: 0; box-shadow: 0 4px 12px rgba(124, 92, 255, 0.4);">
+                            <i class="fas fa-handshake"></i>
+                        </div>
+                        <div>
+                            <h4 style="font-size: 1.05rem; font-weight: 800; color: #fff; margin-bottom: 0.2rem;">
+                                {{ $pendingSwapRequests->count() }} Ajakan Swap Menunggu Persetujuan Kamu!
+                            </h4>
+                            <p style="font-size: 0.84rem; color: #cbd5e1; margin: 0;">
+                                Rekan belajar ingin bertukar keahlian denganmu. Buka notifikasi untuk meninjau dan menyetujui ajakan ini.
+                            </p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="toggleNotifDropdown(event)" style="background: #2fd8a0; color: #0c0822; border: none; padding: 0.55rem 1.1rem; border-radius: 10px; font-weight: 800; font-size: 0.85rem; cursor: pointer; display: flex; align-items: center; gap: 0.4rem; flex-shrink: 0;">
+                        <i class="fas fa-bell"></i> Lihat &amp; Setujui
+                    </button>
+                </div>
+            @endif
+
             <!-- Welcome Alert Banner -->
             <div class="alert-mint-banner">
                 <div style="display: flex; align-items: center;">

@@ -560,40 +560,58 @@
         </div>
         <div class="categories-grid">
             <div class="glass cat-card">
-                <div class="cat-icon"><i class="fas fa-code"></i></div>
-                <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem;">Web Development</h3>
-                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Laravel, Tailwind CSS, Vue.js, PHP, REST API.</p>
-                <span class="badge" style="background: rgba(99, 102, 241, 0.15); color: #a5b4fc; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.8rem;">4 Skill Aktif</span>
+                <div class="cat-icon" style="color: #10b981; background: rgba(16, 185, 129, 0.15);"><i class="fas fa-file-invoice-dollar"></i></div>
+                <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem;">Akuntansi &amp; Keuangan</h3>
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Excel Finansial, Siklus Pembukuan, Brevet Pajak A/B, Analisis Keuangan Bisnis.</p>
+                <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #6ee7b7; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.8rem;">6 Skill Aktif</span>
             </div>
             <div class="glass cat-card">
-                <div class="cat-icon" style="color: #06b6d4; background: rgba(6, 182, 212, 0.15);"><i class="fas fa-mobile-screen-button"></i></div>
-                <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem;">Mobile App Development</h3>
-                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">React Native, Expo SDK 58, Flutter &amp; Dart.</p>
-                <span class="badge" style="background: rgba(6, 182, 212, 0.15); color: #67e8f9; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.8rem;">2 Skill Aktif</span>
+                <div class="cat-icon" style="color: #059669; background: rgba(5, 150, 105, 0.15);"><i class="fas fa-table"></i></div>
+                <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem;">Microsoft Excel &amp; Admin</h3>
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">VLOOKUP, XLOOKUP, Pivot Table, Google Sheets, Word &amp; PPT Bisnis.</p>
+                <span class="badge" style="background: rgba(5, 150, 105, 0.15); color: #34d399; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.8rem;">6 Skill Aktif</span>
             </div>
             <div class="glass cat-card">
-                <div class="cat-icon" style="color: #ec4899; background: rgba(236, 72, 153, 0.15);"><i class="fas fa-pen-nib"></i></div>
-                <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem;">UI/UX &amp; Visual Design</h3>
-                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Figma Design System, Wireframing, 3D Blender.</p>
-                <span class="badge" style="background: rgba(236, 72, 153, 0.15); color: #f472b6; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.8rem;">2 Skill Aktif</span>
+                <div class="cat-icon" style="color: #ec4899; background: rgba(236, 72, 153, 0.15);"><i class="fas fa-palette"></i></div>
+                <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem;">Desain Grafis &amp; Video</h3>
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Canva, Photoshop, Illustrator Logo, Video Editing CapCut &amp; Premiere Pro.</p>
+                <span class="badge" style="background: rgba(236, 72, 153, 0.15); color: #f472b6; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.8rem;">11 Skill Aktif</span>
             </div>
             <div class="glass cat-card">
-                <div class="cat-icon" style="color: #8b5cf6; background: rgba(139, 92, 246, 0.15);"><i class="fas fa-brain"></i></div>
-                <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem;">Data Science &amp; AI</h3>
-                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Python Machine Learning, Pandas, AI Models.</p>
-                <span class="badge" style="background: rgba(139, 92, 246, 0.15); color: #c084fc; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.8rem;">1 Skill Aktif</span>
+                <div class="cat-icon" style="color: #f59e0b; background: rgba(245, 158, 11, 0.15);"><i class="fas fa-bullhorn"></i></div>
+                <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem;">Pemasaran &amp; Konten</h3>
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Social Media Management, Copywriting Iklan, Content Creator, Meta Ads &amp; SEO.</p>
+                <span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #fde68a; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.8rem;">8 Skill Aktif</span>
             </div>
             <div class="glass cat-card">
-                <div class="cat-icon" style="color: #fbbf24; background: rgba(251, 191, 36, 0.15);"><i class="fas fa-language"></i></div>
-                <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem;">Bahasa Asing</h3>
-                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Bahasa Jepang (JLPT), Business English Communication.</p>
-                <span class="badge" style="background: rgba(251, 191, 36, 0.15); color: #fde68a; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.8rem;">2 Skill Aktif</span>
+                <div class="cat-icon" style="color: #6366f1; background: rgba(99, 102, 241, 0.15);"><i class="fas fa-briefcase"></i></div>
+                <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem;">Bisnis, Manajemen &amp; Karir</h3>
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Kewirausahaan UMKM, Public Speaking, Pembuatan CV ATS &amp; Simulasi Interview.</p>
+                <span class="badge" style="background: rgba(99, 102, 241, 0.15); color: #a5b4fc; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.8rem;">5 Skill Aktif</span>
             </div>
             <div class="glass cat-card">
-                <div class="cat-icon" style="color: #10b981; background: rgba(16, 185, 129, 0.15);"><i class="fas fa-guitar"></i></div>
-                <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem;">Musik &amp; Kreatif</h3>
-                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Gitar Akustik, Fingerstyle, Audio Engineering.</p>
-                <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #6ee7b7; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.8rem;">1 Skill Aktif</span>
+                <div class="cat-icon" style="color: #3b82f6; background: rgba(59, 130, 246, 0.15);"><i class="fas fa-language"></i></div>
+                <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem;">Bahasa Asing &amp; Komunikasi</h3>
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">English Conversation, TOEFL/IELTS, Bahasa Jepang JLPT, Mandarin &amp; Korea.</p>
+                <span class="badge" style="background: rgba(59, 130, 246, 0.15); color: #93c5fd; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.8rem;">9 Skill Aktif</span>
+            </div>
+            <div class="glass cat-card">
+                <div class="cat-icon" style="color: #06b6d4; background: rgba(6, 182, 212, 0.15);"><i class="fas fa-camera"></i></div>
+                <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem;">Fotografi &amp; Videografi</h3>
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Foto Produk HP, Segitiga Eksposur Kamera DSLR/Mirrorless, Sinematografi B-roll.</p>
+                <span class="badge" style="background: rgba(6, 182, 212, 0.15); color: #67e8f9; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.8rem;">3 Skill Aktif</span>
+            </div>
+            <div class="glass cat-card">
+                <div class="cat-icon" style="color: #a855f7; background: rgba(168, 85, 247, 0.15);"><i class="fas fa-guitar"></i></div>
+                <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem;">Musik &amp; Audio</h3>
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Gitar Akustik &amp; Fingerstyle, Piano Pemula, Olah Vokal &amp; Podcast Mixing.</p>
+                <span class="badge" style="background: rgba(168, 85, 247, 0.15); color: #d8b4fe; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.8rem;">4 Skill Aktif</span>
+            </div>
+            <div class="glass cat-card">
+                <div class="cat-icon" style="color: #6366f1; background: rgba(99, 102, 241, 0.15);"><i class="fas fa-code"></i></div>
+                <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem;">IT &amp; Pemrograman</h3>
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Web Development (Laravel, Vue), Mobile Apps (React Native, Flutter), Data &amp; AI.</p>
+                <span class="badge" style="background: rgba(99, 102, 241, 0.15); color: #a5b4fc; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.8rem;">13 Skill Aktif</span>
             </div>
         </div>
     </section>

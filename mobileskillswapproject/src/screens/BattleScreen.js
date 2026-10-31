@@ -5,42 +5,42 @@ import { currentUser } from '../config/api';
 const SAMPLE_ROUNDS = [
   {
     round_no: 1,
-    skill: 'Laravel Framework',
-    question: 'Artisan command mana yang digunakan untuk menjalankan queue worker sebagai daemon background?',
+    skill: 'Microsoft Excel',
+    question: 'Fungsi Excel modern apa yang menggantikan VLOOKUP dengan kemampuan pencarian ke kiri maupun ke kanan secara fleksibel?',
     options: [
-      'php artisan queue:work',
-      'php artisan queue:listen',
-      'php artisan queue:restart',
-      'php artisan queue:process',
+      '=XLOOKUP()',
+      '=INDEX_MATCH()',
+      '=LOOKUP_EX()',
+      '=SEARCH()',
     ],
     correct_option: 0,
-    explanation: 'queue:work memproses job dalam queue worker sebagai daemon yang sangat efisien.',
+    explanation: 'XLOOKUP menggantikan VLOOKUP dan HLOOKUP tanpa batasan kolom pencarian harus di kiri.',
   },
   {
     round_no: 2,
-    skill: 'Laravel Framework',
-    question: 'Method Eloquent apa yang digunakan untuk mencegah N+1 query problem saat mengambil relasi?',
+    skill: 'Akuntansi Dasar',
+    question: 'Berdasarkan persamaan dasar akuntansi, rumus yang benar untuk posisi keuangan adalah?',
     options: [
-      'with()',
-      'load()',
-      'join()',
-      'has()',
+      'Aset = Liabilitas + Ekuitas',
+      'Aset = Liabilitas - Ekuitas',
+      'Liabilitas = Aset + Ekuitas',
+      'Ekuitas = Liabilitas + Aset',
     ],
     correct_option: 0,
-    explanation: 'Eager loading dengan with() mengambil data relasi dalam batch WHERE IN query.',
+    explanation: 'Persamaan dasar akuntansi adalah Aset = Liabilitas + Ekuitas (Kewajiban + Modal).',
   },
   {
     round_no: 3,
-    skill: 'Laravel Framework',
-    question: 'File konfigurasi apa di Laravel 11/12 yang digunakan untuk mendaftarkan middleware dan route exceptions?',
+    skill: 'Desain Grafis (Canva & Cetak)',
+    question: 'Format profil warna standar yang wajib digunakan saat mengekspor materi desain untuk dicetak fisik adalah?',
     options: [
-      'bootstrap/app.php',
-      'app/Http/Kernel.php',
-      'config/app.php',
-      'routes/api.php',
+      'CMYK (Cyan Magenta Yellow Black)',
+      'RGB (Red Green Blue)',
+      'HEX Code Color',
+      'HSL (Hue Saturation Lightness)',
     ],
     correct_option: 0,
-    explanation: 'Di arsitektur Laravel terbaru, konfigurasi middleware dipusatkan pada bootstrap/app.php.',
+    explanation: 'CMYK adalah standar model warna 4-tinta untuk percetakan fisik, sedangkan RGB untuk tampilan layar digital.',
   },
 ];
 
@@ -179,7 +179,7 @@ export default function BattleScreen() {
           <Text style={styles.searchingTitle}>Mencari Lawan Seimbang...</Text>
           <Text style={styles.searchingSub}>Menghubungkan ke lawan dengan Skill sama di Tier {user.xp_tier}</Text>
           <View style={styles.searchingBadge}>
-            <Text style={styles.searchingBadgeText}>Skill: Laravel Framework &bull; Tier {user.xp_tier}</Text>
+            <Text style={styles.searchingBadgeText}>Skill: Excel, Akuntansi & Desain &bull; Tier {user.xp_tier}</Text>
           </View>
         </View>
       )}
