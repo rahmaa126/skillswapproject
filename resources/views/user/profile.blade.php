@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Profil Pengguna - SkillSwap</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/logo-dark.png') }}">
+    <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <style>
+        :root {
+            --bg-main: #0c0822;
+            --bg-sidebar: #100b2c;
+            --bg-card: #15103a;
+            --bg-card-inner: #0d0928;
+            --bg-card-hover: #1c154a;
+            --border-card: rgba(255, 255, 255, 0.07);
+            --border-card-hover: rgba(124, 92, 255, 0.38);
+            
+            --primary: #7c5cff;
+            --primary-hover: #6c4af5;
+            --primary-light: rgba(124, 92, 255, 0.16);
+            --primary-border: rgba(124, 92, 255, 0.35);
+            
+            --accent: #2fd8a0;
+            --accent-light: rgba(47, 216, 160, 0.14);
+            --accent-border: rgba(47, 216, 160, 0.35);
+            
+            --warning: #f5b942;
+            --danger: #ff5c7a;
+            
+            --text-main: #ffffff;
+            --text-muted: #8e8bb3;
+            --text-sub: #b3aed8;
+            
+            --radius-card: 18px;
+            --radius-pill: 999px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+        }
+
+        /* ================= SIDEBAR ================= */
+        .user-sidebar {
+            width: 250px;
+            background-color: var(--bg-sidebar);
+            border-right: 1px solid var(--border-card);
+            display: flex;
+            flex-direction: column;
+            position: fixed;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            z-index: 100;
+        }
+
+        .user-brand {
+            padding: 1.25rem 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            border-bottom: 1px solid var(--border-card);
+            text-decoration: none;
+            color: #fff;
+        }
+        .user-brand-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, var(--primary), #ec4899);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            box-shadow: 0 4px 14px rgba(124, 92, 255, 0.35);
+        }
+        .user-brand-title {
+            font-size: 1.15rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+
+        .user-nav-list {
+            padding: 1rem 0.75rem;
+            list-style: none;
+            flex-grow: 1;
+        }
+        .user-nav-item {
+            margin-bottom: 4px;
+        }
+        .user-nav-link {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            padding: 0.72rem 1rem;
+            color: var(--text-muted);
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 0.9rem;
+            border-radius: 10px;
+            border: 1px solid transparent;
+            transition: all 0.2s ease;
+        }
+        .user-nav-link:hover {
+            color: #fff;
+            background: rgba(124, 92, 255, 0.08);
+        }
+        .user-nav-link.active {
+            color: #fff;
+            background: rgba(124, 92, 255, 0.16);
+            border-color: var(--primary-border);
+            box-shadow: 0 4px 14px rgba(124, 92, 255, 0.18);
+        }
+        .user-nav-link i {
+            width: 20px;
+            text-align: center;
+        }
+        .user-nav-link.active i {
+            color: var(--primary);
+        }
+
+        .user-sidebar-bottom {
+            padding: 1rem;
+            border-top: 1px solid var(--border-card);
+        }
+        .status-pill {
+            background: rgba(47, 216, 160, 0.08);
+            border: 1px solid var(--accent-border);
+            color: var(--accent);
+            padding: 0.55rem 0.9rem;
+            border-radius: var(--radius-pill);
+            font-size: 0.78rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+        }
+        .status-dot-pulse {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent);
+            box-shadow: 0 0 0 0 rgba(47, 216, 160, 0.7);
+            animation: pulse-dot 2s infinite;
+        }
+        @keyframes pulse-dot {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(47, 216, 160, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(47, 216, 160, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(47, 216, 160, 0); }
+        }
+
+        /* ================= MAIN CONTAINER ================= */
+        .user-main {
+            margin-left: 250px;
+            flex-grow: 1;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            width: calc(100% - 250px);
+        }
+
+        /* ================= TOPBAR ================= */
+        .user-topbar {
+            height: 68px;
+            padding: 0 2.25rem;
+            border-bottom: 1px solid var(--border-card);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            background: var(--bg-main);
+            z-index: 90;
+        }
+        .topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+        .topbar-avatar {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            border: 2px solid var(--primary);
+            object-fit: cover;
+            background: #1c154a;
+        }
+        .topbar-title {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+        }
+        .topbar-pill-lvl {
+            background: rgba(124, 92, 255, 0.22);
+            border: 1px solid var(--primary-border);
+            color: #d1c4ff;
+            font-size: 0.72rem;
+            font-weight: 800;
+            padding: 0.22rem 0.65rem;
+            border-radius: var(--radius-pill);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            letter-spacing: 0.03em;
+        }
+
+        .topbar-right {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        .icon-btn {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-card);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-muted);
+            cursor: pointer;
+            text-decoration: none;
+            position: relative;
+            transition: all 0.2s;
+        }
+        .icon-btn:hover {
+            color: #fff;
+            border-color: var(--primary-border);
+            background: rgba(124, 92, 255, 0.15);
+        }
+        .icon-btn .badge-dot {
+            position: absolute;
+            top: 7px;
+            right: 7px;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--danger);
+            box-shadow: 0 0 6px var(--danger);
+        }
+
+        /* ================= CONTENT AREA ================= */
+        .content-area {
+            padding: 2rem 2.25rem;
+            flex-grow: 1;
+        }
+
+        /* Profile Banner Card */
+        .profile-banner-card {
+            background: linear-gradient(135deg, rgba(21, 16, 58, 0.95), rgba(30, 23, 78, 0.9));
+            border: 1px solid var(--primary-border);
+            border-radius: var(--radius-card);
+            padding: 2rem;
+            margin-bottom: 2rem;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+        .profile-banner-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+        }
+        .profile-user-left {
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+        }
+        .profile-large-avatar-box {
+            position: relative;
+            width: 84px;
+            height: 84px;
+        }
+        .profile-large-avatar {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 3px solid var(--primary);
+            object-fit: cover;
+            box-shadow: 0 0 20px rgba(124, 92, 255, 0.4);
+        }
+        .profile-online-badge {
+            position: absolute;
+            bottom: 2px;
+            right: 2px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: var(--accent);
+            border: 3px solid var(--bg-card);
+        }
+        .profile-name {
+            font-size: 1.6rem;
+            font-weight: 900;
+            color: #fff;
+            letter-spacing: -0.02em;
+            margin-bottom: 0.25rem;
+        }
+        .profile-meta-row {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            font-size: 0.84rem;
+            color: var(--text-muted);
+            margin-bottom: 0.75rem;
+            flex-wrap: wrap;
+        }
+        .profile-meta-item {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+        .profile-pills-row {
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+            flex-wrap: wrap;
+        }
+        .pill-badge {
+            font-size: 0.74rem;
+            font-weight: 800;
+            padding: 0.28rem 0.75rem;
+            border-radius: var(--radius-pill);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+        .pill-purple { background: rgba(124, 92, 255, 0.2); border: 1px solid var(--primary-border); color: #d1c4ff; }
+        .pill-gold { background: rgba(245, 185, 66, 0.18); border: 1px solid rgba(245, 185, 66, 0.4); color: var(--warning); }
+        .pill-red { background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.35); color: #f87171; }
+        .pill-mint { background: rgba(47, 216, 160, 0.15); border: 1px solid var(--accent-border); color: var(--accent); }
+
+        .profile-bio-box {
+            margin-top: 1.25rem;
+            padding-top: 1.25rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            color: #c5c0e5;
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+
+        .profile-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        .btn-edit-profile {
+            background: var(--primary);
+            color: #fff;
+            border: none;
+            padding: 0.65rem 1.4rem;
+            border-radius: var(--radius-pill);
+            font-size: 0.85rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            box-shadow: 0 4px 14px rgba(124, 92, 255, 0.4);
+            transition: all 0.2s ease;
+            text-decoration: none;
+        }
+        .btn-edit-profile:hover {
+            background: var(--primary-hover);
+            transform: translateY(-1px);
+            color: #fff;
+        }
+        .btn-logout {
+            background: rgba(255, 92, 122, 0.12);
+            border: 1px solid rgba(255, 92, 122, 0.35);
+            color: var(--danger);
+            padding: 0.65rem 1.2rem;
+            border-radius: var(--radius-pill);
+            font-size: 0.85rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            transition: all 0.2s ease;
+        }
+        .btn-logout:hover {
+            background: var(--danger);
+            color: #fff;
+        }
+
+        /* 2-Column Layout */
+        .profile-grid {
+            display: grid;
+            grid-template-columns: 1.2fr 1fr;
+            gap: 1.5rem;
+            align-items: start;
+        }
+
+        .panel-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: var(--radius-card);
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            transition: border-color 0.2s;
+        }
+        .panel-card:hover {
+            border-color: var(--border-card-hover);
+        }
+        .panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1.25rem;
+        }
+        .panel-title {
+            font-size: 1.1rem;
+            font-weight: 800;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+        }
+        .btn-add-mini {
+            background: rgba(124, 92, 255, 0.15);
+            border: 1px solid var(--primary-border);
+            color: #d1c4ff;
+            padding: 0.35rem 0.85rem;
+            border-radius: var(--radius-pill);
+            font-size: 0.76rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            text-decoration: none;
+            transition: all 0.2s;
+        }
+        .btn-add-mini:hover {
+            background: var(--primary);
+            color: #fff;
+        }
+
+        /* Skill list pills */
+        .skill-chips-wrap {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.65rem;
+        }
+        .skill-chip-box {
+            background: var(--bg-card-inner);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 12px;
+            padding: 0.6rem 0.9rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.65rem;
+            transition: all 0.2s;
+        }
+        .skill-chip-box:hover {
+            border-color: var(--primary-border);
+        }
+        .skill-chip-name {
+            font-size: 0.86rem;
+            font-weight: 700;
+            color: #fff;
+        }
+        .skill-chip-lvl {
+            font-size: 0.68rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            padding: 0.15rem 0.5rem;
+            border-radius: var(--radius-pill);
+        }
+        .lvl-teach { background: rgba(124, 92, 255, 0.18); color: #d1c4ff; border: 1px solid var(--primary-border); }
+        .lvl-learn { background: rgba(47, 216, 160, 0.15); color: var(--accent); border: 1px solid var(--accent-border); }
+        .btn-chip-del {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 0.78rem;
+            padding: 2px 4px;
+            transition: color 0.15s;
+        }
+        .btn-chip-del:hover {
+            color: var(--danger);
+        }
+
+        /* Badges Shelf */
+        .badges-shelf-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 0.85rem;
+        }
+        .badge-shelf-item {
+            background: var(--bg-card-inner);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 14px;
+            padding: 1rem 0.75rem;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: all 0.2s;
+        }
+        .badge-shelf-item.unlocked {
+            border-color: rgba(245, 185, 66, 0.35);
+            background: rgba(245, 185, 66, 0.04);
+        }
+        .badge-shelf-item.locked {
+            opacity: 0.45;
+            filter: grayscale(0.8);
+        }
+        .badge-icon-circle {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.05);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.35rem;
+            margin-bottom: 0.55rem;
+            color: var(--warning);
+        }
+        .badge-shelf-name {
+            font-size: 0.8rem;
+            font-weight: 800;
+            color: #fff;
+            margin-bottom: 0.2rem;
+        }
+        .badge-shelf-desc {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            line-height: 1.3;
+        }
+
+        /* Gamification XP Progress */
+        .level-progress-box {
+            background: var(--bg-card-inner);
+            border-radius: 14px;
+            padding: 1.25rem;
+            margin-bottom: 1.25rem;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        .progress-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.84rem;
+            font-weight: 700;
+            margin-bottom: 0.65rem;
+        }
+        .progress-track {
+            background: rgba(255, 255, 255, 0.07);
+            height: 10px;
+            border-radius: var(--radius-pill);
+            overflow: hidden;
+            position: relative;
+        }
+        .progress-bar-fill {
+            height: 100%;
+            border-radius: var(--radius-pill);
+            background: linear-gradient(90deg, var(--primary), var(--accent));
+            transition: width 0.4s ease;
+        }
+
+        .stats-2x2-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.85rem;
+            margin-bottom: 1rem;
+        }
+        .stat-mini-card {
+            background: var(--bg-card-inner);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 1rem;
+        }
+        .stat-mini-label {
+            font-size: 0.68rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--text-muted);
+            margin-bottom: 0.25rem;
+        }
+        .stat-mini-val {
+            font-size: 1.35rem;
+            font-weight: 900;
+            color: #fff;
+        }
+
+        /* Audit Transactions List */
+        .tx-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.65rem;
+        }
+        .tx-item {
+            background: var(--bg-card-inner);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            padding: 0.7rem 0.9rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.82rem;
+        }
+        .tx-reason {
+            font-weight: 600;
+            color: #e0e7ff;
+        }
+        .tx-time {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+        }
+        .tx-amount {
+            color: var(--accent);
+            font-weight: 800;
+            white-space: nowrap;
+        }
+
+        /* Review Items */
+        .review-item {
+            background: var(--bg-card-inner);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 0.85rem 1rem;
+            margin-bottom: 0.75rem;
+        }
+        .review-user-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 0.4rem;
+        }
+        .review-reviewer {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-weight: 700;
+            font-size: 0.85rem;
+            color: #fff;
+        }
+        .review-reviewer img {
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+        }
+        .review-stars {
+            color: var(--warning);
+            font-size: 0.78rem;
+        }
+        .review-comment {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            line-height: 1.4;
+        }
+
+        /* Modal Styles */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(6, 4, 18, 0.85);
+            backdrop-filter: blur(8px);
+            z-index: 1000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+        .modal-card {
+            background: #140e36;
+            border: 1px solid var(--primary-border);
+            border-radius: 20px;
+            width: 100%;
+            max-width: 500px;
+            padding: 2rem;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.6);
+            position: relative;
+        }
+        .modal-close-btn {
+            position: absolute;
+            top: 1.25rem; right: 1.25rem;
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            font-size: 1.15rem;
+            cursor: pointer;
+        }
+        .modal-close-btn:hover { color: #fff; }
+        .modal-title {
+            font-size: 1.25rem;
+            font-weight: 800;
+            color: #fff;
+            margin-bottom: 0.4rem;
+        }
+        .modal-desc {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-bottom: 1.5rem;
+        }
+        .form-group {
+            margin-bottom: 1.15rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+        .form-label {
+            font-size: 0.72rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+        }
+        .form-input {
+            background: var(--bg-card-inner);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #fff;
+            border-radius: 10px;
+            padding: 0.65rem 0.9rem;
+            font-size: 0.85rem;
+            font-family: inherit;
+            outline: none;
+        }
+        .form-input:focus { border-color: var(--primary); }
+
+        /* Toast notification */
+        .toast-notification {
+            position: fixed;
+            bottom: 2rem; right: 2rem;
+            background: #17113e;
+            border: 1px solid var(--accent-border);
+            color: #fff;
+            padding: 1rem 1.4rem;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            z-index: 1100;
+        }
+
+        /* Footer */
+        .profile-footer {
+            margin-top: 2.5rem;
+            padding: 1.5rem 0 0.5rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+        .footer-links {
+            display: flex;
+            align-items: center;
+            gap: 1.25rem;
+        }
+        .footer-link {
+            color: var(--text-muted);
+            text-decoration: none;
+            transition: color 0.2s;
+        }
+        .footer-link:hover, .footer-link.active {
+            color: var(--primary);
+        }
+
+        @media (max-width: 992px) {
+            .user-sidebar { display: none; }
+            .user-main { margin-left: 0; width: 100%; }
+            .profile-grid { grid-template-columns: 1fr; }
+            .content-area { padding: 1.5rem 1.25rem; }
+            .user-topbar { padding: 0 1.25rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ================= LEFT SIDEBAR ================= -->
+    <aside class="user-sidebar">
+        <a href="{{ url('/') }}" class="user-brand">
+            <img src="{{ asset('images/logo-light.png') }}" alt="SkillSwap" style="height: 30px; width: auto; object-fit: contain; filter: drop-shadow(0 2px 8px rgba(124, 92, 255, 0.4));">
+            <span class="user-brand-title">Skill<span style="color: var(--primary);">Swap</span></span>
+        </a>
+
+        <ul class="user-nav-list">
+            <li class="user-nav-item">
+                <a href="{{ route('user.dashboard') }}" class="user-nav-link">
+                    <i class="fas fa-th-large"></i>
+                    <span>Dashboard</span>
+                </a>
+            </li>
+            <li class="user-nav-item">
+                <a href="{{ route('user.discover') }}" class="user-nav-link">
+                    <i class="fas fa-compass"></i>
+                    <span>Discover</span>
+                </a>
+            </li>
+            <li class="user-nav-item">
+                <a href="{{ route('user.battle') }}" class="user-nav-link">
+                    <i class="fas fa-bolt" style="color: var(--warning);"></i>
+                    <span>Skill Battle 1v1</span>
+                </a>
+            </li>
+            <li class="user-nav-item">
+                <a href="{{ route('user.chat') }}" class="user-nav-link">
+                    <i class="fas fa-comment-dots"></i>
+                    <span>Chat</span>
+                </a>
+            </li>
+            <li class="user-nav-item">
+                <a href="{{ route('user.profile') }}" class="user-nav-link active">
+                    <i class="fas fa-user"></i>
+                    <span>Profile</span>
+                </a>
+            </li>
+            @if(isset($user) && $user && $user->isAdmin())
+                <li class="user-nav-item" style="margin-top: 1rem;">
+                    <a href="{{ url('/admin') }}" class="user-nav-link" style="border: 1px dashed var(--primary-border); color: #c7b9ff;">
+                        <i class="fas fa-user-shield" style="color: var(--primary);"></i>
+                        <span>Admin Panel</span>
+                    </a>
+                </li>
+            @endif
+        </ul>
+
+        <div class="user-sidebar-bottom">
+            <div class="status-pill">
+                <span class="status-dot-pulse"></span>
+                <span>Database Terhubung</span>
+            </div>
+        </div>
+    </aside>
+
+    <!-- ================= MAIN SECTION ================= -->
+    <main class="user-main">
+        <!-- Topbar -->
+        <header class="user-topbar">
+            <div class="topbar-left">
+                <i class="fas fa-bars" style="color: var(--text-muted); cursor: pointer;" id="sidebarToggle"></i>
+                <img src="{{ $user->avatar ?? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80' }}" class="topbar-avatar" alt="Avatar">
+                <div class="topbar-title">
+                    <span>Profil &amp; Pengaturan Akun</span>
+                    <span class="topbar-pill-lvl">
+                        <i class="fas fa-bolt" style="color: var(--warning);"></i> LVL {{ $user->level ?? 1 }}
+                    </span>
+                </div>
+            </div>
+
+            <div class="topbar-right">
+                <div class="icon-btn" title="Notifikasi">
+                    <i class="fas fa-bell"></i>
+                    <span class="badge-dot"></span>
+                </div>
+                <div class="icon-btn" title="Pengaturan">
+                    <i class="fas fa-cog"></i>
+                </div>
+                <a href="{{ route('user.profile') }}" class="icon-btn" title="Profile Saya">
+                    <i class="fas fa-user"></i>
+                </a>
+            </div>
+        </header>
+
+        <!-- Content Area -->
+        <div class="content-area">
+            
+            @if(session('success'))
+                <div class="toast-notification" id="toastMsg">
+                    <i class="fas fa-check-circle" style="color: var(--accent); font-size: 1.2rem;"></i>
+                    <span>{{ session('success') }}</span>
+                </div>
+            @endif
+
+            <!-- Profile Banner Card -->
+            <div class="profile-banner-card">
+                <div class="profile-banner-top">
+                    <div class="profile-user-left">
+                        <div class="profile-large-avatar-box">
+                            <img src="{{ $user->avatar ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&auto=format&fit=crop&q=80' }}" class="profile-large-avatar" alt="Avatar">
+                            @if($user && $user->is_online)
+                                <span class="profile-online-badge"></span>
+                            @endif
+                        </div>
+                        <div>
+                            <h1 class="profile-name">{{ $user->name ?? 'Pengguna SkillSwap' }}</h1>
+                            <div class="profile-meta-row">
+                                <span class="profile-meta-item"><i class="fas fa-at"></i> {{ $user->username ?? 'user' }}</span>
+                                <span>&bull;</span>
+                                <span class="profile-meta-item"><i class="fas fa-envelope"></i> {{ $user->email ?? 'user@skillswap.id' }}</span>
+                                <span>&bull;</span>
+                                <span class="profile-meta-item"><i class="fas fa-map-marker-alt" style="color: var(--accent);"></i> {{ $user->location ?? 'Indonesia' }}</span>
+                            </div>
+
+                            <div class="profile-pills-row">
+                                <span class="pill-badge pill-purple"><i class="fas fa-star"></i> Level {{ $user->level ?? 1 }}</span>
+                                <span class="pill-badge pill-gold"><i class="fas fa-bolt"></i> Tier {{ $user->xp_tier ?? 0 }}</span>
+                                <span class="pill-badge pill-red"><i class="fas fa-fire"></i> Streak {{ $user->streak_count ?? 1 }} Hari</span>
+                                <span class="pill-badge pill-mint"><i class="fas fa-award"></i> Rating {{ number_format($user->rating ?? 5.0, 2) }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="profile-actions">
+                        <button type="button" class="btn-edit-profile" onclick="openEditProfileModal()">
+                            <i class="fas fa-user-edit"></i>
+                            <span>Edit Profil</span>
+                        </button>
+                        <form action="{{ route('logout') }}" method="POST" style="display: inline;">
+                            @csrf
+                            <button type="submit" class="btn-logout" title="Keluar">
+                                <i class="fas fa-sign-out-alt"></i> Logout
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="profile-bio-box">
+                    <i class="fas fa-quote-left" style="color: var(--primary); margin-right: 0.35rem; opacity: 0.7;"></i>
+                    {{ $user->bio ?? 'Member aktif SkillSwap siap bertukar keahlian dan belajar hal baru!' }}
+                </div>
+            </div>
+
+            <!-- Profile 2-Column Grid -->
+            <div class="profile-grid">
+                
+                <!-- LEFT COLUMN -->
+                <div>
+                    <!-- Teach Skills -->
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <i class="fas fa-chalkboard-teacher" style="color: var(--primary);"></i>
+                                <span>Keahlian yang Diajarkan</span>
+                                <span class="pill-badge pill-purple" style="font-size: 0.7rem;">{{ $user->teachSkills->count() ?? 0 }} Skill</span>
+                            </div>
+                            <button type="button" class="btn-add-mini" onclick="openAddSkillModal('teach')">
+                                <i class="fas fa-plus"></i> Tambah
+                            </button>
+                        </div>
+
+                        <div class="skill-chips-wrap">
+                            @forelse($user->teachSkills as $ts)
+                                <div class="skill-chip-box">
+                                    <span class="skill-chip-name">{{ $ts->name }}</span>
+                                    <span class="skill-chip-lvl lvl-teach">{{ strtoupper($ts->pivot->level ?? 'INTERMEDIATE') }}</span>
+                                    <form action="{{ route('user.profile.removeSkill', ['skillId' => $ts->id, 'type' => 'teach']) }}" method="POST" style="display: inline;" onsubmit="return confirm('Hapus keahlian ajar ini?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn-chip-del" title="Hapus"><i class="fas fa-times"></i></button>
+                                    </form>
+                                </div>
+                            @empty
+                                <div style="color: var(--text-muted); font-size: 0.85rem; padding: 1rem 0;">
+                                    Belum ada keahlian yang didaftarkan untuk diajarkan.
+                                </div>
+                            @endforelse
+                        </div>
+                    </div>
+
+                    <!-- Learn Skills -->
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <i class="fas fa-bullseye" style="color: var(--accent);"></i>
+                                <span>Target Keahlian yang Dipelajari</span>
+                                <span class="pill-badge pill-mint" style="font-size: 0.7rem;">{{ $user->learnSkills->count() ?? 0 }} Target</span>
+                            </div>
+                            <button type="button" class="btn-add-mini" onclick="openAddSkillModal('learn')">
+                                <i class="fas fa-plus"></i> Tambah
+                            </button>
+                        </div>
+
+                        <div class="skill-chips-wrap">
+                            @forelse($user->learnSkills as $ls)
+                                <div class="skill-chip-box">
+                                    <span class="skill-chip-name">{{ $ls->name }}</span>
+                                    <span class="skill-chip-lvl lvl-learn">{{ strtoupper($ls->pivot->level ?? 'BEGINNER') }}</span>
+                                    <form action="{{ route('user.profile.removeSkill', ['skillId' => $ls->id, 'type' => 'learn']) }}" method="POST" style="display: inline;" onsubmit="return confirm('Hapus target belajar ini?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn-chip-del" title="Hapus"><i class="fas fa-times"></i></button>
+                                    </form>
+                                </div>
+                            @empty
+                                <div style="color: var(--text-muted); font-size: 0.85rem; padding: 1rem 0;">
+                                    Belum ada keahlian yang ditargetkan untuk dipelajari.
+                                </div>
+                            @endforelse
+                        </div>
+                    </div>
+
+                    <!-- Badges Shelf -->
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <i class="fas fa-award" style="color: var(--warning);"></i>
+                                <span>Koleksi Lencana Kehormatan</span>
+                            </div>
+                        </div>
+
+                        <div class="badges-shelf-grid">
+                            @php
+                                $earnedBadgeIds = $user->badges->pluck('id')->toArray();
+                            @endphp
+                            @foreach($allBadges as $b)
+                                @php $isUnlocked = in_array($b->id, $earnedBadgeIds); @endphp
+                                <div class="badge-shelf-item {{ $isUnlocked ? 'unlocked' : 'locked' }}" title="{{ $b->description }}">
+                                    <div class="badge-icon-circle">
+                                        @if($b->criteria_key === 'battle_champ') 🏆
+                                        @elseif($b->criteria_key === 'top_mentor') ⭐
+                                        @elseif($b->criteria_key === 'streak_7') 🔥
+                                        @elseif($b->criteria_key === 'streak_30') ⚡
+                                        @else 🏅
+                                        @endif
+                                    </div>
+                                    <div class="badge-shelf-name">{{ $b->name }}</div>
+                                    <div class="badge-shelf-desc">{{ $b->description }}</div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RIGHT COLUMN -->
+                <div>
+                    <!-- Gamification & XP Progress -->
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <i class="fas fa-chart-line" style="color: var(--accent);"></i>
+                                <span>Gamifikasi &amp; Level XP</span>
+                            </div>
+                        </div>
+
+                        <div class="level-progress-box">
+                            @php
+                                $currentXp = $user->xp ?? 0;
+                                $progressInLevel = $currentXp % 100;
+                                $targetNext = 100;
+                            @endphp
+                            <div class="progress-header">
+                                <span>Progres Level {{ $user->level ?? 1 }}</span>
+                                <span style="color: var(--accent);">{{ $progressInLevel }} / {{ $targetNext }} XP</span>
+                            </div>
+                            <div class="progress-track">
+                                <div class="progress-bar-fill" style="width: {{ min(100, $progressInLevel) }}%;"></div>
+                            </div>
+                        </div>
+
+                        <div class="stats-2x2-grid">
+                            <div class="stat-mini-card">
+                                <div class="stat-mini-label">Total XP Terkumpul</div>
+                                <div class="stat-mini-val" style="color: #d1c4ff;">{{ $user->xp ?? 0 }} XP</div>
+                            </div>
+                            <div class="stat-mini-card">
+                                <div class="stat-mini-label">Swap Berhasil</div>
+                                <div class="stat-mini-val" style="color: var(--accent);">{{ $user->total_swaps ?? 0 }} Sesi</div>
+                            </div>
+                            <div class="stat-mini-card">
+                                <div class="stat-mini-label">Streak Terpanjang</div>
+                                <div class="stat-mini-val" style="color: #f87171;">🔥 {{ $user->longest_streak ?? 1 }} Hari</div>
+                            </div>
+                            <div class="stat-mini-card">
+                                <div class="stat-mini-label">Tier Arena Battle</div>
+                                <div class="stat-mini-val" style="color: var(--warning);">Tier {{ $user->xp_tier ?? 0 }}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- XP Transactions Audit Log -->
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <i class="fas fa-history" style="color: var(--primary);"></i>
+                                <span>Audit Transaksi XP Terbaru</span>
+                            </div>
+                        </div>
+
+                        <div class="tx-list">
+                            @forelse($user->xpTransactions as $tx)
+                                <div class="tx-item">
+                                    <div>
+                                        <div class="tx-reason">{{ $tx->reason }}</div>
+                                        <div class="tx-time">{{ $tx->created_at ? $tx->created_at->diffForHumans() : '' }}</div>
+                                    </div>
+                                    <div class="tx-amount">+{{ $tx->amount }} XP</div>
+                                </div>
+                            @empty
+                                <div style="color: var(--text-muted); font-size: 0.85rem; padding: 0.5rem 0;">
+                                    Belum ada transaksi XP tercatat.
+                                </div>
+                            @endforelse
+                        </div>
+                    </div>
+
+                    <!-- Reviews Received -->
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <i class="fas fa-star" style="color: var(--warning);"></i>
+                                <span>Ulasan dari Komunitas</span>
+                            </div>
+                        </div>
+
+                        <div>
+                            @forelse($user->reviewsReceived as $rev)
+                                <div class="review-item">
+                                    <div class="review-user-row">
+                                        <div class="review-reviewer">
+                                            <img src="{{ $rev->reviewer->avatar ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100' }}" alt="Avatar">
+                                            <span>{{ $rev->reviewer->name ?? 'Mitra' }}</span>
+                                        </div>
+                                        <div class="review-stars">
+                                            @for($i = 1; $i <= 5; $i++)
+                                                <i class="fas fa-star" style="{{ $i <= $rev->rating ? 'color: var(--warning);' : 'opacity: 0.2;' }}"></i>
+                                            @endfor
+                                        </div>
+                                    </div>
+                                    <div class="review-comment">"{{ $rev->comment }}"</div>
+                                </div>
+                            @empty
+                                <div style="color: var(--text-muted); font-size: 0.85rem; padding: 0.5rem 0;">
+                                    Belum ada ulasan yang diterima dari sesi pertukaran.
+                                </div>
+                            @endforelse
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- Footer -->
+            <footer class="profile-footer">
+                <div>
+                    &copy; 2026 <strong>SkillSwap</strong> &bull; Platform Pertukaran Skill dengan Gamifikasi.
+                </div>
+                <div class="footer-links">
+                    <a href="{{ route('user.dashboard') }}" class="footer-link">Dashboard</a>
+                    <a href="{{ route('user.discover') }}" class="footer-link">Discover</a>
+                    <a href="{{ route('user.battle') }}" class="footer-link">Battle 1v1</a>
+                    <a href="{{ route('user.chat') }}" class="footer-link">Chat</a>
+                    <a href="{{ route('user.profile') }}" class="footer-link active">Profile</a>
+                </div>
+            </footer>
+
+        </div>
+    </main>
+
+    <!-- ================= MODAL: EDIT PROFIL ================= -->
+    <div class="modal-overlay" id="editProfileModal">
+        <div class="modal-card">
+            <button type="button" class="modal-close-btn" onclick="closeEditProfileModal()">&times;</button>
+            <h2 class="modal-title">
+                <i class="fas fa-user-edit" style="color: var(--primary);"></i>
+                Edit Informasi Profil
+            </h2>
+            <p class="modal-desc">Perbarui data diri, lokasi, kontak, dan bio kamu di SkillSwap.</p>
+
+            <form action="{{ route('user.profile.update') }}" method="POST">
+                @csrf
+                <div class="form-group">
+                    <label class="form-label">NAMA LENGKAP</label>
+                    <input type="text" name="name" class="form-input" value="{{ $user->name }}" required>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">LOKASI / KOTA</label>
+                    <input type="text" name="location" class="form-input" value="{{ $user->location }}" placeholder="Contoh: Bandung, Indonesia">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">NOMOR TELEPON / WHATSAPP</label>
+                    <input type="text" name="phone" class="form-input" value="{{ $user->phone }}" placeholder="Contoh: 08123456789">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">URL FOTO AVATAR</label>
+                    <input type="url" name="avatar" class="form-input" value="{{ $user->avatar }}" placeholder="https://images.unsplash.com/...">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">BIO SINGKAT</label>
+                    <textarea name="bio" class="form-input" rows="3" style="resize: none;">{{ $user->bio }}</textarea>
+                </div>
+
+                <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.5rem;">
+                    <button type="button" class="btn-logout" style="border-color: rgba(255,255,255,0.2); color: #fff; background: transparent;" onclick="closeEditProfileModal()">Batal</button>
+                    <button type="submit" class="btn-edit-profile">
+                        <i class="fas fa-save"></i> Simpan Perubahan
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= MODAL: TAMBAH SKILL ================= -->
+    <div class="modal-overlay" id="addSkillModal">
+        <div class="modal-card">
+            <button type="button" class="modal-close-btn" onclick="closeAddSkillModal()">&times;</button>
+            <h2 class="modal-title" id="addSkillModalTitle">
+                <i class="fas fa-plus-circle" style="color: var(--primary);"></i>
+                Tambah Keahlian
+            </h2>
+            <p class="modal-desc" id="addSkillModalDesc">Pilih keahlian dan tingkat kemahiranmu.</p>
+
+            <form action="{{ route('user.profile.addSkill') }}" method="POST">
+                @csrf
+                <input type="hidden" name="type" id="skillTypeInput" value="teach">
+
+                <div class="form-group">
+                    <label class="form-label">PILIH KEAHLIAN / SKILL</label>
+                    <select name="skill_id" class="form-input" required>
+                        <option value="">-- Pilih Skill --</option>
+                        @foreach($allSkills as $s)
+                            <option value="{{ $s->id }}">{{ $s->name }} ({{ $s->category->name ?? 'Umum' }})</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">TINGKAT KEMAHIRAN (LEVEL)</label>
+                    <select name="level" class="form-input" required>
+                        <option value="beginner">Beginner (Pemula)</option>
+                        <option value="intermediate" selected>Intermediate (Menengah)</option>
+                        <option value="advanced">Advanced (Mahir / Pro)</option>
+                    </select>
+                </div>
+
+                <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.5rem;">
+                    <button type="button" class="btn-logout" style="border-color: rgba(255,255,255,0.2); color: #fff; background: transparent;" onclick="closeAddSkillModal()">Batal</button>
+                    <button type="submit" class="btn-edit-profile">
+                        <i class="fas fa-check"></i> Tambahkan
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function openEditProfileModal() {
+            document.getElementById('editProfileModal').style.display = 'flex';
+        }
+        function closeEditProfileModal() {
+            document.getElementById('editProfileModal').style.display = 'none';
+        }
+
+        function openAddSkillModal(type) {
+            document.getElementById('skillTypeInput').value = type;
+            const title = document.getElementById('addSkillModalTitle');
+            const desc = document.getElementById('addSkillModalDesc');
+            if (type === 'teach') {
+                title.innerHTML = '<i class="fas fa-chalkboard-teacher" style="color: var(--primary);"></i> Tambah Keahlian Ajar';
+                desc.textContent = 'Pilih keahlian yang ingin kamu ajarkan kepada rekan komunitas SkillSwap.';
+            } else {
+                title.innerHTML = '<i class="fas fa-bullseye" style="color: var(--accent);"></i> Tambah Target Belajar';
+                desc.textContent = 'Pilih keahlian yang ingin kamu pelajari dari partner pertukaran skill.';
+            }
+            document.getElementById('addSkillModal').style.display = 'flex';
+        }
+        function closeAddSkillModal() {
+            document.getElementById('addSkillModal').style.display = 'none';
+        }
+
+        // Auto hide toast
+        setTimeout(() => {
+            const toast = document.getElementById('toastMsg');
+            if (toast) toast.style.display = 'none';
+        }, 4000);
+
+        // Close modal on click outside
+        window.addEventListener('click', (e) => {
+            if (e.target.classList.contains('modal-overlay')) {
+                e.target.style.display = 'none';
+            }
+        });
+    </script>
+</body>
+</html>
+
