@@ -7,7 +7,6 @@ echo   Menjalankan Metro Bundler...
 echo   Scan QR Code yang muncul menggunakan aplikasi Expo Go di HP!
 echo ============================================================
 echo.
-cd mobileskillswapproject
+cd /d "%~dp0mobile"
 npx expo start -c
 pause
-

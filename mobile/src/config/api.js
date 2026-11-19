@@ -1,0 +1,616 @@
+// SkillSwap Mobile API & State Gateway (Synced with Laravel Backend & MySQL DB)
+// Host IP: 192.168.1.9:8000
+
+export const API_BASE_URL = 'http://192.168.1.4:8000/api/v1';
+
+// Real users directly retrieved from database db_skillswap2.users
+export const REGISTERED_USERS = [
+  {
+    id: 52,
+    name: 'Rahma',
+    username: 'rahma',
+    email: 'rahmawatiauliya32@gmail.com',
+    password: 'password',
+    role: 'user',
+    location: 'KABUPATEN KARAWANG',
+    bio: 'Penggemar desain grafis & template visual Canva. Sedang antusias mempelajari Bahasa Jepang (JLPT N5-N2).',
+    level: 1,
+    xp: 0,
+    xp_tier: 50,
+    streak_count: 5,
+    longest_streak: 12,
+    rating: 5.0,
+    total_swaps: 1,
+    can_battle: true,
+    avatar:
+      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
+    teachSkills: ['Desain Grafis Canva'],
+    learnSkills: ['Bahasa Jepang (JLPT N5-N2)'],
+    primaryTeachSkillId: 36,
+    primaryLearnSkillId: 55,
+  },
+  {
+    id: 83,
+    name: 'Wati',
+    username: 'wati',
+    email: 'rahmawati.auliya.fict@krw.horizon.ac.id',
+    password: 'password',
+    role: 'user',
+    location: 'Tangerang',
+    bio: 'Praktisi tata kelola administrasi perkantoran, arsip digital, & surat resmi. Ingin mendalami percakapan Bahasa Inggris.',
+    level: 1,
+    xp: 0,
+    xp_tier: 50,
+    streak_count: 4,
+    longest_streak: 9,
+    rating: 4.95,
+    total_swaps: 1,
+    can_battle: true,
+    avatar:
+      'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=200&auto=format&fit=crop&q=80',
+    teachSkills: ['Administrasi Perkantoran & Arsip Digital'],
+    learnSkills: ['Bahasa Inggris Percakapan Sehari-hari'],
+    primaryTeachSkillId: 35,
+    primaryLearnSkillId: 52,
+  },
+];
+
+// Active State
+export let currentUser = { ...REGISTERED_USERS[0] };
+export let authToken = null;
+export let isAuthenticated = true;
+
+const listeners = new Set();
+const authListeners = new Set();
+
+export const subscribeUserChange = (fn) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
+
+export const subscribeAuthChange = (fn) => {
+  authListeners.add(fn);
+  return () => authListeners.delete(fn);
+};
+
+export const setIsAuthenticated = (status) => {
+  isAuthenticated = status;
+  authListeners.forEach((fn) => fn(isAuthenticated));
+};
+
+export const setCurrentUser = (user) => {
+  if (user) {
+    if (user.rating !== undefined && user.rating !== null) {
+      user.rating = parseFloat(user.rating) || 5.0;
+    }
+    currentUser = { ...currentUser, ...user };
+  }
+  listeners.forEach((fn) => fn(currentUser));
+};
+
+export const switchUser = async (userId) => {
+  const found = REGISTERED_USERS.find((u) => u.id === userId);
+  if (found) {
+    currentUser = { ...found };
+    authToken = null; // Clear previous token
+    // Attempt automatic login to acquire Sanctum token
+    try {
+      const loginRes = await apiFetch('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: found.email,
+          password: found.password || 'password',
+        }),
+      });
+      if (loginRes && loginRes.data && loginRes.data.token) {
+        authToken = loginRes.data.token;
+        if (loginRes.data.user) {
+          const apiUser = { ...loginRes.data.user };
+          if (apiUser.rating !== undefined && apiUser.rating !== null) {
+            apiUser.rating = parseFloat(apiUser.rating) || 5.0;
+          }
+          currentUser = { ...currentUser, ...apiUser };
+        }
+      }
+    } catch (e) {
+      // Offline fallback
+    }
+
+    listeners.forEach((fn) => fn(currentUser));
+  }
+};
+
+// Global Mobile State for Swaps & Call Limits (synced with db_skillswap2)
+export const mobileAppState = {
+  dailyCallLimit: 2,
+  remainingCalls: 2,
+  maxCallDurationSeconds: 1800, // 30 Menit limit
+  pendingSwapRequests: [],
+  activeSwaps: [
+    {
+      id: 14,
+      partner: REGISTERED_USERS[1], // Wati
+      partnerSkill: 'Administrasi Perkantoran & Arsip Digital',
+      mySkill: 'Desain Grafis Canva',
+      status: 'accepted',
+      progress: 'Sesi 1: Administrasi Perkantoran & Arsip Digital',
+      scheduleText: 'Hari ini, 14:00 WIB (Durasi 30 Menit)',
+    },
+  ],
+};
+
+// Universal API Client with Sanctum Auth Token Injection & Auto-Authentication
+export const ensureAuthToken = async () => {
+  if (authToken) return authToken;
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch(`${API_BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        email: currentUser.email,
+        password: currentUser.password || 'password',
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+    const data = await res.json().catch(() => ({}));
+    if (data && data.data && data.data.token) {
+      authToken = data.data.token;
+      return authToken;
+    }
+  } catch (e) {
+    console.warn('[Auto Auth] Could not reach backend login:', e.message);
+  }
+  return null;
+};
+
+export const apiFetch = async (endpoint, options = {}) => {
+  if (!authToken && !endpoint.startsWith('/auth')) {
+    await ensureAuthToken();
+  }
+  const url = `${API_BASE_URL}${endpoint}`;
+  try {
+    const timeoutDuration = options.isFormData ? 15000 : 7000;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutDuration);
+
+    const headers = {
+      Accept: 'application/json',
+      ...(options.headers || {}),
+    };
+
+    if (!options.isFormData) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    if (authToken) {
+      headers['Authorization'] = `Bearer ${authToken}`;
+    }
+
+    const fetchOptions = {
+      ...options,
+      headers,
+      signal: controller.signal,
+    };
+    delete fetchOptions.isFormData;
+
+    const res = await fetch(url, fetchOptions);
+    clearTimeout(timeoutId);
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, status: res.status, ...data };
+    }
+    return { ok: true, status: res.status, ...data };
+  } catch (err) {
+    console.warn(`[SkillSwap API Warning] (${url}):`, err.message);
+    return null;
+  }
+};
+
+// High-level API Service Handlers
+export const apiService = {
+  // Authentication
+  login: async (email, password) => {
+    const res = await apiFetch('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+    if (res && res.ok && res.data) {
+      if (res.data.token) {
+        authToken = res.data.token;
+      }
+      if (res.data.user) {
+        setCurrentUser(res.data.user);
+      }
+      setIsAuthenticated(true);
+      return {
+        success: true,
+        user: res.data.user,
+        message: res.message || 'Login berhasil',
+      };
+    }
+    // Fallback using real db users
+    const match = REGISTERED_USERS.find(
+      (u) => u.email.toLowerCase() === email.toLowerCase()
+    );
+    if (
+      match &&
+      (!password || password === 'password' || match.password === password)
+    ) {
+      setCurrentUser(match);
+      setIsAuthenticated(true);
+      return {
+        success: true,
+        user: match,
+        message: 'Login berhasil (Offline Mode)',
+      };
+    }
+    return {
+      success: false,
+      message: res?.message || 'Email atau kata sandi tidak cocok.',
+      errors: res?.errors || null,
+    };
+  },
+
+  register: async ({ name, email, password, location, bio }) => {
+    const res = await apiFetch('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name, email, password, location, bio }),
+    });
+    if (res && res.ok && res.data) {
+      if (res.data.token) {
+        authToken = res.data.token;
+      }
+      if (res.data.user) {
+        setCurrentUser(res.data.user);
+      }
+      setIsAuthenticated(true);
+      return {
+        success: true,
+        user: res.data.user,
+        message: res.message || 'Registrasi akun berhasil',
+      };
+    }
+    if (res && !res.ok) {
+      return {
+        success: false,
+        message: res.message || 'Gagal mendaftar akun.',
+        errors: res.errors || null,
+      };
+    }
+    const newUser = {
+      id: Date.now(),
+      name,
+      email,
+      username: email.split('@')[0],
+      location: location || 'Indonesia',
+      bio: bio || 'Pengguna baru SkillSwap Mobile.',
+      level: 1,
+      xp: 0,
+      xp_tier: 50,
+      streak_count: 0,
+      longest_streak: 0,
+      rating: 0,
+      avatar:
+        'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200',
+      teachSkills: ['Keahlian Baru'],
+      learnSkills: ['Keahlian Pilihan'],
+    };
+    setCurrentUser(newUser);
+    setIsAuthenticated(true);
+    return { success: true, user: newUser, message: 'Akun berhasil dibuat!' };
+  },
+
+  logout: async () => {
+    try {
+      await apiFetch('/auth/logout', { method: 'POST' });
+    } catch (e) {}
+    authToken = null;
+    setIsAuthenticated(false);
+    return { success: true };
+  },
+
+  // Swaps
+  getDiscoverUsers: async (search = '', skillId = '') => {
+    let url = '/users/discover';
+    const params = [];
+    if (search) params.push(`search=${encodeURIComponent(search)}`);
+    if (skillId) params.push(`skill_id=${encodeURIComponent(skillId)}`);
+    if (params.length > 0) url += `?${params.join('&')}`;
+    const res = await apiFetch(url);
+    return res && res.ok ? res.data : null;
+  },
+  getMatches: async () => {
+    const res = await apiFetch('/matches');
+    return res && res.ok ? res.data : null;
+  },
+  getSwaps: async () => {
+    const res = await apiFetch('/swaps');
+    return res && res.ok ? res.data : null;
+  },
+  sendSwapRequest: async (partnerId, reqSkillId, partnerSkillId, message) => {
+    const res = await apiFetch('/swaps/request', {
+      method: 'POST',
+      body: JSON.stringify({
+        partner_id: partnerId,
+        requester_skill_id: reqSkillId,
+        partner_skill_id: partnerSkillId,
+        message,
+      }),
+    });
+    return res;
+  },
+  acceptSwap: async (swapId) => {
+    const res = await apiFetch(`/swaps/${swapId}/accept`, { method: 'POST' });
+    return res;
+  },
+  rejectSwap: async (swapId) => {
+    const res = await apiFetch(`/swaps/${swapId}/reject`, { method: 'POST' });
+    return res;
+  },
+  submitSwapReview: async (swapId, rating, comment = '') => {
+    const res = await apiFetch(`/swaps/${swapId}/review`, {
+      method: 'POST',
+      body: JSON.stringify({ rating, comment }),
+    });
+    return res;
+  },
+
+  // Notifications
+  getNotifications: async () => {
+    const res = await apiFetch('/notifications');
+    return res && res.ok ? res : { unread_count: 0, data: [] };
+  },
+  markAllNotificationsRead: async () => {
+    const res = await apiFetch('/notifications/mark-all-read', { method: 'POST' });
+    return res;
+  },
+
+  // Profile & User Skills & Badges
+  updateProfile: async (payload) => {
+    const res = await apiFetch('/user/profile', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (res && res.ok && res.data && res.data.user) {
+      setCurrentUser(res.data.user);
+    }
+    return res;
+  },
+  getUserSkills: async () => {
+    const res = await apiFetch('/user/skills');
+    return res && res.ok ? res.data : null;
+  },
+  addUserSkill: async (skillId, type, level = 'beginner') => {
+    const res = await apiFetch('/user/skills', {
+      method: 'POST',
+      body: JSON.stringify({ skill_id: skillId, type, level }),
+    });
+    return res;
+  },
+  removeUserSkill: async (skillId, type) => {
+    const res = await apiFetch(`/user/skills/${skillId}/${type}`, {
+      method: 'DELETE',
+    });
+    return res;
+  },
+  getUserBadges: async () => {
+    const res = await apiFetch('/user/badges');
+    return res && res.ok ? res.data : [];
+  },
+
+  // 1v1 Battle Arena
+  joinBattleQueue: async (skillId) => {
+    const res = await apiFetch('/battles/queue/join', {
+      method: 'POST',
+      body: JSON.stringify({ skill_id: skillId }),
+    });
+    return res;
+  },
+  getBattleQueueStatus: async () => {
+    const res = await apiFetch('/battles/queue/status');
+    return res;
+  },
+  cancelBattleQueue: async () => {
+    const res = await apiFetch('/battles/queue/cancel', { method: 'POST' });
+    return res;
+  },
+  getBattleDetails: async (battleId) => {
+    const res = await apiFetch(`/battles/${battleId}`);
+    return res && res.ok ? res.data : null;
+  },
+  submitBattleAnswer: async (battleId, questionId, chosenOption, timeTakenMs = 0) => {
+    const res = await apiFetch(`/battles/${battleId}/answer`, {
+      method: 'POST',
+      body: JSON.stringify({
+        question_id: questionId,
+        chosen_option: chosenOption,
+        time_taken_ms: timeTakenMs,
+      }),
+    });
+    return res;
+  },
+  challengeBattle: async (skillId, opponentId) => {
+    const res = await apiFetch('/battles/challenge', {
+      method: 'POST',
+      body: JSON.stringify({ skill_id: skillId, opponent_id: opponentId }),
+    });
+    return res;
+  },
+  getBattleHistory: async () => {
+    const res = await apiFetch('/battles/history');
+    return res && res.ok ? res.data : [];
+  },
+
+  // Chat & Messaging
+  getConversations: async () => {
+    const res = await apiFetch('/conversations');
+    return res && res.ok ? res.data : null;
+  },
+  getMessages: async (conversationId) => {
+    const res = await apiFetch(`/conversations/${conversationId}/messages`);
+    return res && res.ok ? res.data : null;
+  },
+  sendMessage: async (conversationId, body, type = 'text') => {
+    const res = await apiFetch(`/conversations/${conversationId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ body, type }),
+    });
+    return res;
+  },
+  uploadMedia: async (conversationId, fileUri, mimeType, fileName, caption = '') => {
+    const formData = new FormData();
+    formData.append('file', {
+      uri: fileUri,
+      name: fileName || `file_${Date.now()}`,
+      type: mimeType || 'image/jpeg',
+    });
+    if (caption) {
+      formData.append('body', caption);
+    }
+    const res = await apiFetch(`/conversations/${conversationId}/messages`, {
+      method: 'POST',
+      body: formData,
+      isFormData: true,
+    });
+    return res;
+  },
+  uploadVoiceNote: async (conversationId, audioUri, durationSeconds = 5) => {
+    if (audioUri && (audioUri.startsWith('file:') || audioUri.startsWith('content:'))) {
+      const formData = new FormData();
+      formData.append('audio', {
+        uri: audioUri,
+        name: `voice_${Date.now()}.m4a`,
+        type: 'audio/m4a',
+      });
+      formData.append('type', 'audio');
+      formData.append('duration', String(durationSeconds));
+      const res = await apiFetch(`/conversations/${conversationId}/messages`, {
+        method: 'POST',
+        body: formData,
+        isFormData: true,
+      });
+      return res;
+    } else {
+      const sampleAudioUrl = audioUri || 'https://cdn.freesound.org/previews/274/274178_4486188-lq.mp3';
+      const payload = JSON.stringify({
+        url: sampleAudioUrl,
+        name: 'Voice Note',
+        duration: durationSeconds,
+      });
+      const res = await apiFetch(`/conversations/${conversationId}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({ body: payload, type: 'audio', duration: durationSeconds }),
+      });
+      return res;
+    }
+  },
+
+  // Video Call Signaling (Exact backend routes)
+  initiateVideoCall: async (conversationId) => {
+    const res = await apiFetch('/chat/video-call/initiate', {
+      method: 'POST',
+      body: JSON.stringify({ conversation_id: conversationId }),
+    });
+    return res;
+  },
+  checkIncomingCall: async () => {
+    const res = await apiFetch('/chat/video-call/incoming');
+    return res;
+  },
+  getCallStatus: async (callId) => {
+    const res = await apiFetch(`/chat/video-call/${callId}/status`);
+    return res;
+  },
+  respondVideoCall: async (callId, action, durationSeconds = 0) => {
+    const res = await apiFetch(`/chat/video-call/${callId}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({ action, duration_seconds: durationSeconds }),
+    });
+    return res;
+  },
+
+  // Skills
+  getSkills: async () => {
+    const res = await apiFetch('/skills');
+    return res && res.ok ? res.data : null;
+  },
+  getCategories: async () => {
+    const res = await apiFetch('/categories');
+    return res && res.ok ? res.data : null;
+  },
+
+  // Duolingo Practice Arena
+  getPracticeQuestions: async (skillId, skillName) => {
+    let url = '/practice/questions';
+    const params = [];
+    if (skillId) params.push(`skill_id=${encodeURIComponent(skillId)}`);
+    if (skillName) params.push(`skill_name=${encodeURIComponent(skillName)}`);
+    if (params.length > 0) url += `?${params.join('&')}`;
+    const res = await apiFetch(url);
+    if (res && res.questions && Array.isArray(res.questions)) {
+      return res;
+    }
+    return null;
+  },
+  claimPracticeXp: async (payload) => {
+    const res = await apiFetch('/practice/claim-xp', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (res && res.data) {
+      if (res.data.new_xp !== undefined) {
+        setCurrentUser({
+          ...currentUser,
+          xp: res.data.new_xp,
+          level: res.data.new_level,
+          xp_tier: res.data.xp_in_level,
+        });
+      }
+      return res.data;
+    }
+    return null;
+  },
+
+  // SwapBot AI Learning Assistant & Facilitator
+  evaluateSwapBot: async (conversationId, triggerType = null) => {
+    const res = await apiFetch(`/conversations/${conversationId}/swapbot/evaluate`, {
+      method: 'POST',
+      body: JSON.stringify({ trigger_type: triggerType }),
+    });
+    return res;
+  },
+  getSwapBotNotes: async (conversationId) => {
+    const res = await apiFetch(`/conversations/${conversationId}/swapbot/notes`);
+    return res && res.notes ? res.notes : [];
+  },
+  syncSwapBotSchedule: async (conversationId, scheduledDatetimeIso, reminderMinutes = 15) => {
+    const res = await apiFetch(`/conversations/${conversationId}/swapbot/sync-schedule`, {
+      method: 'POST',
+      body: JSON.stringify({
+        scheduled_datetime_iso: scheduledDatetimeIso,
+        reminder_minutes: reminderMinutes,
+      }),
+    });
+    return res;
+  },
+  completeSwapBotSession: async (conversationId, rating = 5, feedback = '') => {
+    const res = await apiFetch(`/conversations/${conversationId}/swapbot/complete-and-rate`, {
+      method: 'POST',
+      body: JSON.stringify({ rating, feedback }),
+    });
+    if (res && res.xp_awarded && currentUser) {
+      setCurrentUser({
+        ...currentUser,
+        xp: (currentUser.xp || 0) + res.xp_awarded,
+      });
+    }
+    return res;
+  },
+};

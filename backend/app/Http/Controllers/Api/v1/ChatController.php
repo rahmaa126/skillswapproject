@@ -1,0 +1,182 @@
+<?php
+
+namespace App\Http\Controllers\Api\v1;
+
+use App\Http\Controllers\Controller;
+use App\Models\Conversation;
+use App\Models\Message;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class ChatController extends Controller
+{
+    public function conversations(Request $request): JsonResponse
+    {
+        $userId = $request->user()->id;
+
+        $conversations = Conversation::where('user_one_id', $userId)
+            ->orWhere('user_two_id', $userId)
+            ->with([
+                'userOne',
+                'userTwo',
+                'messages' => fn ($q) => $q->latest()->limit(1),
+            ])
+            ->orderBy('last_message_at', 'desc')
+            ->get();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $conversations,
+        ]);
+    }
+
+    public function messages(Request $request, int $conversationId): JsonResponse
+    {
+        $userId = $request->user()->id;
+
+        $conversation = Conversation::where('id', $conversationId)
+            ->where(fn ($q) => $q->where('user_one_id', $userId)->orWhere('user_two_id', $userId))
+            ->firstOrFail();
+
+        $messages = Message::where('conversation_id', $conversation->id)
+            ->with('sender')
+            ->orderBy('created_at', 'asc')
+            ->get();
+
+        // Mark as read
+        Message::where('conversation_id', $conversation->id)
+            ->where('sender_id', '!=', $userId)
+            ->whereNull('read_at')
+            ->update(['read_at' => now()]);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $messages,
+        ]);
+    }
+
+    public function sendMessage(Request $request, int $conversationId): JsonResponse
+    {
+        $userId = $request->user()->id;
+
+        $conversation = Conversation::where('id', $conversationId)
+            ->where(fn ($q) => $q->where('user_one_id', $userId)->orWhere('user_two_id', $userId))
+            ->firstOrFail();
+
+        $validated = $request->validate([
+            'body' => 'nullable|string',
+            'type' => 'nullable|string|in:text,image,link,audio,voice,document,file,video_call,swapbot',
+            'file' => 'nullable|file|max:20480',
+            'audio' => 'nullable|file|max:10240',
+            'duration' => 'nullable|integer',
+            'duration_seconds' => 'nullable|integer',
+            'call_status' => 'nullable|string',
+        ]);
+
+        $type = $validated['type'] ?? 'text';
+        $body = $validated['body'] ?? '';
+
+        $uploadDir = public_path('uploads/chat');
+        if (! is_dir($uploadDir)) {
+            mkdir($uploadDir, 0755, true);
+        }
+
+        // 1. Handle File / Photo Attachment
+        if ($request->hasFile('file')) {
+            $file = $request->file('file');
+            $originalName = $file->getClientOriginalName();
+            $mime = $file->getMimeType() ?: '';
+            $size = $file->getSize();
+            $extension = strtolower($file->getClientOriginalExtension());
+
+            $filename = 'att_'.time().'_'.uniqid().'.'.($extension ?: 'bin');
+            $file->move($uploadDir, $filename);
+
+            $isImage = str_starts_with($mime, 'image/') || in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'], true);
+            $type = $isImage ? 'image' : 'document';
+
+            $body = json_encode([
+                'url' => asset('uploads/chat/'.$filename),
+                'name' => $originalName,
+                'size' => $size,
+                'extension' => $extension,
+                'mime' => $mime,
+                'caption' => $validated['body'] ?? '',
+            ], JSON_UNESCAPED_SLASHES);
+        }
+        // 2. Handle Voice Note Audio Recording
+        elseif ($request->hasFile('audio') || $type === 'audio' || $type === 'voice') {
+            $type = 'audio';
+            if ($request->hasFile('audio')) {
+                $audio = $request->file('audio');
+                $size = (int) $audio->getSize();
+                $ext = $audio->getClientOriginalExtension() ?: 'm4a';
+                $filename = 'vn_'.time().'_'.uniqid().'.'.$ext;
+                $audio->move($uploadDir, $filename);
+
+                $duration = (int) ($request->input('duration', 0));
+                $body = json_encode([
+                    'url' => asset('uploads/chat/'.$filename),
+                    'name' => 'Voice Note',
+                    'duration' => $duration,
+                    'size' => $size,
+                ], JSON_UNESCAPED_SLASHES);
+            }
+        }
+        // 3. Handle Video Call Summary
+        elseif ($type === 'video_call') {
+            $durationSeconds = (int) $request->input('duration_seconds', 0);
+            $minutes = floor($durationSeconds / 60);
+            $seconds = $durationSeconds % 60;
+
+            $body = json_encode([
+                'call_status' => $request->input('call_status', 'completed'),
+                'duration_seconds' => $durationSeconds,
+                'duration_formatted' => sprintf('%02d:%02d', $minutes, $seconds),
+                'room_id' => $request->input('room_id', 'room_'.$conversation->id),
+            ], JSON_UNESCAPED_SLASHES);
+        }
+
+        if (empty($body)) {
+            return response()->json(['status' => 'error', 'message' => 'Pesan atau berkas tidak boleh kosong.'], 422);
+        }
+
+        $message = Message::create([
+            'conversation_id' => $conversation->id,
+            'sender_id' => $userId,
+            'body' => $body,
+            'type' => $type,
+        ]);
+
+        $conversation->update(['last_message_at' => now()]);
+
+        // Auto-Trigger SwapBot AI Facilitator Evaluation
+        try {
+            $swapBotService = app(\App\Services\SwapBotService::class);
+            $botResult = $swapBotService->evaluate($conversation);
+            if (! empty($botResult['should_send_message']) || ! empty($botResult['should_speak'])) {
+                $botSenderId = ($conversation->user_two_id === $userId ? $conversation->user_one_id : $conversation->user_two_id);
+                $botText = $botResult['message'] ?? $botResult['chat_message'] ?? '';
+                $botResult['message'] = $botText;
+                $botResult['chat_message'] = $botText;
+                $botResult['should_speak'] = true;
+                $botResult['should_send_message'] = true;
+
+                Message::create([
+                    'conversation_id' => $conversation->id,
+                    'sender_id' => $botSenderId,
+                    'body' => json_encode($botResult, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                    'type' => 'swapbot',
+                ]);
+                $conversation->update(['last_message_at' => now()]);
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('SwapBot auto-eval notice in API: '.$e->getMessage());
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $message->load('sender'),
+        ], 201);
+    }
+}

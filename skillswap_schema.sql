@@ -360,6 +360,31 @@ CREATE TABLE messages (
     CONSTRAINT fk_messages_sender       FOREIGN KEY (sender_id)       REFERENCES users(id)         ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- WebRTC Video Call Sessions & Signaling (Aktif dipakai Web & Mobile)
+DROP TABLE IF EXISTS call_sessions;
+CREATE TABLE call_sessions (
+    id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    conversation_id  BIGINT UNSIGNED NOT NULL,
+    caller_id        BIGINT UNSIGNED NOT NULL,
+    receiver_id      BIGINT UNSIGNED NOT NULL,
+    room_id          VARCHAR(100)    NOT NULL,
+    status           ENUM('calling','accepted','rejected','ended','missed') NOT NULL DEFAULT 'calling',
+    started_at       DATETIME        NULL,
+    ended_at         DATETIME        NULL,
+    duration_seconds INT UNSIGNED    NULL,
+    offer_sdp        LONGTEXT        NULL,
+    answer_sdp       LONGTEXT        NULL,
+    candidates       JSON            NULL,
+    created_at       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_call_sessions_receiver_status (receiver_id, status),
+    KEY idx_call_sessions_conv_status (conversation_id, status),
+    CONSTRAINT fk_call_sessions_conversation FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
+    CONSTRAINT fk_call_sessions_caller       FOREIGN KEY (caller_id)       REFERENCES users(id)         ON DELETE CASCADE,
+    CONSTRAINT fk_call_sessions_receiver     FOREIGN KEY (receiver_id)     REFERENCES users(id)         ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- =====================================================
 -- 6. PERTUKARAN SKILL (tabel exchanges dihapus; cukup swap_sessions)
 -- =====================================================
