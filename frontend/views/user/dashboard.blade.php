@@ -2022,8 +2022,10 @@
             try {
                 let url = (window.location.origin || '') + '/practice/questions';
                 const params = new URLSearchParams();
+                params.append('_t', Date.now());
                 if (skillId) params.append('skill_id', skillId);
                 if (skillName) params.append('skill_name', skillName);
+                if (categoryName) params.append('category_name', categoryName);
                 if (params.toString()) url += '?' + params.toString();
 
                 const response = await fetch(url, {
@@ -2079,7 +2081,8 @@
             document.getElementById('duoProgressBar').style.width = Math.max(12.5, progressPct) + '%';
             document.getElementById('duoProgressCounter').textContent = `Soal ${duoState.currentIndex + 1} dari ${total}`;
             document.getElementById('duoXpCounter').textContent = `+${duoState.earnedXp} XP`;
-            document.getElementById('duoQuestionCategory').textContent = `${duoState.categoryName.toUpperCase()} • STUDI KASUS`;
+            const levelTag = current.level_label ? ` • ${current.level_label.toUpperCase()}` : ' • STUDI KASUS';
+            document.getElementById('duoQuestionCategory').textContent = `${(duoState.categoryName || 'UMUM').toUpperCase()}${levelTag}`;
 
             // Question Title
             document.getElementById('duoQuestionTitle').textContent = current.question;

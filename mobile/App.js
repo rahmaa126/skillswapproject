@@ -16,6 +16,7 @@ import {
   subscribeUserChange,
   switchUser,
   REGISTERED_USERS,
+  loadStoredSession,
 } from './src/config/api';
 import HomeScreen from './src/screens/HomeScreen';
 import ExploreScreen from './src/screens/ExploreScreen';
@@ -24,6 +25,8 @@ import SwapsScreen from './src/screens/SwapsScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import RegisterScreen from './src/screens/RegisterScreen';
+import VerifyCodeScreen from './src/screens/VerifyCodeScreen';
+import LandingScreen from './src/screens/LandingScreen';
 
 // Professional vector icon component for bottom navigation
 const TabGlyph = ({ type, active }) => {
@@ -87,15 +90,36 @@ const TabGlyph = ({ type, active }) => {
 
 export default function App() {
   const [currentTab, setCurrentTab] = useState('home');
-  const [authMode, setAuthMode] = useState(null); // null | 'login' | 'register'
+  // Inisialisasi: Jika sudah ada sesi tersimpan, langsung masuk ke app. Jika belum, tampilkan Landing Page.
+  const [authMode, setAuthMode] = useState(currentUser ? null : 'landing'); // 'landing' | 'login' | 'register' | 'verify' | null
+  const [verifyEmail, setVerifyEmail] = useState('');
   const [user, setUser] = useState(currentUser);
   const [isInChat, setIsInChat] = useState(false);
 
   useEffect(() => {
-    const unsub = subscribeUserChange((newUser) => {
-      setUser({ ...newUser });
+    let isMounted = true;
+
+    // Muat sesi tersimpan dari AsyncStorage / localStorage
+    loadStoredSession().then((session) => {
+      if (isMounted && session && session.user) {
+        setUser({ ...session.user });
+        setAuthMode(null);
+      }
     });
-    return unsub;
+
+    const unsub = subscribeUserChange((newUser) => {
+      if (newUser) {
+        setUser({ ...newUser });
+        setAuthMode(null);
+      } else {
+        setUser(null);
+        setAuthMode('landing');
+      }
+    });
+    return () => {
+      isMounted = false;
+      unsub();
+    };
   }, []);
 
   const renderScreen = () => {
@@ -115,6 +139,23 @@ export default function App() {
         );
       case 'profile':
         return <ProfileScreen onOpenAuth={(mode) => setAuthMode(mode)} />;
+      case 'landing':
+        return (
+          <LandingScreen
+            onLogin={() => {
+              setCurrentTab('home');
+              setAuthMode('login');
+            }}
+            onRegister={() => {
+              setCurrentTab('home');
+              setAuthMode('register');
+            }}
+            onExplore={() => setCurrentTab('explore')}
+            onBattle={() => setCurrentTab('battle')}
+            onContinueAsGuest={() => setCurrentTab('home')}
+            onClose={() => setCurrentTab('home')}
+          />
+        );
       default:
         return <HomeScreen onNavigate={(tab) => setCurrentTab(tab)} />;
     }
@@ -128,6 +169,37 @@ export default function App() {
     { key: 'profile', label: 'Profil', type: 'profile' },
   ];
 
+  if (authMode === 'landing') {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <StatusBar style="light" />
+        <LandingScreen
+          onLogin={() => {
+            setCurrentTab('home');
+            setAuthMode('login');
+          }}
+          onRegister={() => {
+            setCurrentTab('home');
+            setAuthMode('register');
+          }}
+          onExplore={() => {
+            setAuthMode(null);
+            setCurrentTab('explore');
+          }}
+          onBattle={() => {
+            setAuthMode(null);
+            setCurrentTab('battle');
+          }}
+          onContinueAsGuest={() => {
+            setAuthMode(null);
+            setCurrentTab('home');
+          }}
+          onClose={user ? () => setAuthMode(null) : undefined}
+        />
+      </SafeAreaView>
+    );
+  }
+
   if (authMode === 'login') {
     return (
       <SafeAreaView style={styles.safeArea}>
@@ -135,13 +207,20 @@ export default function App() {
         <LoginScreen
           onLoginSuccess={(loggedUser) => {
             setAuthMode(null);
+            setCurrentTab('home');
             Alert.alert(
               'Selamat Datang! 🎉',
               `Berhasil masuk sebagai ${loggedUser?.name || 'Pengguna'}.`
             );
           }}
           onNavigateToRegister={() => setAuthMode('register')}
-          onContinueAsGuest={() => setAuthMode(null)}
+          onNavigateToVerify={(email) => {
+            setVerifyEmail(email);
+            setAuthMode('verify');
+          }}
+          onClose={() => {
+            setAuthMode(user ? null : 'landing');
+          }}
         />
       </SafeAreaView>
     );
@@ -154,13 +233,43 @@ export default function App() {
         <RegisterScreen
           onRegisterSuccess={(newUser) => {
             setAuthMode(null);
+            setCurrentTab('home');
             Alert.alert(
               'Akun Berhasil Dibuat! 🚀',
               `Selamat bergabung di SkillSwap, ${newUser?.name || 'Kawan'}!`
             );
           }}
           onNavigateToLogin={() => setAuthMode('login')}
-          onContinueAsGuest={() => setAuthMode(null)}
+          onNavigateToVerify={(email) => {
+            setVerifyEmail(email);
+            setAuthMode('verify');
+          }}
+          onClose={() => {
+            setAuthMode(user ? null : 'landing');
+          }}
+        />
+      </SafeAreaView>
+    );
+  }
+
+  if (authMode === 'verify') {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <StatusBar style="light" />
+        <VerifyCodeScreen
+          email={verifyEmail}
+          onVerificationSuccess={(verifiedUser) => {
+            setAuthMode(null);
+            setCurrentTab('home');
+            Alert.alert(
+              'Email Terverifikasi! 🎉',
+              `Selamat bergabung di SkillSwap, ${verifiedUser?.name || 'Kawan'}!`
+            );
+          }}
+          onNavigateToLogin={() => setAuthMode('login')}
+          onClose={() => {
+            setAuthMode(user ? null : 'landing');
+          }}
         />
       </SafeAreaView>
     );

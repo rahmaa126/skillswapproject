@@ -1108,16 +1108,9 @@
                     </select>
                 </div>
 
-                <div class="field-group" style="margin-bottom: 1.75rem;">
-                    <label class="field-label">TINGKAT KEMAHIRAN (LEVEL)</label>
-                    <select name="level" class="select-dark" required>
-                        <option value="beginner">Beginner (Pemula)</option>
-                        <option value="intermediate" selected>Intermediate (Menengah)</option>
-                        <option value="advanced">Advanced (Mahir / Pro)</option>
-                    </select>
-                </div>
+                <input type="hidden" name="level" value="beginner">
 
-                <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
+                <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.5rem;">
                     <button type="button" class="btn-history-pill" onclick="closeAddSkillModal()">Batal</button>
                     <button type="submit" class="btn-blue-pill">
                         <i class="fas fa-check"></i> Simpan Keahlian

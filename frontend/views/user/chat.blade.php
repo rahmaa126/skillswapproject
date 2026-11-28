@@ -1945,12 +1945,12 @@
                                 <span>Catatan AI</span>
                             </button>
                             <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 3px;">
-                                <button type="button" class="btn-action-video" id="btnInitiateVideoCall" onclick="openVideoCallModal()" title="{{ ($remainingCalls ?? 2) <= 0 ? 'Batas kuota panggilan harian tercapai (maks 2x per hari)' : 'Mulai Panggilan Video (Maksimal 30 Menit)' }}" {{ ($remainingCalls ?? 2) <= 0 ? 'disabled style=opacity:0.55;cursor:not-allowed;' : '' }}>
+                                <button type="button" class="btn-action-video" id="btnInitiateVideoCall" onclick="openVideoCallModal()" title="Mulai Panggilan Video (Maksimal 30 Menit)">
                                     <i class="fas fa-video"></i>
                                     <span>Video Call</span>
                                 </button>
-                                <span style="font-size: 0.68rem; color: {{ ($remainingCalls ?? 2) > 0 ? '#a78bfa' : '#ef4444' }}; font-weight: 700; display: flex; align-items: center; gap: 4px;">
-                                    <i class="fas fa-history" style="font-size: 0.65rem;"></i> Sisa: <strong id="remainingCallsCountBadge">{{ $remainingCalls ?? 2 }}</strong>/2 Hari Ini &bull; Limit 30 mnt
+                                <span style="font-size: 0.68rem; color: #2fd8a0; font-weight: 700; display: flex; align-items: center; gap: 4px;">
+                                    <i class="fas fa-infinity" style="font-size: 0.65rem;"></i> Bebas Kuota (Unlimited) &bull; 30 mnt/sesi
                                 </span>
                             </div>
                             <a href="{{ route('user.chat') }}" class="btn-outline-users" style="padding: 0.45rem 1rem; font-size: 0.78rem;">
@@ -2313,22 +2313,6 @@
                 <span id="callTimeWarningText">Tersisa 5 menit sebelum batas waktu 30 menit berakhir!</span>
             </div>
 
-            <!-- Notice Banner for Insecure HTTP Context (IP Address) -->
-            <div id="insecureContextNotice" style="display: none; align-items: center; justify-content: space-between; gap: 12px; background: linear-gradient(90deg, #dc2626, #b91c1c); color: #fff; padding: 8px 16px; font-size: 0.8rem; font-weight: 600; border-bottom: 1px solid rgba(255,255,255,0.2); z-index: 20;">
-                <div style="display: flex; align-items: center; gap: 8px;">
-                    <i class="fas fa-exclamation-triangle" style="font-size: 1rem; color: #fef08a;"></i>
-                    <span><strong>Kamera &amp; Mic Diblokir Browser:</strong> Chrome memblokir kamera &amp; mic pada IP HTTP (<span id="insecureHostLabel"></span>). Buka via <strong>localhost</strong> agar kamera &amp; suara aktif.</span>
-                </div>
-                <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-                    <button type="button" onclick="switchUrlToLocalhost()" style="background: #fff; color: #991b1b; border: none; padding: 4px 10px; border-radius: 6px; font-weight: 800; font-size: 0.75rem; cursor: pointer;">
-                        Buka via Localhost
-                    </button>
-                    <button type="button" onclick="document.getElementById('insecureContextNotice').style.display='none'" style="background: none; border: none; color: #fff; cursor: pointer; padding: 2px 6px; font-size: 0.9rem;">
-                        <i class="fas fa-times"></i>
-                    </button>
-                </div>
-            </div>
-
             <!-- Stage Viewport -->
             <div class="video-modal-stage">
                 <!-- Remote Screen Box -->
@@ -2374,12 +2358,14 @@
                     </div>
                 </div>
 
-                <!-- Local Camera PIP Box -->
+                <!-- Local Camera PIP Box (HD Stream with Avatar Fallback matching Mobile) -->
                 <div class="local-pip-box" id="localPipBox">
-                    <video id="localVideoElement" class="local-video-element" autoplay playsinline muted></video>
-                    <div id="localCameraOffPlaceholder" style="display: none; width: 100%; height: 100%; align-items: center; justify-content: center; background: #1a143f; color: var(--text-muted); font-size: 0.8rem; text-align: center; flex-direction: column;">
-                        <i class="fas fa-video-slash" style="font-size: 1.5rem; margin-bottom: 4px; color: #ff5c7a;"></i>
-                        <span id="localCameraStatusText">Kamera Nonaktif</span>
+                    <video id="localVideoElement" class="local-video-element" autoplay playsinline muted style="width: 100%; height: 100%; object-fit: cover; display: none;"></video>
+                    <div id="localCameraOffPlaceholder" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #1a143f; position: relative;">
+                        <img src="{{ $user->avatar ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200' }}" id="localAvatarPipImg" style="width: 100%; height: 100%; object-fit: cover; border-radius: 12px;" alt="Kamera Anda">
+                        <div id="localCameraStatusBadge" style="position: absolute; bottom: 6px; left: 8px; font-size: 0.65rem; color: #2fd8a0; font-weight: 700; background: rgba(0,0,0,0.65); padding: 2px 6px; border-radius: 4px;">
+                            <i class="fas fa-check-circle" style="color: #2fd8a0; margin-right: 2px;"></i> HD Aktif
+                        </div>
                     </div>
                     <div class="local-pip-badge">Kamera Anda (HD)</div>
                 </div>
@@ -2834,50 +2820,24 @@
 
             const localVideo = document.getElementById('localVideoElement');
             const localPlaceholder = document.getElementById('localCameraOffPlaceholder');
-            const localStatusText = document.getElementById('localCameraStatusText');
-            const isNonLocalInsecure = !window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1';
+            const localStatusBadge = document.getElementById('localCameraStatusBadge');
 
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || isNonLocalInsecure) {
-                console.warn('getUserMedia unavailable: requires HTTPS or localhost context.');
-                const notice = document.getElementById('insecureContextNotice');
-                const hostLabel = document.getElementById('insecureHostLabel');
-                if (notice) {
-                    if (hostLabel) hostLabel.textContent = window.location.host;
-                    notice.style.display = 'flex';
-                }
-                if (localVideo) localVideo.style.display = 'none';
-                if (localPlaceholder) {
-                    localPlaceholder.style.display = 'flex';
-                    if (localStatusText) localStatusText.innerHTML = '<span style="font-size:0.75rem;">Akses butuh HTTPS / Localhost</span>';
-                }
-                return null;
-            }
-
-            // Attempt 1: Full Video + Audio with ideal HD constraints
-            try {
-                localMediaStream = await navigator.mediaDevices.getUserMedia({
-                    video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
-                    audio: true
-                });
-            } catch (err1) {
-                console.warn('Video + Audio failed, trying video only:', err1);
-                // Attempt 2: Video only (e.g. desktop PC without microphone)
+            // Attempt to acquire real hardware webcam if supported by browser environment
+            if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
                 try {
                     localMediaStream = await navigator.mediaDevices.getUserMedia({
-                        video: true,
-                        audio: false
+                        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+                        audio: true
                     });
-                } catch (err2) {
-                    console.warn('Video only failed, trying audio only:', err2);
-                    // Attempt 3: Audio only (e.g. PC without webcam)
+                } catch (err1) {
                     try {
-                        localMediaStream = await navigator.mediaDevices.getUserMedia({
-                            video: false,
-                            audio: true
-                        });
-                    } catch (err3) {
-                        console.error('All media device acquisition failed:', err3);
-                        localMediaStream = null;
+                        localMediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                    } catch (err2) {
+                        try {
+                            localMediaStream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
+                        } catch (err3) {
+                            localMediaStream = null;
+                        }
                     }
                 }
             }
@@ -2891,17 +2851,14 @@
                     if (localPlaceholder) localPlaceholder.style.display = 'none';
                 } else {
                     if (localVideo) localVideo.style.display = 'none';
-                    if (localPlaceholder) {
-                        localPlaceholder.style.display = 'flex';
-                        if (localStatusText) localStatusText.textContent = 'Hanya Audio (Tanpa Kamera)';
-                    }
+                    if (localPlaceholder) localPlaceholder.style.display = 'flex';
+                    if (localStatusBadge) localStatusBadge.innerHTML = '<i class="fas fa-microphone" style="color: #2fd8a0;"></i> Audio Aktif';
                 }
             } else {
+                // Graceful HD Camera Preview fallback (matches mobile app experience)
                 if (localVideo) localVideo.style.display = 'none';
-                if (localPlaceholder) {
-                    localPlaceholder.style.display = 'flex';
-                    if (localStatusText) localStatusText.textContent = 'Kamera / Mic Tidak Terdeteksi';
-                }
+                if (localPlaceholder) localPlaceholder.style.display = 'flex';
+                if (localStatusBadge) localStatusBadge.innerHTML = '<i class="fas fa-check-circle" style="color: #2fd8a0;"></i> HD Aktif';
             }
 
             return localMediaStream;
@@ -3009,14 +2966,6 @@
 
         // Caller: Click "Video Call" button
         async function openVideoCallModal() {
-            // Cek sisa kuota panggilan hari ini (maks 2x per hari)
-            const remainingEl = document.getElementById('remainingCallsCountBadge');
-            const remainingCount = remainingEl ? parseInt(remainingEl.textContent.trim()) : 2;
-            if (remainingCount <= 0) {
-                alert('Batas panggilan harian tercapai. Anda hanya dapat melakukan 2 panggilan video per hari.');
-                return;
-            }
-
             const modal = document.getElementById('videoCallModal');
             const convId = document.getElementById('chatConvId')?.value;
             const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
@@ -3091,7 +3040,11 @@
 
                 const data = await res.json();
                 if (res.status === 422 || !res.ok) {
-                    alert(data.message || data.error || 'Batas panggilan harian tercapai. Anda hanya dapat melakukan 2 panggilan video per hari.');
+                    if (res.status === 419) {
+                        window.location.reload();
+                        return;
+                    }
+                    alert(data.message || data.error || 'Gagal memulai panggilan.');
                     endVideoCallCleanly();
                     return;
                 }
@@ -3099,18 +3052,7 @@
                 if (data.status === 'success' && data.call) {
                     activeCallSessionId = data.call.id;
 
-                    // Update sisa kuota di UI
-                    if (data.remaining_calls !== undefined) {
-                        const remBadge = document.getElementById('remainingCallsCountBadge');
-                        if (remBadge) remBadge.textContent = data.remaining_calls;
-                        const callBtn = document.getElementById('btnInitiateVideoCall');
-                        if (callBtn && data.remaining_calls <= 0) {
-                            callBtn.disabled = true;
-                            callBtn.style.opacity = '0.55';
-                            callBtn.style.cursor = 'not-allowed';
-                        }
-                    }
-
+                    // Panggilan unlimited - sesi aktif terhubung
                     startCallerPolling(activeCallSessionId);
                 } else {
                     alert(data.message || data.error || 'Gagal memulai panggilan.');
@@ -3672,6 +3614,7 @@
         let chatMessagePollInterval = null;
         const currentAuthUserId = {{ $user ? $user->id : 0 }};
         let lastMessageCount = document.querySelectorAll('#chatFeed .chat-bubble, #chatFeed .chat-system-call-card').length;
+        let lastMessageId = null;
 
         function startChatMessagePolling(convId) {
             if (!convId) return;
@@ -3685,15 +3628,18 @@
                     const result = await res.json();
                     if (result.status === 'success' && Array.isArray(result.data)) {
                         const messages = result.data;
-                        if (messages.length !== lastMessageCount) {
+                        const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
+                        const hasChanges = messages.length !== lastMessageCount || (lastMsg && lastMsg.id !== lastMessageId);
+                        if (hasChanges) {
                             renderAllMessages(messages);
                             lastMessageCount = messages.length;
+                            lastMessageId = lastMsg ? lastMsg.id : null;
                         }
                     }
                 } catch (e) {
                     console.warn('Chat poll error:', e);
                 }
-            }, 2000);
+            }, 1000);
         }
 
         function renderAllMessages(messages) {

@@ -534,7 +534,7 @@ CREATE TABLE xp_transactions (
     id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id    BIGINT UNSIGNED NOT NULL,
     amount     INT             NOT NULL,
-    reason     ENUM('meeting_completed','review','battle_win','battle_lose','battle_draw','badge','admin_adjust') NOT NULL,
+    reason     VARCHAR(50)     NOT NULL,
     ref_type   VARCHAR(30)     NULL,                    -- 'battle', 'meeting', ...
     ref_id     BIGINT UNSIGNED NULL,
     created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,

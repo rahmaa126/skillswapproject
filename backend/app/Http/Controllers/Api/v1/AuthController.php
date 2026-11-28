@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Api\v1;
 
 use App\Http\Controllers\Controller;
+use App\Mail\EmailVerificationMail;
+use App\Models\EmailVerificationCode;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -38,20 +41,124 @@ class AuthController extends Controller
             'streak_count' => 0,
             'longest_streak' => 0,
             'is_active' => 1,
-            'is_online' => 1,
-            'email_verified_at' => now(),
+            'is_online' => 0,
+            'email_verified_at' => null,
         ]);
+
+        $codeRecord = EmailVerificationCode::generateForUser($user);
+        try {
+            Mail::to($user->email)->send(new EmailVerificationMail($user, $codeRecord->code));
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Gagal kirim email verifikasi: '.$e->getMessage());
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'requires_verification' => true,
+            'message' => 'Pendaftaran berhasil! Kode verifikasi 6 digit telah dikirimkan ke email Anda.',
+            'data' => [
+                'user_id' => $user->id,
+                'email' => $user->email,
+            ],
+        ], 201);
+    }
+
+    public function verifyCode(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => 'required|email|exists:users,email',
+            'code' => 'required|string|size:6',
+        ], [
+            'email.required' => 'Email wajib diisi.',
+            'email.exists' => 'Email tidak terdaftar di sistem kami.',
+            'code.required' => 'Kode verifikasi 6 digit wajib diisi.',
+            'code.size' => 'Kode verifikasi harus terdiri dari 6 digit.',
+        ]);
+
+        $user = User::where('email', $validated['email'])->firstOrFail();
+
+        if ($user->email_verified_at !== null) {
+            $token = $user->createToken('mobile_access_token')->plainTextToken;
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Email Anda telah terverifikasi.',
+                'data' => [
+                    'user' => $user->load('teachSkills', 'learnSkills', 'badges'),
+                    'token' => $token,
+                ],
+            ]);
+        }
+
+        $record = EmailVerificationCode::where('user_id', $user->id)
+            ->where('code', $validated['code'])
+            ->first();
+
+        if (! $record) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Kode verifikasi yang Anda masukkan tidak valid.',
+                'errors' => ['code' => ['Kode verifikasi salah. Silakan periksa kembali email Anda.']],
+            ], 422);
+        }
+
+        if ($record->isExpired()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Kode verifikasi telah kadaluarsa. Silakan minta kode baru.',
+                'errors' => ['code' => ['Kode verifikasi telah kadaluarsa. Silakan klik kirim ulang kode.']],
+            ], 422);
+        }
+
+        $user->update([
+            'email_verified_at' => now(),
+            'is_online' => 1,
+            'last_login_at' => now(),
+        ]);
+
+        $record->delete();
 
         $token = $user->createToken('mobile_access_token')->plainTextToken;
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Registrasi akun SkillSwap berhasil',
+            'message' => 'Selamat, email Anda berhasil diverifikasi! Selamat datang di SkillSwap. 🎉',
             'data' => [
                 'user' => $user->load('teachSkills', 'learnSkills', 'badges'),
                 'token' => $token,
             ],
-        ], 201);
+        ]);
+    }
+
+    public function resendCode(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => 'required|email|exists:users,email',
+        ], [
+            'email.required' => 'Email wajib diisi.',
+            'email.exists' => 'Email tidak terdaftar di sistem kami.',
+        ]);
+
+        $user = User::where('email', $validated['email'])->firstOrFail();
+
+        if ($user->email_verified_at !== null) {
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Email sudah terverifikasi sebelumnya.',
+            ]);
+        }
+
+        $codeRecord = EmailVerificationCode::generateForUser($user);
+        try {
+            Mail::to($user->email)->send(new EmailVerificationMail($user, $codeRecord->code));
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Gagal kirim ulang email verifikasi: '.$e->getMessage());
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Kode verifikasi 6 digit baru telah dikirimkan ke email Anda.',
+        ]);
     }
 
     public function login(Request $request): JsonResponse
@@ -73,6 +180,26 @@ class AuthController extends Controller
             return response()->json([
                 'status' => 'error',
                 'message' => 'Akun dinonaktifkan oleh administrator.',
+            ], 403);
+        }
+
+        // Cek verifikasi email persis seperti versi website
+        if ($user->email_verified_at === null) {
+            $codeRecord = EmailVerificationCode::generateForUser($user);
+            try {
+                Mail::to($user->email)->send(new EmailVerificationMail($user, $codeRecord->code));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Gagal kirim email verifikasi saat login: '.$e->getMessage());
+            }
+
+            return response()->json([
+                'status' => 'unverified',
+                'requires_verification' => true,
+                'message' => 'Email Anda belum diverifikasi. Kode verifikasi 6 digit baru telah dikirimkan ke email Anda.',
+                'data' => [
+                    'email' => $user->email,
+                    'user_id' => $user->id,
+                ],
             ], 403);
         }
 

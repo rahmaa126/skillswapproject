@@ -15,6 +15,7 @@ use App\Models\SwapMeeting;
 use App\Models\SwapSession;
 use App\Models\User;
 use App\Models\UserSkill;
+use App\Services\SwapBotService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -22,10 +23,119 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 class WebAuthController extends Controller
 {
+    /**
+     * Resolve authenticated user from Sanctum Bearer token or Web session cookie.
+     */
+    protected function currentUser(Request $request): ?User
+    {
+        return $request->user('sanctum') ?? $request->user() ?? Auth::user();
+    }
+
+    /**
+     * Approximate geographical coordinates for Indonesian cities and regencies.
+     */
+    protected static array $cityCoordinates = [
+        'karawang' => [-6.3073, 107.3075],
+        'tangerang' => [-6.1783, 106.6319],
+        'tangerang selatan' => [-6.2926, 106.7064],
+        'tangsel' => [-6.2926, 106.7064],
+        'jakarta' => [-6.2088, 106.8456],
+        'jakarta barat' => [-6.1683, 106.7588],
+        'jakarta pusat' => [-6.1805, 106.8284],
+        'jakarta selatan' => [-6.2615, 106.8106],
+        'jakarta timur' => [-6.2250, 106.9004],
+        'jakarta utara' => [-6.1384, 106.8640],
+        'bekasi' => [-6.2383, 106.9756],
+        'depok' => [-6.4025, 106.7942],
+        'bogor' => [-6.5971, 106.8060],
+        'purwakarta' => [-6.5569, 107.4433],
+        'subang' => [-6.5694, 107.7600],
+        'bandung' => [-6.9175, 107.6191],
+        'bandung barat' => [-6.8432, 107.5029],
+        'cimahi' => [-6.8722, 107.5422],
+        'cirebon' => [-6.7320, 108.5523],
+        'sukabumi' => [-6.9277, 106.9298],
+        'cianjur' => [-6.8222, 107.1394],
+        'serang' => [-6.1200, 106.1500],
+        'cilegon' => [-6.0174, 106.0538],
+        'semarang' => [-6.9667, 110.4167],
+        'yogyakarta' => [-7.7956, 110.3695],
+        'jogja' => [-7.7956, 110.3695],
+        'sleman' => [-7.7167, 110.3556],
+        'bantul' => [-7.8833, 110.3333],
+        'surakarta' => [-7.5755, 110.8243],
+        'solo' => [-7.5755, 110.8243],
+        'surabaya' => [-7.2575, 112.7521],
+        'malang' => [-7.9666, 112.6326],
+        'sidoarjo' => [-7.4478, 112.7183],
+        'gresik' => [-7.1566, 112.6555],
+        'denpasar' => [-8.6705, 115.2126],
+        'bali' => [-8.6705, 115.2126],
+        'medan' => [3.5952, 98.6722],
+        'palembang' => [-2.9761, 104.7754],
+        'lampung' => [-5.4500, 105.2667],
+        'bandar lampung' => [-5.4500, 105.2667],
+        'makassar' => [-5.1477, 119.4327],
+    ];
+
+    /**
+     * Calculate approximate distance (in km) between two locations.
+     */
+    public static function calculateDistance(?string $loc1, ?string $loc2): float
+    {
+        if (empty($loc1) || empty($loc2)) {
+            return 9999.0;
+        }
+
+        $clean = function (string $str): string {
+            $str = strtolower(trim($str));
+            $str = str_replace(['kabupaten', 'kab.', 'kota', 'adm.', 'provinsi'], '', $str);
+
+            return trim(preg_replace('/\s+/', ' ', $str));
+        };
+
+        $c1 = $clean($loc1);
+        $c2 = $clean($loc2);
+
+        if ($c1 === $c2 || str_contains($c1, $c2) || str_contains($c2, $c1)) {
+            return 0.0;
+        }
+
+        $coord1 = null;
+        $coord2 = null;
+
+        foreach (self::$cityCoordinates as $key => $coords) {
+            if ($coord1 === null && (str_contains($c1, $key) || str_contains($key, $c1))) {
+                $coord1 = $coords;
+            }
+            if ($coord2 === null && (str_contains($c2, $key) || str_contains($key, $c2))) {
+                $coord2 = $coords;
+            }
+        }
+
+        if ($coord1 && $coord2) {
+            $latFrom = deg2rad($coord1[0]);
+            $lonFrom = deg2rad($coord1[1]);
+            $latTo = deg2rad($coord2[0]);
+            $lonTo = deg2rad($coord2[1]);
+
+            $latDelta = $latTo - $latFrom;
+            $lonDelta = $lonTo - $lonFrom;
+
+            $angle = 2 * asin(sqrt(pow(sin($latDelta / 2), 2) +
+                cos($latFrom) * cos($latTo) * pow(sin($lonDelta / 2), 2)));
+
+            return round($angle * 6371, 1);
+        }
+
+        return 9999.0;
+    }
+
     public function showLoginForm(): View|RedirectResponse
     {
         if (Auth::check()) {
@@ -77,6 +187,13 @@ class WebAuthController extends Controller
                 'last_login_at' => now(),
                 'is_online' => 1,
             ]);
+
+            // Clear intended URL if it was the landing page root so user always lands on dashboard
+            $intended = session()->get('url.intended');
+            $intendedPath = $intended ? parse_url($intended, PHP_URL_PATH) : null;
+            if ($intendedPath === '/' || $intendedPath === '' || $intendedPath === null) {
+                session()->forget('url.intended');
+            }
 
             if ($user->isAdmin()) {
                 return redirect()->intended(route('admin.dashboard'))
@@ -289,15 +406,30 @@ class WebAuthController extends Controller
             $currentTeachIds = [];
         }
 
+        $userLoc = $currentUser?->location;
+
+        $activeSwaps = $currentUser ? SwapSession::where(function ($q) use ($currentUser) {
+            $q->where('requester_id', $currentUser->id)->orWhere('partner_id', $currentUser->id);
+        })->whereIn('status', ['pending', 'accepted', 'ongoing'])->get() : collect();
+
+        $swapsByPartner = [];
+        foreach ($activeSwaps as $s) {
+            $pId = ($s->requester_id === $currentUser->id) ? $s->partner_id : $s->requester_id;
+            $swapsByPartner[$pId] = [
+                'status' => $s->status,
+                'is_requester' => ($s->requester_id === $currentUser->id),
+                'swap_id' => $s->id,
+            ];
+        }
+
         // Ambil semua pengguna aktif (khusus role pengguna reguler, tidak menampilkan admin / super admin)
         $users = User::where('is_active', 1)
             ->where('role', 'user')
             ->when($currentUser, fn ($q) => $q->where('id', '!=', $currentUser->id))
             ->with(['teachSkills', 'learnSkills'])
             ->withCount('reviewsReceived')
-            ->orderBy('id', 'ASC')
             ->get()
-            ->map(function ($u) use ($currentLearnIds, $currentTeachIds, $currentUser) {
+            ->map(function ($u) use ($currentLearnIds, $currentTeachIds, $currentUser, $userLoc, $swapsByPartner) {
                 $teachIds = $u->teachSkills->pluck('id')->toArray();
                 $learnIds = $u->learnSkills->pluck('id')->toArray();
 
@@ -316,8 +448,25 @@ class WebAuthController extends Controller
 
                 $u->match_percentage = $matchScore;
 
+                $dist = self::calculateDistance($userLoc, $u->location);
+                $u->distance_km = $dist;
+                if ($dist === 0.0) {
+                    $u->distance_text = 'Satu Kota (Terdekat)';
+                    $u->is_nearby = true;
+                } elseif ($dist < 1000) {
+                    $u->distance_text = '~'.round($dist).' km';
+                    $u->is_nearby = $dist <= 50;
+                } else {
+                    $u->distance_text = $u->location ?: 'Komunitas Global';
+                    $u->is_nearby = false;
+                }
+
+                $u->swap_info = $swapsByPartner[$u->id] ?? null;
+
                 return $u;
-            });
+            })
+            ->sortBy('distance_km')
+            ->values();
 
         $totalUsersCount = User::where('is_active', 1)->where('role', 'user')->count();
         $allSkills = Skill::where('is_active', 1)->orderBy('name')->get();
@@ -329,6 +478,12 @@ class WebAuthController extends Controller
             ->pluck('location')
             ->filter()
             ->values();
+
+        if ($userLoc) {
+            $locations = $locations->sortBy(function ($loc) use ($userLoc) {
+                return strcasecmp($loc, $userLoc) === 0 ? 0 : 1;
+            })->values();
+        }
 
         return view('user.discover', [
             'user' => $currentUser,
@@ -391,7 +546,7 @@ class WebAuthController extends Controller
 
         $validated = $request->validate([
             'skill_id' => 'required|exists:skills,id',
-            'level' => 'required|in:beginner,intermediate,advanced',
+            'level' => 'nullable|in:beginner,intermediate,advanced',
         ]);
 
         UserSkill::firstOrCreate([
@@ -399,7 +554,7 @@ class WebAuthController extends Controller
             'skill_id' => $validated['skill_id'],
             'type' => 'teach',
         ], [
-            'level' => $validated['level'],
+            'level' => $validated['level'] ?? 'beginner',
             'is_verified' => 0,
         ]);
 
@@ -448,6 +603,7 @@ class WebAuthController extends Controller
 
         if ($currentUser) {
             $currentUser->load(['teachSkills', 'learnSkills']);
+            $currentUser->update(['last_seen_at' => now(), 'is_online' => true]);
             $userId = $currentUser->id;
 
             // Ambil semua percakapan pengguna
@@ -457,6 +613,9 @@ class WebAuthController extends Controller
                     'userOne',
                     'userTwo',
                     'messages' => fn ($q) => $q->latest()->limit(1),
+                ])
+                ->withCount([
+                    'messages as unread_count' => fn ($q) => $q->where('sender_id', '!=', $userId)->whereNull('read_at'),
                 ])
                 ->orderBy('last_message_at', 'desc')
                 ->get();
@@ -505,7 +664,7 @@ class WebAuthController extends Controller
                 ->where('created_at', '<', now()->subSeconds(60))
                 ->update(['status' => 'missed', 'ended_at' => now()]);
 
-            // Hitung kuota panggilan harian (maksimal 2x/hari)
+            // Panggilan video tanpa batas harian (unlimited)
             $todayCallsCount = CallSession::where('caller_id', $userId)
                 ->whereDate('created_at', today())
                 ->whereIn('status', ['calling', 'accepted', 'ended'])
@@ -515,16 +674,16 @@ class WebAuthController extends Controller
                         ->orWhere('status', 'calling');
                 })
                 ->count();
-            $dailyCallLimit = 2;
-            $remainingCalls = max(0, $dailyCallLimit - $todayCallsCount);
+            $dailyCallLimit = null;
+            $remainingCalls = 999;
         } else {
             $conversations = collect();
             $activeConnections = collect();
             $selectedConversation = null;
             $activeMessages = collect();
-            $dailyCallLimit = 2;
+            $dailyCallLimit = null;
             $todayCallsCount = 0;
-            $remainingCalls = 2;
+            $remainingCalls = 999;
         }
 
         return view('user.chat', [
@@ -564,21 +723,26 @@ class WebAuthController extends Controller
         return redirect()->route('user.chat', ['conversation_id' => $conversation->id]);
     }
 
-    public function getChatMessages(int $id): JsonResponse
+    public function getChatMessages(Request $request, int $id): JsonResponse
     {
         /** @var User|null $currentUser */
-        $currentUser = Auth::user();
+        $currentUser = $this->currentUser($request);
         if (! $currentUser) {
             return response()->json(['error' => 'Unauthenticated'], 401);
         }
 
+        $currentUser->update(['last_seen_at' => now(), 'is_online' => true]);
+
         $conversation = Conversation::where('id', $id)
             ->where(fn ($q) => $q->where('user_one_id', $currentUser->id)->orWhere('user_two_id', $currentUser->id))
+            ->with(['userOne', 'userTwo'])
             ->first();
 
         if (! $conversation) {
             return response()->json(['error' => 'Conversation not found'], 404);
         }
+
+        $partner = $conversation->user_one_id === $currentUser->id ? $conversation->userTwo : $conversation->userOne;
 
         $messages = Message::where('conversation_id', $conversation->id)
             ->with('sender')
@@ -594,13 +758,75 @@ class WebAuthController extends Controller
         return response()->json([
             'status' => 'success',
             'data' => $messages,
+            'partner' => [
+                'id' => $partner->id,
+                'name' => $partner->name,
+                'avatar' => $partner->avatar,
+                'is_online' => $partner->is_online_status,
+                'last_seen_at' => $partner->last_seen_at?->toIso8601String(),
+                'last_seen_formatted' => $partner->last_seen_formatted,
+            ],
+        ]);
+    }
+
+    /**
+     * Realtime Chat Presence Heartbeat for Web.
+     */
+    public function chatHeartbeat(Request $request): JsonResponse
+    {
+        /** @var User|null $currentUser */
+        $currentUser = $this->currentUser($request);
+        if ($currentUser) {
+            $currentUser->update([
+                'last_seen_at' => now(),
+                'is_online' => true,
+            ]);
+        }
+
+        $partnerInfo = null;
+        if ($request->filled('partner_id')) {
+            $partner = User::find($request->input('partner_id'));
+            if ($partner) {
+                $partnerInfo = [
+                    'id' => $partner->id,
+                    'is_online' => $partner->is_online_status,
+                    'last_seen_at' => $partner->last_seen_at?->toIso8601String(),
+                    'last_seen_formatted' => $partner->last_seen_formatted,
+                ];
+            }
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'is_online' => true,
+            'partner' => $partnerInfo,
+        ]);
+    }
+
+    /**
+     * Mark User as Offline when closing browser or navigating away.
+     */
+    public function chatOffline(Request $request): JsonResponse
+    {
+        /** @var User|null $currentUser */
+        $currentUser = $this->currentUser($request);
+        if ($currentUser) {
+            $currentUser->update([
+                'last_seen_at' => now(),
+                'is_online' => false,
+            ]);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'is_online' => false,
         ]);
     }
 
     public function sendChatMessage(Request $request): JsonResponse|RedirectResponse
     {
         /** @var User|null $currentUser */
-        $currentUser = Auth::user();
+        $currentUser = $this->currentUser($request);
         if (! $currentUser) {
             if ($request->wantsJson()) {
                 return response()->json(['error' => 'Unauthenticated'], 401);
@@ -716,7 +942,7 @@ class WebAuthController extends Controller
 
         // Auto-Trigger SwapBot AI Facilitator Evaluation
         try {
-            $swapBotService = app(\App\Services\SwapBotService::class);
+            $swapBotService = app(SwapBotService::class);
             $botResult = $swapBotService->evaluate($conversation);
             if (! empty($botResult['should_send_message']) || ! empty($botResult['should_speak'])) {
                 $botSenderId = ($conversation->user_two_id === $currentUser->id ? $conversation->user_one_id : $conversation->user_two_id);
@@ -735,7 +961,7 @@ class WebAuthController extends Controller
                 $conversation->update(['last_message_at' => now()]);
             }
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('SwapBot auto-eval notice: '.$e->getMessage());
+            Log::warning('SwapBot auto-eval notice: '.$e->getMessage());
         }
 
         if ($request->wantsJson() || $request->ajax()) {
@@ -751,7 +977,7 @@ class WebAuthController extends Controller
     public function initiateVideoCall(Request $request): JsonResponse
     {
         /** @var User|null $currentUser */
-        $currentUser = Auth::user();
+        $currentUser = $this->currentUser($request);
         if (! $currentUser) {
             return response()->json(['error' => 'Unauthenticated'], 401);
         }
@@ -777,7 +1003,7 @@ class WebAuthController extends Controller
             ->where('created_at', '<', now()->subSeconds(60))
             ->update(['status' => 'missed', 'ended_at' => now()]);
 
-        // Cek kuota panggilan harian (maksimal 2 kali panggilan per hari)
+        // Bebas kuota panggilan harian (Unlimited)
         $todayCallsCount = CallSession::where('caller_id', $currentUser->id)
             ->whereDate('created_at', today())
             ->whereIn('status', ['calling', 'accepted', 'ended'])
@@ -787,16 +1013,6 @@ class WebAuthController extends Controller
                     ->orWhere('status', 'calling');
             })
             ->count();
-
-        if ($todayCallsCount >= 2) {
-            return response()->json([
-                'status' => 'error',
-                'error' => 'Batas panggilan harian tercapai. Anda hanya dapat melakukan 2 panggilan video per hari.',
-                'message' => 'Batas panggilan harian tercapai. Anda hanya dapat melakukan 2 panggilan video per hari.',
-                'today_calls_count' => $todayCallsCount,
-                'remaining_calls' => 0,
-            ], 422);
-        }
 
         $call = CallSession::create([
             'conversation_id' => $conversation->id,
@@ -820,14 +1036,15 @@ class WebAuthController extends Controller
             'call' => $call->load(['caller', 'receiver']),
             'max_duration_seconds' => 1800,
             'today_calls_count' => $todayCallsCount + 1,
-            'remaining_calls' => max(0, 2 - ($todayCallsCount + 1)),
+            'remaining_calls' => 999,
+            'unlimited' => true,
         ]);
     }
 
     public function checkIncomingCall(Request $request): JsonResponse
     {
         /** @var User|null $currentUser */
-        $currentUser = Auth::user();
+        $currentUser = $this->currentUser($request);
         if (! $currentUser) {
             return response()->json(['incoming' => false]);
         }
@@ -862,7 +1079,7 @@ class WebAuthController extends Controller
     public function getCallStatus(Request $request, int $id): JsonResponse
     {
         /** @var User|null $currentUser */
-        $currentUser = Auth::user();
+        $currentUser = $this->currentUser($request);
         if (! $currentUser) {
             return response()->json(['error' => 'Unauthenticated'], 401);
         }
@@ -913,7 +1130,7 @@ class WebAuthController extends Controller
     public function respondVideoCall(Request $request, int $id): JsonResponse
     {
         /** @var User|null $currentUser */
-        $currentUser = Auth::user();
+        $currentUser = $this->currentUser($request);
         if (! $currentUser) {
             return response()->json(['error' => 'Unauthenticated'], 401);
         }
@@ -996,7 +1213,7 @@ class WebAuthController extends Controller
     public function sendIceCandidate(Request $request, int $id): JsonResponse
     {
         /** @var User|null $currentUser */
-        $currentUser = Auth::user();
+        $currentUser = $this->currentUser($request);
         if (! $currentUser) {
             return response()->json(['error' => 'Unauthenticated'], 401);
         }
@@ -1022,7 +1239,7 @@ class WebAuthController extends Controller
     public function logVideoCall(Request $request): JsonResponse
     {
         /** @var User|null $currentUser */
-        $currentUser = Auth::user();
+        $currentUser = $this->currentUser($request);
         if (! $currentUser) {
             return response()->json(['error' => 'Unauthenticated'], 401);
         }
@@ -1127,7 +1344,7 @@ class WebAuthController extends Controller
         $validated = $request->validate([
             'skill_id' => 'required|exists:skills,id',
             'type' => 'required|in:teach,learn',
-            'level' => 'required|in:beginner,intermediate,advanced',
+            'level' => 'nullable|in:beginner,intermediate,advanced',
         ]);
 
         UserSkill::updateOrCreate([
@@ -1135,7 +1352,7 @@ class WebAuthController extends Controller
             'skill_id' => $validated['skill_id'],
             'type' => $validated['type'],
         ], [
-            'level' => $validated['level'],
+            'level' => $validated['level'] ?? 'beginner',
             'is_verified' => 0,
         ]);
 
@@ -1165,7 +1382,7 @@ class WebAuthController extends Controller
     public function requestSwap(Request $request): JsonResponse|RedirectResponse
     {
         /** @var User|null $user */
-        $user = Auth::user();
+        $user = $this->currentUser($request);
         if (! $user) {
             if ($request->expectsJson()) {
                 return response()->json(['status' => 'error', 'message' => 'Silakan login terlebih dahulu untuk mengajukan swap.'], 401);
@@ -1235,7 +1452,7 @@ class WebAuthController extends Controller
     public function acceptSwap(Request $request, int $id): JsonResponse|RedirectResponse
     {
         /** @var User|null $user */
-        $user = Auth::user();
+        $user = $this->currentUser($request);
         if (! $user) {
             if ($request->expectsJson()) {
                 return response()->json(['status' => 'error', 'message' => 'Unauthenticated.'], 401);
@@ -1313,7 +1530,7 @@ class WebAuthController extends Controller
     public function rejectSwap(Request $request, int $id): JsonResponse|RedirectResponse
     {
         /** @var User|null $user */
-        $user = Auth::user();
+        $user = $this->currentUser($request);
         if (! $user) {
             if ($request->expectsJson()) {
                 return response()->json(['status' => 'error', 'message' => 'Unauthenticated.'], 401);
@@ -1351,7 +1568,7 @@ class WebAuthController extends Controller
     public function markAllNotificationsRead(Request $request): JsonResponse|RedirectResponse
     {
         /** @var User|null $user */
-        $user = Auth::user();
+        $user = $this->currentUser($request);
         if ($user) {
             Notification::where('user_id', $user->id)
                 ->where('is_read', 0)

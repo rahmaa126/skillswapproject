@@ -1,23 +1,41 @@
 # SkillSwap Web Frontend
 
-Direktori ini disiapkan untuk antarmuka web mandiri (*Decoupled Frontend / SPA*) jika di masa depan arsitektur web dipisahkan dari backend (misalnya menggunakan Next.js, Nuxt, atau React SPA).
+Direktori ini menampung seluruh berkas antarmuka pengguna (**Frontend**) untuk platform Web SkillSwap.
 
-## Status Arsitektur Saat Ini
+---
 
-Saat ini, antarmuka web platform SkillSwap menggunakan **Laravel Blade Template Engine** yang terintegrasi langsung di dalam folder `backend/`:
-- **Template Blade View:** `backend/resources/views/`
-  - `user/`: Dashboard, Chat, Video Call, Duel Battle, Profil, dsb.
-  - `admin/`: Panel manajemen data master, laporan, dan transaksi.
-  - `auth/`: Halaman login, register, dan verifikasi.
-- **Aset & Bundling:** `backend/resources/css/`, `backend/resources/js/`, dan `backend/vite.config.js`.
-- **Public Assets & Uploads:** `backend/public/`.
+## Struktur Direktori Frontend
 
-## Panduan Menjalankan Web
-
-Untuk menjalankan aplikasi web saat ini, jalankan server Laravel dari folder `backend/`:
-```bash
-cd backend
-php artisan serve --host=0.0.0.0 --port=8000
+```text
+frontend/
+├── assets/                     # Berkas statis web (Logo, Gambar, Ikon)
+│   └── images/                 # logo-dark.png, logo-light.png, dll.
+├── css/                        # Berkas styling (Tailwind CSS, style kustom)
+│   └── app.css
+├── js/                         # Berkas script klien
+│   └── app.js
+├── views/                      # Template tampilan UI Web (Blade Templates)
+│   ├── admin/                  # Antarmuka panel admin (Master data, Laporan, Transaksi)
+│   ├── auth/                   # Halaman masuk, daftar, dan verifikasi OTP email
+│   ├── components/             # Komponen UI modular (Logo, dll.)
+│   ├── emails/                 # Desain template email verifikasi
+│   ├── layouts/                # Master layout admin & web
+│   ├── partials/               # Widget parsial (dropdown notifikasi, dll.)
+│   ├── user/                   # Halaman pengguna utama:
+│   │   ├── dashboard.blade.php # Dashboard pengguna
+│   │   ├── chat.blade.php      # Percakapan & Video Call WebRTC
+│   │   ├── battle.blade.php    # Duel kuis keahlian 1v1
+│   │   ├── discover.blade.php  # Eksplorasi mitra & barter keahlian
+│   │   └── profile.blade.php   # Manajemen profil & skill
+│   ├── landing.blade.php       # Landing page publik
+│   └── welcome.blade.php
+└── README.md
 ```
-Buka browser pada: `http://localhost:8000` atau `http://192.168.1.10:8000`.
 
+---
+
+## Hubungan dengan Backend
+
+Backend Laravel telah dikonfigurasikan di [`backend/config/view.php`](../backend/config/view.php) untuk membaca template tampilan langsung dari direktori `frontend/views/`. 
+
+Setiap perubahan pada tampilan web di folder ini akan langsung tampil secara otomatis pada website tanpa perlu kompilasi ulang.

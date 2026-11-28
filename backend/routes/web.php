@@ -11,10 +11,20 @@ use App\Models\Skill;
 use App\Models\SwapSession;
 use App\Models\User;
 use App\Models\XpTransaction;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 // ================= LANDING PAGE =================
 Route::get('/', function () {
+    if (Auth::check()) {
+        /** @var User $user */
+        $user = Auth::user();
+
+        return $user->isAdmin()
+            ? redirect()->route('admin.dashboard')
+            : redirect()->route('user.dashboard');
+    }
+
     $stats = [
         'total_users' => User::where('role', 'user')->count(),
         'total_skills' => Skill::count(),
@@ -68,6 +78,11 @@ Route::get('/chat/messages/{id}', [WebAuthController::class, 'getChatMessages'])
 
 Route::post('/chat/send', [WebAuthController::class, 'sendChatMessage'])
     ->name('user.chat.send');
+
+Route::post('/chat/heartbeat', [WebAuthController::class, 'chatHeartbeat'])
+    ->name('user.chat.heartbeat');
+Route::post('/chat/offline', [WebAuthController::class, 'chatOffline'])
+    ->name('user.chat.offline');
 
 Route::post('/chat/video-call/initiate', [WebAuthController::class, 'initiateVideoCall'])
     ->name('user.chat.videoCallInitiate');

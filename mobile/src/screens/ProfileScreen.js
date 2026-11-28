@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,10 @@ import {
   Modal,
   TextInput,
   ActivityIndicator,
+  Platform,
+  Share,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import {
   currentUser,
   setCurrentUser,
@@ -21,16 +24,27 @@ import {
   apiService,
 } from '../config/api';
 
-const BADGES = [
-  { id: 1, name: 'Streak 7 Hari', icon: '🔥', desc: 'Swap aktif berturut-turut' },
-  { id: 2, name: 'Video Call Pro', icon: '📹', desc: 'Sesi video call 30 menit penuh' },
-  { id: 3, name: 'Battle Champion', icon: '🏆', desc: 'Menang di Arena Duel 1v1' },
-  { id: 4, name: 'Top Mentor', icon: '⭐', desc: 'Rating bintang 5 dari mitra' },
+const DEFAULT_BADGES = [
+  { id: 1, name: 'Streak 7 Hari', icon: 'flame', desc: 'Swap aktif berturut-turut', is_unlocked: true, color: '#ef4444' },
+  { id: 2, name: 'Video Call Pro', icon: 'videocam', desc: 'Sesi video call 30 menit penuh', is_unlocked: true, color: '#2fd8a0' },
+  { id: 3, name: 'Battle Champion', icon: 'trophy', desc: 'Menang di Arena Duel 1v1', is_unlocked: true, color: '#f5b942' },
+  { id: 4, name: 'Top Mentor', icon: 'star', desc: 'Rating bintang 5 dari mitra', is_unlocked: true, color: '#7c5cff' },
+  { id: 5, name: 'Master Learner', icon: 'ribbon', desc: 'Menyelesaikan 10 sesi microlearning', is_unlocked: false, color: '#ec4899' },
+  { id: 6, name: 'Community Pioneer', icon: 'shield-checkmark', desc: 'Bergabung di masa rilis awal', is_unlocked: true, color: '#38bdf8' },
 ];
 
 const formatRating = (rating) => {
   const num = Number(rating);
   return !isNaN(num) && isFinite(num) ? num.toFixed(1) : '5.0';
+};
+
+const getInitials = (name) => {
+  if (!name) return 'SS';
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return name.slice(0, 2).toUpperCase();
 };
 
 export default function ProfileScreen({ onOpenAuth }) {
@@ -44,40 +58,101 @@ export default function ProfileScreen({ onOpenAuth }) {
   const [isAddSkillModalOpen, setIsAddSkillModalOpen] = useState(false);
   const [addSkillType, setAddSkillType] = useState('teach'); // 'teach' | 'learn'
   const [addSkillId, setAddSkillId] = useState(null);
-  const [addSkillLevel, setAddSkillLevel] = useState('beginner');
+  const [skillSearchQuery, setSkillSearchQuery] = useState('');
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('Semua');
+  const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState(false);
 
   const [allSkillsList, setAllSkillsList] = useState([]);
-  const [dynamicBadges, setDynamicBadges] = useState([]);
+  const [dynamicBadges, setDynamicBadges] = useState(DEFAULT_BADGES);
   const [isSaving, setIsSaving] = useState(false);
+  const [showDevSwitcher, setShowDevSwitcher] = useState(false);
+
+  const skillCategories = useMemo(() => {
+    const cats = new Set();
+    allSkillsList.forEach((s) => {
+      if (s.category?.name) cats.add(s.category.name);
+    });
+    return ['Semua', ...Array.from(cats)];
+  }, [allSkillsList]);
+
+  const filteredSkills = useMemo(() => {
+    return allSkillsList.filter((sk) => {
+      const catName = sk.category?.name || '';
+      const matchesCategory =
+        selectedCategoryFilter === 'Semua' ||
+        catName === selectedCategoryFilter;
+      if (!matchesCategory) return false;
+
+      if (!skillSearchQuery.trim()) return true;
+      const q = skillSearchQuery.toLowerCase().trim();
+      const nameMatch = sk.name?.toLowerCase().includes(q);
+      const catMatch = catName.toLowerCase().includes(q);
+      const descMatch = sk.description?.toLowerCase().includes(q);
+      return nameMatch || catMatch || descMatch;
+    });
+  }, [allSkillsList, selectedCategoryFilter, skillSearchQuery]);
 
   useEffect(() => {
     const unsub = subscribeUserChange((newUser) => {
-      setUser({ ...newUser });
-      setEditName(newUser?.name || '');
-      setEditLocation(newUser?.location || '');
-      setEditBio(newUser?.bio || '');
-      setEditAvatar(newUser?.avatar || '');
+      if (newUser) {
+        const rawTeach = newUser.teachSkills || newUser.teach_skills || [];
+        const rawLearn = newUser.learnSkills || newUser.learn_skills || [];
+        const formatted = {
+          ...newUser,
+          teachSkills: Array.isArray(rawTeach) ? rawTeach : [],
+          learnSkills: Array.isArray(rawLearn) ? rawLearn : [],
+          teach_skills: Array.isArray(rawTeach) ? rawTeach : [],
+          learn_skills: Array.isArray(rawLearn) ? rawLearn : [],
+        };
+        setUser(formatted);
+        setEditName(newUser?.name || '');
+        setEditLocation(newUser?.location || '');
+        setEditBio(newUser?.bio || '');
+        setEditAvatar(newUser?.avatar || '');
+      }
     });
     return unsub;
   }, []);
 
-  // Fetch badges and skills from Backend API
+  // Fetch badges, skills, and fresh user stats from Backend API
   useEffect(() => {
     const loadProfileData = async () => {
       try {
-        const [badgesRes, skillsRes] = await Promise.all([
+        const [dashRes, badgesRes, skillsRes] = await Promise.all([
+          apiService.getDashboard(),
           apiService.getUserBadges(),
           apiService.getSkills(),
         ]);
+        if (dashRes && dashRes.user) {
+          const rawTeach = dashRes.user.teachSkills || dashRes.user.teach_skills || [];
+          const rawLearn = dashRes.user.learnSkills || dashRes.user.learn_skills || [];
+          const formatted = {
+            ...dashRes.user,
+            teachSkills: Array.isArray(rawTeach) ? rawTeach : [],
+            learnSkills: Array.isArray(rawLearn) ? rawLearn : [],
+            teach_skills: Array.isArray(rawTeach) ? rawTeach : [],
+            learn_skills: Array.isArray(rawLearn) ? rawLearn : [],
+          };
+          setCurrentUser(formatted);
+          setUser(formatted);
+        }
         if (badgesRes && Array.isArray(badgesRes) && badgesRes.length > 0) {
-          setDynamicBadges(badgesRes);
+          const mapped = badgesRes.map((b) => ({
+            id: b.id,
+            name: b.name,
+            desc: b.description || b.desc || 'Lencana pencapaian',
+            icon: b.icon || (b.criteria_key === 'battle_champ' ? 'trophy' : b.criteria_key === 'top_mentor' ? 'star' : 'ribbon'),
+            is_unlocked: b.is_unlocked !== undefined ? b.is_unlocked : true,
+            color: b.is_unlocked ? '#f5b942' : '#64748b',
+          }));
+          setDynamicBadges(mapped);
         }
         if (skillsRes && Array.isArray(skillsRes) && skillsRes.length > 0) {
           setAllSkillsList(skillsRes);
           setAddSkillId(skillsRes[0].id);
         }
       } catch (e) {
-        console.warn('Profile data load fallback:', e);
+        // Fallback already in place
       }
     };
     loadProfileData();
@@ -109,10 +184,12 @@ export default function ProfileScreen({ onOpenAuth }) {
 
   const handleOpenAddSkill = (type) => {
     setAddSkillType(type);
+    setSkillSearchQuery('');
+    setSelectedCategoryFilter('Semua');
+    setIsCategoryPickerOpen(false);
     if (allSkillsList.length > 0) {
       setAddSkillId(allSkillsList[0].id);
     }
-    setAddSkillLevel('beginner');
     setIsAddSkillModalOpen(true);
   };
 
@@ -125,33 +202,45 @@ export default function ProfileScreen({ onOpenAuth }) {
     const skillName = chosenSkill ? chosenSkill.name : 'Keahlian Baru';
 
     try {
-      await apiService.addUserSkill(addSkillId, addSkillType, addSkillLevel);
+      await apiService.addUserSkill(addSkillId, addSkillType, 'beginner');
     } catch (e) {}
 
     // Update local state
     if (addSkillType === 'teach') {
-      const existing = user.teachSkills || [];
-      if (!existing.includes(skillName)) {
-        const updated = [...existing, skillName];
-        user.teachSkills = updated;
-        setCurrentUser({ ...user, teachSkills: updated });
+      const existing = user?.teachSkills || user?.teach_skills || [];
+      const exists = existing.some((s) => (typeof s === 'string' ? s : s?.name) === skillName);
+      if (!exists) {
+        const updated = [...existing, chosenSkill || { id: addSkillId, name: skillName }];
+        const updatedUser = {
+          ...user,
+          teachSkills: updated,
+          teach_skills: updated,
+        };
+        setUser(updatedUser);
+        setCurrentUser(updatedUser);
       }
     } else {
-      const existing = user.learnSkills || [];
-      if (!existing.includes(skillName)) {
-        const updated = [...existing, skillName];
-        user.learnSkills = updated;
-        setCurrentUser({ ...user, learnSkills: updated });
+      const existing = user?.learnSkills || user?.learn_skills || [];
+      const exists = existing.some((s) => (typeof s === 'string' ? s : s?.name) === skillName);
+      if (!exists) {
+        const updated = [...existing, chosenSkill || { id: addSkillId, name: skillName }];
+        const updatedUser = {
+          ...user,
+          learnSkills: updated,
+          learn_skills: updated,
+        };
+        setUser(updatedUser);
+        setCurrentUser(updatedUser);
       }
     }
 
     setIsAddSkillModalOpen(false);
-    Alert.alert('Sukses ✨', `${skillName} berhasil ditambahkan ke daftar keahlianmu!`);
+    Alert.alert('Sukses ✨', `${skillName} berhasil ditambahkan ke profilmu!`);
   };
 
   const handleRemoveSkill = (skillItem, type) => {
     const skillName = typeof skillItem === 'string' ? skillItem : skillItem?.name;
-    const targetSkill = allSkillsList.find(s => s.name === skillName);
+    const targetSkill = allSkillsList.find((s) => s.name === skillName);
     const skillId = targetSkill ? targetSkill.id : (typeof skillItem === 'object' ? skillItem.id : 35);
 
     Alert.alert(
@@ -168,18 +257,45 @@ export default function ProfileScreen({ onOpenAuth }) {
             } catch (e) {}
 
             if (type === 'teach') {
-              const updated = (user.teachSkills || []).filter(s => (typeof s === 'string' ? s : s?.name) !== skillName);
-              user.teachSkills = updated;
-              setCurrentUser({ ...user, teachSkills: updated });
+              const currentList = user?.teachSkills || user?.teach_skills || [];
+              const updated = currentList.filter(
+                (s) => (typeof s === 'string' ? s : s?.name) !== skillName
+              );
+              const updatedUser = {
+                ...user,
+                teachSkills: updated,
+                teach_skills: updated,
+              };
+              setUser(updatedUser);
+              setCurrentUser(updatedUser);
             } else {
-              const updated = (user.learnSkills || []).filter(s => (typeof s === 'string' ? s : s?.name) !== skillName);
-              user.learnSkills = updated;
-              setCurrentUser({ ...user, learnSkills: updated });
+              const currentList = user?.learnSkills || user?.learn_skills || [];
+              const updated = currentList.filter(
+                (s) => (typeof s === 'string' ? s : s?.name) !== skillName
+              );
+              const updatedUser = {
+                ...user,
+                learnSkills: updated,
+                learn_skills: updated,
+              };
+              setUser(updatedUser);
+              setCurrentUser(updatedUser);
             }
-          }
-        }
+          },
+        },
       ]
     );
+  };
+
+  const handleShareProfile = async () => {
+    try {
+      await Share.share({
+        message: `Kunjungi profil SkillSwap ${user?.name || 'Sobat'} (@${user?.username || 'user'})! Barter keahlian dan belajar bersama: https://skillswap.id/u/${user?.username || 'user'}`,
+        title: 'Profil SkillSwap',
+      });
+    } catch (error) {
+      // Quiet cancel
+    }
   };
 
   const handleSwitchAccount = (userId) => {
@@ -191,304 +307,607 @@ export default function ProfileScreen({ onOpenAuth }) {
     );
   };
 
+  // Calculations for XP & Level
+  const userXp = Number(user?.xp ?? 0);
+  const xpInCurrentLevel = userXp % 300;
+  const currentLevel = user?.level || 1;
+  const percentInLevel = Math.min(100, Math.round((xpInCurrentLevel / 300) * 100));
+  const xpRemaining = 300 - xpInCurrentLevel;
+
+  const teachSkillsList = useMemo(() => {
+    const raw = user?.teachSkills || user?.teach_skills || [];
+    return Array.isArray(raw) ? raw : [];
+  }, [user?.teachSkills, user?.teach_skills]);
+
+  const learnSkillsList = useMemo(() => {
+    const raw = user?.learnSkills || user?.learn_skills || [];
+    return Array.isArray(raw) ? raw : [];
+  }, [user?.learnSkills, user?.learn_skills]);
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Profile Header Card */}
-      <View style={styles.profileCard}>
-        <View style={styles.avatarWrap}>
-          <Image
-            source={{ uri: user?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200' }}
-            style={styles.avatar}
-          />
-          <View style={styles.verifiedBadge}>
-            <Text style={styles.verifiedText}>✓</Text>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      {/* =========================================================================
+          HERO COVER BANNER & USER IDENTITY CARD
+         ========================================================================= */}
+      <View style={styles.heroCard}>
+        {/* Decorative Cover Gradient Area */}
+        <View style={styles.coverBanner}>
+          <View style={styles.coverOverlay} />
+          {/* Top Bar Actions on Cover */}
+          <View style={styles.coverTopBar}>
+            <View style={styles.brandTitleWrap}>
+              <Ionicons name="person-circle-outline" size={18} color="#a78bfa" style={{ marginRight: 6 }} />
+              <Text style={styles.coverTitle}>Profil Pengguna</Text>
+            </View>
+            <View style={styles.coverActionsRow}>
+              <TouchableOpacity
+                style={styles.coverIconBtn}
+                activeOpacity={0.75}
+                onPress={handleShareProfile}
+              >
+                <Ionicons name="share-social-outline" size={17} color="#ffffff" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.coverIconBtn}
+                activeOpacity={0.75}
+                onPress={() => setIsEditModalOpen(true)}
+              >
+                <Ionicons name="pencil-outline" size={17} color="#ffffff" />
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
 
-        <Text style={styles.name}>{user?.name || 'Pengguna'}</Text>
-        <Text style={styles.username}>@{user?.username || 'user'} • {user?.email || ''}</Text>
-        <Text style={styles.location}>📍 {user?.location || 'Indonesia'}</Text>
+        {/* Profile Identity Body */}
+        <View style={styles.heroBody}>
+          {/* Overlapping Avatar with Ring and Verified Badge */}
+          <View style={styles.avatarContainer}>
+            <View style={styles.avatarRing}>
+              <Image
+                source={{
+                  uri:
+                    user?.avatar ||
+                    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200',
+                }}
+                style={styles.avatarImg}
+              />
+            </View>
+            <View style={styles.verifiedDot}>
+              <Ionicons name="checkmark-circle" size={20} color="#2fd8a0" />
+            </View>
+          </View>
 
-        <View style={styles.pillsRow}>
-          <View style={styles.pillLevel}>
-            <Text style={styles.pillLevelText}>LEVEL {user?.level ?? 1}</Text>
+          {/* Name & Handles */}
+          <Text style={styles.userNameText}>{user?.name || 'Pengguna SkillSwap'}</Text>
+          <Text style={styles.userHandleText}>
+            @{user?.username || 'user'} • {user?.email || 'user@skillswap.id'}
+          </Text>
+
+          {/* Location & Status Row */}
+          <View style={styles.locationRow}>
+            <Ionicons name="location-sharp" size={13} color="#2fd8a0" style={{ marginRight: 4 }} />
+            <Text style={styles.locationText}>{user?.location || 'Indonesia'}</Text>
+            <Text style={styles.dotSeparator}>•</Text>
+            <View style={styles.onlineBadge}>
+              <View style={styles.onlineDot} />
+              <Text style={styles.onlineText}>Aktif Sekarang</Text>
+            </View>
           </View>
-          <View style={styles.pillTier}>
-            <Text style={styles.pillTierText}>TIER {user?.xp_tier ?? 50}</Text>
+
+          {/* Gamification Status Badges Row */}
+          <View style={styles.pillsRow}>
+            <View style={styles.pillLevel}>
+              <Ionicons name="star" size={11} color="#ffffff" style={{ marginRight: 4 }} />
+              <Text style={styles.pillLevelText}>LVL {currentLevel}</Text>
+            </View>
+            <View style={styles.pillTier}>
+              <Ionicons name="flash" size={11} color="#f5b942" style={{ marginRight: 3 }} />
+              <Text style={styles.pillTierText}>TIER {user?.xp_tier ?? 0}</Text>
+            </View>
+            <View style={styles.pillStreak}>
+              <Ionicons name="flame" size={11} color="#ef4444" style={{ marginRight: 3 }} />
+              <Text style={styles.pillStreakText}>{user?.streak_count ?? 0} Hari</Text>
+            </View>
+            <View style={styles.pillRating}>
+              <Ionicons name="ribbon" size={11} color="#2fd8a0" style={{ marginRight: 3 }} />
+              <Text style={styles.pillRatingText}>{formatRating(user?.rating)} ★</Text>
+            </View>
           </View>
-          <View style={styles.pillStreak}>
-            <Text style={styles.pillStreakText}>🔥 {user?.streak_count ?? 0} Hari</Text>
+
+          {/* Bio Quote Card */}
+          <View style={styles.bioContainer}>
+            <Ionicons
+              name="chatbubble-ellipses-outline"
+              size={14}
+              color="#7c5cff"
+              style={{ marginRight: 6, marginTop: 1 }}
+            />
+            <Text style={styles.bioText}>
+              {user?.bio || 'Member aktif SkillSwap siap bertukar keahlian dan belajar ilmu baru bersama rekan komunitas!'}
+            </Text>
+          </View>
+
+          {/* Primary Action Buttons */}
+          <View style={styles.heroActionBtnsRow}>
+            <TouchableOpacity
+              style={styles.btnPrimaryEdit}
+              activeOpacity={0.85}
+              onPress={() => setIsEditModalOpen(true)}
+            >
+              <Ionicons name="pencil" size={15} color="#ffffff" style={{ marginRight: 6 }} />
+              <Text style={styles.btnPrimaryEditText}>Edit Profil Lengkap</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.btnSecondaryShare}
+              activeOpacity={0.8}
+              onPress={handleShareProfile}
+            >
+              <Ionicons name="share-social-outline" size={16} color="#c4b5fd" />
+            </TouchableOpacity>
           </View>
         </View>
-
-        <Text style={styles.bio}>{user?.bio || 'Member aktif SkillSwap siap bertukar keahlian!'}</Text>
-
-        {/* Edit Profile Action Button */}
-        <TouchableOpacity
-          style={styles.btnEditProfile}
-          onPress={() => setIsEditModalOpen(true)}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.btnEditProfileText}>✏️ Edit Profil</Text>
-        </TouchableOpacity>
       </View>
 
-      {/* 4-Column Micro Metrics Grid */}
-      <View style={styles.metricsGrid}>
-        <View style={styles.metricCard}>
-          <Text style={styles.metricValue}>{user?.xp ?? 0}</Text>
-          <Text style={styles.metricLabel}>TOTAL XP</Text>
+      {/* =========================================================================
+          SECTION: GAMIFIKASI & METRIK STATISTIK
+         ========================================================================= */}
+      <View style={styles.cardPanel}>
+        <View style={styles.panelHeaderRow}>
+          <View style={styles.panelHeaderTitleLeft}>
+            <Ionicons name="trending-up" size={18} color="#2fd8a0" style={{ marginRight: 8 }} />
+            <Text style={styles.panelTitle}>Gamifikasi &amp; Level XP</Text>
+          </View>
+          <View style={styles.badgeXpSummary}>
+            <Text style={styles.badgeXpSummaryText}>{xpInCurrentLevel} / 300 XP</Text>
+          </View>
         </View>
-        <View style={styles.metricCard}>
-          <Text style={[styles.metricValue, { color: '#f97316' }]}>
-            {user?.streak_count ?? 0}d
-          </Text>
-          <Text style={styles.metricLabel}>STREAK</Text>
+
+        {/* Progress Bar Track */}
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: `${Math.max(8, percentInLevel)}%` }]} />
         </View>
-        <View style={styles.metricCard}>
-          <Text style={[styles.metricValue, { color: '#38bdf8' }]}>
-            {user?.total_swaps ?? 1}
-          </Text>
-          <Text style={styles.metricLabel}>SESI SWAP</Text>
+        <View style={styles.progressStatsRow}>
+          <Text style={styles.progressSubText}>{percentInLevel}% menuju Level {currentLevel + 1}</Text>
+          <Text style={styles.progressSubText}>{xpRemaining} XP tersisa</Text>
         </View>
-        <View style={styles.metricCard}>
-          <Text style={[styles.metricValue, { color: '#fbbf24' }]}>
-            ★ {formatRating(user?.rating)}
-          </Text>
-          <Text style={styles.metricLabel}>RATING</Text>
+
+        {/* 4-Box Micro Metrics Grid */}
+        <View style={styles.metricsGrid}>
+          {/* Card 1: Total XP */}
+          <View style={styles.metricCard}>
+            <View style={[styles.metricIconCircle, { backgroundColor: 'rgba(124, 92, 255, 0.15)' }]}>
+              <Ionicons name="flash" size={16} color="#7c5cff" />
+            </View>
+            <Text style={styles.metricValue}>{userXp}</Text>
+            <Text style={styles.metricLabel}>TOTAL XP</Text>
+          </View>
+
+          {/* Card 2: Streak Harian */}
+          <View style={styles.metricCard}>
+            <View style={[styles.metricIconCircle, { backgroundColor: 'rgba(239, 68, 68, 0.15)' }]}>
+              <Ionicons name="flame" size={16} color="#ef4444" />
+            </View>
+            <Text style={[styles.metricValue, { color: '#ef4444' }]}>{user?.streak_count ?? 0}d</Text>
+            <Text style={styles.metricLabel}>STREAK</Text>
+          </View>
+
+          {/* Card 3: Sesi Swap */}
+          <View style={styles.metricCard}>
+            <View style={[styles.metricIconCircle, { backgroundColor: 'rgba(56, 189, 248, 0.15)' }]}>
+              <Ionicons name="sync" size={16} color="#38bdf8" />
+            </View>
+            <Text style={[styles.metricValue, { color: '#38bdf8' }]}>{user?.total_swaps ?? 0}</Text>
+            <Text style={styles.metricLabel}>SESI SWAP</Text>
+          </View>
+
+          {/* Card 4: Rating Reputasi */}
+          <View style={styles.metricCard}>
+            <View style={[styles.metricIconCircle, { backgroundColor: 'rgba(245, 185, 66, 0.15)' }]}>
+              <Ionicons name="star" size={16} color="#f5b942" />
+            </View>
+            <Text style={[styles.metricValue, { color: '#f5b942' }]}>★ {formatRating(user?.rating)}</Text>
+            <Text style={styles.metricLabel}>RATING</Text>
+          </View>
         </View>
       </View>
 
-      {/* QUICK ACCOUNT SWITCHER */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>👥 Beralih Akun (Uji Coba Swap &amp; Call)</Text>
-        <Text style={styles.cardSub}>
-          Ganti akun untuk mensimulasikan alur notifikasi persetujuan swap dan video call dua arah:
+      {/* =========================================================================
+          SECTION: KEAHLIAN YANG DIAJARKAN (TEACH SKILLS)
+         ========================================================================= */}
+      <View style={styles.cardPanel}>
+        <View style={styles.panelHeaderRow}>
+          <View style={styles.panelHeaderTitleLeft}>
+            <Ionicons name="school-outline" size={18} color="#7c5cff" style={{ marginRight: 8 }} />
+            <Text style={styles.panelTitle}>Keahlian yang Diajarkan</Text>
+            <View style={styles.countBadgePurple}>
+              <Text style={styles.countBadgePurpleText}>
+                {teachSkillsList.length}
+              </Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            style={styles.btnAddMiniPurple}
+            activeOpacity={0.8}
+            onPress={() => handleOpenAddSkill('teach')}
+          >
+            <Ionicons name="add" size={14} color="#ffffff" style={{ marginRight: 2 }} />
+            <Text style={styles.btnAddMiniPurpleText}>Tambah</Text>
+          </TouchableOpacity>
+        </View>
+        <Text style={styles.panelDesc}>
+          Keahlian yang siap kamu bagikan dalam sesi barter ilmu dengan anggota komunitas:
         </Text>
 
-        <View style={styles.switchRow}>
-          {REGISTERED_USERS.map((u) => {
-            const isCurrent = user.id === u.id;
-            return (
-              <TouchableOpacity
-                key={u.id}
-                style={[styles.switchBtn, isCurrent && styles.switchBtnActive]}
-                onPress={() => handleSwitchAccount(u.id)}
-                activeOpacity={0.8}
-              >
-                <Image source={{ uri: u.avatar }} style={styles.switchAvatar} />
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.switchName, isCurrent && styles.switchNameActive]}>
-                    {u.name} {isCurrent ? '(Aktif)' : ''}
-                  </Text>
-                  <Text style={styles.switchSkill}>
-                    {u.teachSkills ? u.teachSkills[0] : 'Skill'}
-                  </Text>
-                </View>
-                {isCurrent && <Text style={{ color: '#10b981', fontSize: 14 }}>✓</Text>}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* Keahlian Saya Section */}
-      <View style={styles.card}>
-        <View style={styles.cardHeaderRow}>
-          <Text style={styles.cardTitle}>✨ Keahlian Saya</Text>
-        </View>
-
-        <View style={styles.skillSectionTitleRow}>
-          <Text style={styles.skillsHeading}>BISA SAYA AJARKAN:</Text>
-          <TouchableOpacity
-            style={styles.btnAddSkillTag}
-            onPress={() => handleOpenAddSkill('teach')}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.btnAddSkillTagText}>+ Tambah</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={styles.tagsWrap}>
-          {user.teachSkills && user.teachSkills.length > 0 ? (
-            user.teachSkills.map((s, idx) => {
+        <View style={styles.chipsContainer}>
+          {teachSkillsList.length > 0 ? (
+            teachSkillsList.map((s, idx) => {
               const skillName = typeof s === 'string' ? s : s?.name;
               return (
-                <View key={idx} style={styles.teachTag}>
-                  <Text style={styles.teachTagText}>✓ {skillName}</Text>
+                <View key={idx} style={styles.skillChipBox}>
+                  <View style={styles.skillChipIconBox}>
+                    <Ionicons name="checkmark" size={13} color="#2fd8a0" />
+                  </View>
+                  <Text style={styles.skillChipName}>{skillName}</Text>
+                  <View style={styles.levelTagTeach}>
+                    <Text style={styles.levelTagTeachText}>MAHIR</Text>
+                  </View>
                   <TouchableOpacity
+                    style={styles.btnChipDelete}
                     onPress={() => handleRemoveSkill(s, 'teach')}
-                    style={styles.removeTagBtn}
+                    activeOpacity={0.7}
                   >
-                    <Text style={styles.removeTagBtnText}>✕</Text>
+                    <Ionicons name="close" size={14} color="#94a3b8" />
                   </TouchableOpacity>
                 </View>
               );
             })
           ) : (
-            <Text style={styles.emptySkillText}>Belum ada keahlian ajar. Ketuk "+ Tambah" untuk menambahkan.</Text>
-          )}
-        </View>
-
-        <View style={[styles.skillSectionTitleRow, { marginTop: 14 }]}>
-          <Text style={[styles.skillsHeading, { color: '#c4b5fd' }]}>
-            TARGET INGIN SAYA PELAJARI:
-          </Text>
-          <TouchableOpacity
-            style={styles.btnAddSkillTag}
-            onPress={() => handleOpenAddSkill('learn')}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.btnAddSkillTagText}>+ Tambah</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={styles.tagsWrap}>
-          {user.learnSkills && user.learnSkills.length > 0 ? (
-            user.learnSkills.map((s, idx) => {
-              const skillName = typeof s === 'string' ? s : s?.name;
-              return (
-                <View key={idx} style={styles.learnTag}>
-                  <Text style={styles.learnTagText}>🎯 {skillName}</Text>
-                  <TouchableOpacity
-                    onPress={() => handleRemoveSkill(s, 'learn')}
-                    style={styles.removeTagBtn}
-                  >
-                    <Text style={styles.removeTagBtnText}>✕</Text>
-                  </TouchableOpacity>
-                </View>
-              );
-            })
-          ) : (
-            <Text style={styles.emptySkillText}>Belum ada target belajar. Ketuk "+ Tambah" untuk menambahkan.</Text>
+            <View style={styles.emptyStateBox}>
+              <Ionicons name="add-circle-outline" size={26} color="#64748b" />
+              <Text style={styles.emptyStateText}>
+                Belum ada keahlian ajar. Ketuk "+ Tambah" untuk mendaftarkan skill kamu.
+              </Text>
+            </View>
           )}
         </View>
       </View>
 
-      {/* Pencapaian & Lencana Parity with Web */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>🎖️ Pencapaian &amp; Lencana</Text>
-        <Text style={styles.cardSub}>
-          Lencana reputasi resmi berdasarkan aktivitas swap, streak, dan duel:
+      {/* =========================================================================
+          SECTION: TARGET KEAHLIAN YANG DIPELAJARI (LEARN SKILLS)
+         ========================================================================= */}
+      <View style={styles.cardPanel}>
+        <View style={styles.panelHeaderRow}>
+          <View style={styles.panelHeaderTitleLeft}>
+            <Ionicons name="locate-outline" size={18} color="#2fd8a0" style={{ marginRight: 8 }} />
+            <Text style={styles.panelTitle}>Target Ingin Dipelajari</Text>
+            <View style={styles.countBadgeMint}>
+              <Text style={styles.countBadgeMintText}>
+                {learnSkillsList.length}
+              </Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            style={styles.btnAddMiniMint}
+            activeOpacity={0.8}
+            onPress={() => handleOpenAddSkill('learn')}
+          >
+            <Ionicons name="add" size={14} color="#0c0822" style={{ marginRight: 2 }} />
+            <Text style={styles.btnAddMiniMintText}>Tambah</Text>
+          </TouchableOpacity>
+        </View>
+        <Text style={styles.panelDesc}>
+          Topik atau kompetensi yang ingin kamu kuasai lewat barter atau duel soal:
+        </Text>
+
+        <View style={styles.chipsContainer}>
+          {learnSkillsList.length > 0 ? (
+            learnSkillsList.map((s, idx) => {
+              const skillName = typeof s === 'string' ? s : s?.name;
+              return (
+                <View key={idx} style={styles.skillChipBoxLearn}>
+                  <View style={styles.skillChipIconBoxLearn}>
+                    <Ionicons name="flame" size={13} color="#f5b942" />
+                  </View>
+                  <Text style={styles.skillChipName}>{skillName}</Text>
+                  <View style={styles.levelTagLearn}>
+                    <Text style={styles.levelTagLearnText}>TARGET</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.btnChipDelete}
+                    onPress={() => handleRemoveSkill(s, 'learn')}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="close" size={14} color="#94a3b8" />
+                  </TouchableOpacity>
+                </View>
+              );
+            })
+          ) : (
+            <View style={styles.emptyStateBox}>
+              <Ionicons name="compass-outline" size={26} color="#64748b" />
+              <Text style={styles.emptyStateText}>
+                Belum ada target belajar. Ketuk "+ Tambah" untuk menentukan target barumu.
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
+
+      {/* =========================================================================
+          SECTION: KOLEKSI LENCANA KEHORMATAN (ACHIEVEMENTS)
+         ========================================================================= */}
+      <View style={styles.cardPanel}>
+        <View style={styles.panelHeaderRow}>
+          <View style={styles.panelHeaderTitleLeft}>
+            <Ionicons name="trophy-outline" size={18} color="#f5b942" style={{ marginRight: 8 }} />
+            <Text style={styles.panelTitle}>Koleksi Lencana Kehormatan</Text>
+          </View>
+        </View>
+        <Text style={styles.panelDesc}>
+          Penghargaan reputasi atas keaktifan barter keahlian, streak, dan kemenangan duel:
         </Text>
 
         <View style={styles.badgesGrid}>
-          {(dynamicBadges.length > 0 ? dynamicBadges : BADGES).map((b) => {
-            const isUnlocked = b.is_unlocked !== undefined ? b.is_unlocked : true;
+          {dynamicBadges.map((badge) => {
+            const isUnlocked = badge.is_unlocked !== false;
             return (
               <View
-                key={b.id}
+                key={badge.id}
                 style={[
-                  styles.badgeItem,
-                  !isUnlocked && styles.badgeItemLocked,
+                  styles.badgeCard,
+                  !isUnlocked && styles.badgeCardLocked,
                 ]}
               >
-                <View style={[styles.badgeIconWrap, !isUnlocked && styles.badgeIconWrapLocked]}>
-                  <Text style={{ fontSize: 20 }}>{isUnlocked ? (b.icon || '🎖️') : '🔒'}</Text>
+                <View
+                  style={[
+                    styles.badgeIconCircle,
+                    { backgroundColor: isUnlocked ? 'rgba(245, 185, 66, 0.15)' : 'rgba(255, 255, 255, 0.05)' },
+                    isUnlocked && { borderColor: 'rgba(245, 185, 66, 0.4)', borderWidth: 1 },
+                  ]}
+                >
+                  <Ionicons
+                    name={isUnlocked ? (badge.icon || 'trophy') : 'lock-closed'}
+                    size={20}
+                    color={isUnlocked ? badge.color || '#f5b942' : '#64748b'}
+                  />
                 </View>
-                <Text style={[styles.badgeName, !isUnlocked && { color: '#64748b' }]}>
-                  {b.name}
+                <Text style={[styles.badgeName, !isUnlocked && { color: '#64748b' }]} numberOfLines={1}>
+                  {badge.name}
                 </Text>
-                <Text style={styles.badgeDesc}>
-                  {b.description || b.desc || ''}
+                <Text style={styles.badgeDesc} numberOfLines={2}>
+                  {badge.desc}
                 </Text>
+                {isUnlocked ? (
+                  <View style={styles.badgeUnlockedPill}>
+                    <Ionicons name="checkmark-circle" size={11} color="#2fd8a0" style={{ marginRight: 3 }} />
+                    <Text style={styles.badgeUnlockedText}>Terbuka</Text>
+                  </View>
+                ) : (
+                  <View style={styles.badgeLockedPill}>
+                    <Text style={styles.badgeLockedText}>Terkunci</Text>
+                  </View>
+                )}
               </View>
             );
           })}
         </View>
       </View>
 
-      {/* Aturan & Batas Panggilan */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>⏱️ Aturan &amp; Batas Panggilan Video</Text>
-        <Text style={styles.cardSub}>
-          Sesuai spesifikasi sistem yang ditetapkan pada platform SkillSwap:
-        </Text>
-
-        <View style={styles.statRow}>
-          <Text style={styles.statLabel}>Batas Panggilan Harian:</Text>
-          <Text style={[styles.statValueBold, { color: '#10b981' }]}>
-            Maks 2x Panggilan / Hari
-          </Text>
+      {/* =========================================================================
+          SECTION: KEBIJAKAN & KUOTA PANGGILAN VIDEO
+         ========================================================================= */}
+      <View style={styles.cardPanel}>
+        <View style={styles.panelHeaderRow}>
+          <View style={styles.panelHeaderTitleLeft}>
+            <Ionicons name="videocam-outline" size={18} color="#38bdf8" style={{ marginRight: 8 }} />
+            <Text style={styles.panelTitle}>Aturan &amp; Batas Video Call</Text>
+          </View>
         </View>
-        <View style={styles.statRow}>
-          <Text style={styles.statLabel}>Batas Waktu Video Call:</Text>
-          <Text style={[styles.statValueBold, { color: '#fbbf24' }]}>
-            Maks 30 Menit / Sesi
-          </Text>
+
+        <View style={styles.policyRow}>
+          <View style={styles.policyLeft}>
+            <Ionicons name="infinite-outline" size={16} color="#2fd8a0" style={{ marginRight: 8 }} />
+            <Text style={styles.policyLabel}>Batas Panggilan Harian</Text>
+          </View>
+          <View style={styles.policyValuePillMint}>
+            <Text style={styles.policyValueMintText}>Tanpa Batas (Unlimited)</Text>
+          </View>
+        </View>
+
+        <View style={styles.policyRow}>
+          <View style={styles.policyLeft}>
+            <Ionicons name="stopwatch-outline" size={16} color="#8f8bb0" style={{ marginRight: 8 }} />
+            <Text style={styles.policyLabel}>Batas Durasi per Sesi</Text>
+          </View>
+          <View style={styles.policyValuePillYellow}>
+            <Text style={styles.policyValueYellowText}>Maks 30 Menit / Sesi</Text>
+          </View>
+        </View>
+
+        <View style={[styles.policyRow, { borderBottomWidth: 0 }]}>
+          <View style={styles.policyLeft}>
+            <Ionicons name="shield-checkmark-outline" size={16} color="#8f8bb0" style={{ marginRight: 8 }} />
+            <Text style={styles.policyLabel}>Protokol Keamanan</Text>
+          </View>
+          <View style={styles.policyValuePillPurple}>
+            <Text style={styles.policyValuePurpleText}>WebRTC P2P Enkripsi</Text>
+          </View>
         </View>
       </View>
 
-      {/* Auth & Account Management */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>🔐 Autentikasi &amp; Akun</Text>
-        <Text style={styles.cardSub}>
-          Kelola sesi login, daftar akun baru, atau ganti kredensial Anda:
-        </Text>
+      {/* =========================================================================
+          SECTION: PENGATURAN & AKUN
+         ========================================================================= */}
+      <View style={styles.cardPanel}>
+        <View style={styles.panelHeaderRow}>
+          <View style={styles.panelHeaderTitleLeft}>
+            <Ionicons name="settings-outline" size={18} color="#ffffff" style={{ marginRight: 8 }} />
+            <Text style={styles.panelTitle}>Pengaturan &amp; Akun</Text>
+          </View>
+        </View>
 
-        <View style={styles.authActionsCol}>
+        <View style={styles.settingsList}>
+          {/* Landing Showcase shortcut */}
           <TouchableOpacity
-            style={styles.authActionBtnSecondary}
-            activeOpacity={0.8}
-            onPress={() => onOpenAuth && onOpenAuth('login')}
+            style={styles.settingItem}
+            activeOpacity={0.75}
+            onPress={() => onOpenAuth && onOpenAuth('landing')}
           >
-            <Text style={styles.authActionIcon}>🔑</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.authActionText}>Buka Layar Masuk (Login)</Text>
-              <Text style={styles.authActionDesc}>Masuk dengan email &amp; sandi terdaftar</Text>
+            <View style={[styles.settingIconBox, { backgroundColor: 'rgba(124, 92, 255, 0.15)' }]}>
+              <Ionicons name="sparkles" size={18} color="#a78bfa" />
             </View>
-            <Text style={styles.authActionArrow}>➔</Text>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={styles.settingItemTitle}>Halaman Informasi &amp; Showcase</Text>
+              <Text style={styles.settingItemDesc}>Jelajahi panduan fitur &amp; statistik SkillSwap</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color="#64748b" />
           </TouchableOpacity>
 
+          {/* Privacy & Security */}
           <TouchableOpacity
-            style={styles.authActionBtnSecondary}
-            activeOpacity={0.8}
-            onPress={() => onOpenAuth && onOpenAuth('register')}
+            style={styles.settingItem}
+            activeOpacity={0.75}
+            onPress={() =>
+              Alert.alert(
+                'Privasi & Keamanan',
+                'Akun Anda dilindungi dengan standar otentikasi Sanctum dan sesi obrolan terenkripsi.'
+              )
+            }
           >
-            <Text style={styles.authActionIcon}>📝</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.authActionText}>Buka Layar Daftar (Register)</Text>
-              <Text style={styles.authActionDesc}>Buat profil pengguna SkillSwap baru</Text>
+            <View style={[styles.settingIconBox, { backgroundColor: 'rgba(47, 216, 160, 0.15)' }]}>
+              <Ionicons name="lock-closed" size={18} color="#2fd8a0" />
             </View>
-            <Text style={styles.authActionArrow}>➔</Text>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={styles.settingItemTitle}>Privasi &amp; Keamanan Akun</Text>
+              <Text style={styles.settingItemDesc}>Pengaturan sandi dan data pribadi</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color="#64748b" />
           </TouchableOpacity>
 
+          {/* Help Center */}
           <TouchableOpacity
-            style={styles.authActionBtnDanger}
-            activeOpacity={0.8}
+            style={styles.settingItem}
+            activeOpacity={0.75}
+            onPress={() =>
+              Alert.alert(
+                'Pusat Bantuan',
+                'Butuh bantuan atau kendala teknis? Hubungi tim dukungan di support@skillswap.id.'
+              )
+            }
+          >
+            <View style={[styles.settingIconBox, { backgroundColor: 'rgba(56, 189, 248, 0.15)' }]}>
+              <Ionicons name="help-circle" size={18} color="#38bdf8" />
+            </View>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={styles.settingItemTitle}>Pusat Bantuan &amp; FAQ</Text>
+              <Text style={styles.settingItemDesc}>Panduan penggunaan dan solusi kendala</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color="#64748b" />
+          </TouchableOpacity>
+
+          {/* Logout Action */}
+          <TouchableOpacity
+            style={styles.settingItemLogout}
+            activeOpacity={0.75}
             onPress={() => {
               Alert.alert(
-                'Keluar Akun',
-                'Apakah Anda yakin ingin keluar dari akun saat ini?',
+                'Konfirmasi Keluar',
+                'Apakah Anda yakin ingin keluar dari sesi akun saat ini?',
                 [
                   { text: 'Batal', style: 'cancel' },
                   {
                     text: 'Keluar',
                     style: 'destructive',
-                    onPress: () => {
-                      if (onOpenAuth) onOpenAuth('login');
+                    onPress: async () => {
+                      try {
+                        await apiService.logout();
+                      } catch (e) {}
+                      if (onOpenAuth) onOpenAuth('landing');
                     },
                   },
                 ]
               );
             }}
           >
-            <Text style={styles.authActionIcon}>🚪</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.authActionText, { color: '#f87171' }]}>
-                Keluar Akun (Logout)
-              </Text>
-              <Text style={styles.authActionDesc}>Akhiri sesi saat ini di perangkat</Text>
+            <View style={styles.settingIconBoxLogout}>
+              <Ionicons name="log-out-outline" size={18} color="#ef4444" />
             </View>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={styles.settingLogoutTitle}>Keluar Akun (Logout)</Text>
+              <Text style={styles.settingItemDesc}>Akhiri sesi login di perangkat ini</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color="#ef4444" />
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* Network Server Info */}
-      <View style={styles.serverCard}>
-        <Text style={styles.serverLabel}>📡 SERVER REST API GATEWAY</Text>
-        <Text style={styles.serverUrl}>{API_BASE_URL}</Text>
+      {/* =========================================================================
+          DISCREET DEVELOPER / TEST SWITCHER (COLLAPSIBLE ACCORDION)
+         ========================================================================= */}
+      <View style={styles.devCard}>
+        <TouchableOpacity
+          style={styles.devCardHeader}
+          activeOpacity={0.75}
+          onPress={() => setShowDevSwitcher(!showDevSwitcher)}
+        >
+          <View style={styles.devHeaderLeft}>
+            <Ionicons name="hardware-chip-outline" size={16} color="#8f8bb0" style={{ marginRight: 6 }} />
+            <Text style={styles.devHeaderText}>Mode Uji Coba Simulasi Akun</Text>
+          </View>
+          <Ionicons
+            name={showDevSwitcher ? 'chevron-up' : 'chevron-down'}
+            size={16}
+            color="#8f8bb0"
+          />
+        </TouchableOpacity>
+
+        {showDevSwitcher && (
+          <View style={styles.devBody}>
+            <Text style={styles.devSubText}>
+              Beralih profil seketika untuk mensimulasikan permintaan swap dan video call dua arah:
+            </Text>
+            <View style={styles.switchAccountsCol}>
+              {(REGISTERED_USERS || []).map((u) => {
+                const isCurrent = user.id === u.id;
+                return (
+                  <TouchableOpacity
+                    key={u.id}
+                    style={[styles.switchAccountBtn, isCurrent && styles.switchAccountBtnActive]}
+                    onPress={() => handleSwitchAccount(u.id)}
+                    activeOpacity={0.8}
+                  >
+                    <Image source={{ uri: u.avatar }} style={styles.switchAvatar} />
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <Text style={[styles.switchName, isCurrent && styles.switchNameActive]}>
+                        {u.name} {isCurrent ? '(Aktif)' : ''}
+                      </Text>
+                      <Text style={styles.switchSkillText}>
+                        {u.teachSkills ? u.teachSkills[0] : 'Keahlian'}
+                      </Text>
+                    </View>
+                    {isCurrent ? (
+                      <Ionicons name="checkmark-circle" size={18} color="#2fd8a0" />
+                    ) : (
+                      <Text style={styles.btnPilihText}>Pilih</Text>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        )}
       </View>
 
-      {/* MODAL EDIT PROFIL */}
+      {/* Server Endpoint Footer */}
+      <View style={styles.serverInfoWrap}>
+        <Ionicons name="cloud-done-outline" size={12} color="#2fd8a0" style={{ marginRight: 5 }} />
+        <Text style={styles.serverInfoText}>REST API Gateway: {API_BASE_URL}</Text>
+      </View>
+
+      {/* =========================================================================
+          MODAL: EDIT PROFIL
+         ========================================================================= */}
       <Modal
         animationType="slide"
         transparent={true}
@@ -498,23 +917,27 @@ export default function ProfileScreen({ onOpenAuth }) {
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>✏️ Edit Profil Pengguna</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Ionicons name="create-outline" size={18} color="#7c5cff" style={{ marginRight: 8 }} />
+                <Text style={styles.modalTitle}>Edit Profil Pengguna</Text>
+              </View>
               <TouchableOpacity
                 onPress={() => setIsEditModalOpen(false)}
                 style={styles.modalCloseBtn}
+                activeOpacity={0.7}
               >
-                <Text style={styles.modalCloseText}>✕</Text>
+                <Ionicons name="close" size={20} color="#94a3b8" />
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
               <View style={styles.formGroup}>
                 <Text style={styles.formLabel}>NAMA LENGKAP</Text>
                 <TextInput
                   style={styles.formInput}
                   value={editName}
                   onChangeText={setEditName}
-                  placeholder="Nama Lengkap"
+                  placeholder="Nama Lengkap Kamu"
                   placeholderTextColor="#64748b"
                 />
               </View>
@@ -525,7 +948,7 @@ export default function ProfileScreen({ onOpenAuth }) {
                   style={styles.formInput}
                   value={editLocation}
                   onChangeText={setEditLocation}
-                  placeholder="Contoh: Jakarta Selatan"
+                  placeholder="Contoh: Jakarta Selatan, Indonesia"
                   placeholderTextColor="#64748b"
                 />
               </View>
@@ -536,19 +959,20 @@ export default function ProfileScreen({ onOpenAuth }) {
                   style={styles.formInput}
                   value={editAvatar}
                   onChangeText={setEditAvatar}
-                  placeholder="https://..."
+                  placeholder="https://images.unsplash.com/..."
                   placeholderTextColor="#64748b"
+                  autoCapitalize="none"
                 />
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>BIO / DESKRIPSI SINGKAT</Text>
+                <Text style={styles.formLabel}>BIO &amp; DESKRIPSI SINGKAT</Text>
                 <TextInput
-                  style={[styles.formInput, { height: 80, textAlignVertical: 'top' }]}
+                  style={[styles.formInput, { height: 90, textAlignVertical: 'top', paddingTop: 10 }]}
                   multiline
                   value={editBio}
                   onChangeText={setEditBio}
-                  placeholder="Ceritakan keahlian dan minat belajarmu..."
+                  placeholder="Ceritakan keahlian yang kamu kuasai dan hal yang ingin dipelajari..."
                   placeholderTextColor="#64748b"
                 />
               </View>
@@ -562,7 +986,10 @@ export default function ProfileScreen({ onOpenAuth }) {
                 {isSaving ? (
                   <ActivityIndicator size="small" color="#ffffff" />
                 ) : (
-                  <Text style={styles.btnSaveModalText}>Simpan Perubahan Profil</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Ionicons name="checkmark" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+                    <Text style={styles.btnSaveModalText}>Simpan Perubahan Profil</Text>
+                  </View>
                 )}
               </TouchableOpacity>
             </ScrollView>
@@ -570,7 +997,9 @@ export default function ProfileScreen({ onOpenAuth }) {
         </View>
       </Modal>
 
-      {/* MODAL TAMBAH KEAHLIAN */}
+      {/* =========================================================================
+          MODAL: TAMBAH KEAHLIAN
+         ========================================================================= */}
       <Modal
         animationType="slide"
         transparent={true}
@@ -580,82 +1009,187 @@ export default function ProfileScreen({ onOpenAuth }) {
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>
-                {addSkillType === 'teach' ? '✨ Tambah Keahlian Ajar' : '🎯 Tambah Target Belajar'}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Ionicons
+                  name={addSkillType === 'teach' ? 'school' : 'locate'}
+                  size={18}
+                  color={addSkillType === 'teach' ? '#7c5cff' : '#2fd8a0'}
+                  style={{ marginRight: 8 }}
+                />
+                <Text style={styles.modalTitle}>
+                  {addSkillType === 'teach' ? 'Tambah Keahlian Ajar' : 'Tambah Target Belajar'}
+                </Text>
+              </View>
               <TouchableOpacity
                 onPress={() => setIsAddSkillModalOpen(false)}
                 style={styles.modalCloseBtn}
+                activeOpacity={0.7}
               >
-                <Text style={styles.modalCloseText}>✕</Text>
+                <Ionicons name="close" size={20} color="#94a3b8" />
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={styles.formLabel}>PILIH BIDANG KEAHLIAN</Text>
-              <View style={styles.skillSelectionList}>
-                {allSkillsList.slice(0, 15).map((sk) => {
-                  const isSelected = addSkillId === sk.id;
-                  return (
-                    <TouchableOpacity
-                      key={sk.id}
-                      style={[
-                        styles.skillSelectOption,
-                        isSelected && styles.skillSelectOptionActive,
-                      ]}
-                      onPress={() => setAddSkillId(sk.id)}
-                    >
-                      <Text
-                        style={[
-                          styles.skillSelectText,
-                          isSelected && styles.skillSelectTextActive,
-                        ]}
-                      >
-                        {sk.name}
-                      </Text>
-                      {isSelected && <Text style={{ color: '#a78bfa', fontSize: 13 }}>✓</Text>}
-                    </TouchableOpacity>
-                  );
-                })}
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+              <Text style={styles.formLabel}>CARI & PILIH BIDANG KEAHLIAN</Text>
+
+              {/* Form Search Keahlian */}
+              <View style={styles.skillSearchWrapper}>
+                <Ionicons name="search" size={17} color="#94a3b8" style={{ marginRight: 8 }} />
+                <TextInput
+                  style={styles.skillSearchTextInput}
+                  placeholder="Ketik nama keahlian (misal: Roti, Kopi, Gitar, Excel...)"
+                  placeholderTextColor="#64748b"
+                  value={skillSearchQuery}
+                  onChangeText={setSkillSearchQuery}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                {skillSearchQuery.length > 0 && (
+                  <TouchableOpacity onPress={() => setSkillSearchQuery('')} style={{ padding: 4 }}>
+                    <Ionicons name="close-circle" size={18} color="#94a3b8" />
+                  </TouchableOpacity>
+                )}
               </View>
 
-              <Text style={[styles.formLabel, { marginTop: 14 }]}>TINGKAT PENGUASAAN</Text>
-              <View style={styles.levelRow}>
-                {['beginner', 'intermediate', 'advanced'].map((lvl) => {
-                  const isCurrentLvl = addSkillLevel === lvl;
-                  const labelMap = {
-                    beginner: 'Pemula',
-                    intermediate: 'Menengah',
-                    advanced: 'Mahir',
-                  };
-                  return (
-                    <TouchableOpacity
-                      key={lvl}
-                      style={[
-                        styles.levelPill,
-                        isCurrentLvl && styles.levelPillActive,
-                      ]}
-                      onPress={() => setAddSkillLevel(lvl)}
+              {/* Filter Kategori (Dropdown Vertikal - Tanpa Geser Samping) */}
+              <View style={styles.categoryDropdownWrapper}>
+                <TouchableOpacity
+                  style={[
+                    styles.categoryDropdownBtn,
+                    isCategoryPickerOpen && styles.categoryDropdownBtnActive,
+                  ]}
+                  onPress={() => setIsCategoryPickerOpen(!isCategoryPickerOpen)}
+                  activeOpacity={0.8}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                    <Ionicons name="filter" size={15} color="#a78bfa" style={{ marginRight: 6 }} />
+                    <Text style={styles.categoryDropdownLabel}>Kategori:</Text>
+                    <Text style={styles.categoryDropdownValue} numberOfLines={1}>
+                      {selectedCategoryFilter}
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name={isCategoryPickerOpen ? 'chevron-up' : 'chevron-down'}
+                    size={16}
+                    color="#94a3b8"
+                  />
+                </TouchableOpacity>
+
+                {isCategoryPickerOpen && (
+                  <View style={styles.categoryDropdownMenu}>
+                    <ScrollView
+                      nestedScrollEnabled={true}
+                      style={{ maxHeight: 180 }}
+                      showsVerticalScrollIndicator={true}
                     >
-                      <Text
-                        style={[
-                          styles.levelPillText,
-                          isCurrentLvl && styles.levelPillTextActive,
-                        ]}
-                      >
-                        {labelMap[lvl]}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
+                      {skillCategories.map((cat) => {
+                        const isSelected = selectedCategoryFilter === cat;
+                        return (
+                          <TouchableOpacity
+                            key={cat}
+                            style={[
+                              styles.categoryDropdownItem,
+                              isSelected && styles.categoryDropdownItemActive,
+                            ]}
+                            onPress={() => {
+                              setSelectedCategoryFilter(cat);
+                              setIsCategoryPickerOpen(false);
+                            }}
+                            activeOpacity={0.7}
+                          >
+                            <Text
+                              style={[
+                                styles.categoryDropdownItemText,
+                                isSelected && styles.categoryDropdownItemTextActive,
+                              ]}
+                            >
+                              {cat}
+                            </Text>
+                            {isSelected && (
+                              <Ionicons name="checkmark-circle" size={16} color="#7c5cff" />
+                            )}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                )}
+              </View>
+
+              {/* Status & Counter */}
+              <View style={styles.resultsCounterRow}>
+                <Text style={styles.resultsCounterText}>
+                  Tersedia <Text style={{ color: '#a78bfa', fontWeight: '800' }}>{filteredSkills.length}</Text> keahlian
+                </Text>
+                {addSkillId && (
+                  <Text style={styles.selectedSkillBadgeText} numberOfLines={1}>
+                    Terpilih: {allSkillsList.find((s) => s.id === addSkillId)?.name || '-'}
+                  </Text>
+                )}
+              </View>
+
+              {/* List Pilihan Skill */}
+              <View style={styles.skillSelectBoxContainer}>
+                <ScrollView
+                  nestedScrollEnabled={true}
+                  style={{ maxHeight: 280 }}
+                  showsVerticalScrollIndicator={true}
+                >
+                  {filteredSkills.length === 0 ? (
+                    <View style={styles.emptySkillsState}>
+                      <Ionicons name="search-outline" size={24} color="#64748b" style={{ marginBottom: 4 }} />
+                      <Text style={styles.emptySkillsText}>Tidak menemukan keahlian "{skillSearchQuery}"</Text>
+                      <Text style={styles.emptySkillsSubText}>Coba kata kunci lain atau pilih tab "Semua"</Text>
+                    </View>
+                  ) : (
+                    filteredSkills.map((sk) => {
+                      const isSelected = addSkillId === sk.id;
+                      return (
+                        <TouchableOpacity
+                          key={sk.id}
+                          style={[
+                            styles.skillSelectOption,
+                            isSelected && styles.skillSelectOptionActive,
+                          ]}
+                          onPress={() => setAddSkillId(sk.id)}
+                          activeOpacity={0.8}
+                        >
+                          <View style={{ flex: 1, marginRight: 8 }}>
+                            <Text
+                              style={[
+                                styles.skillSelectText,
+                                isSelected && styles.skillSelectTextActive,
+                              ]}
+                            >
+                              {sk.name}
+                            </Text>
+                            {sk.category?.name && (
+                              <Text style={styles.skillCategoryTagText}>
+                                {sk.category.name}
+                              </Text>
+                            )}
+                          </View>
+                          {isSelected ? (
+                            <Ionicons name="checkmark-circle" size={19} color="#7c5cff" />
+                          ) : (
+                            <Ionicons name="radio-button-off" size={17} color="rgba(255, 255, 255, 0.2)" />
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })
+                  )}
+                </ScrollView>
               </View>
 
               <TouchableOpacity
-                style={styles.btnSaveModal}
+                style={[styles.btnSaveModal, { marginTop: 18 }]}
                 onPress={handleSaveAddSkill}
                 activeOpacity={0.85}
               >
-                <Text style={styles.btnSaveModalText}>+ Tambahkan ke Profil</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Ionicons name="add-circle" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+                  <Text style={styles.btnSaveModalText}>Tambahkan ke Profil</Text>
+                </View>
               </TouchableOpacity>
             </ScrollView>
           </View>
@@ -666,296 +1200,800 @@ export default function ProfileScreen({ onOpenAuth }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#070913' },
-  content: { padding: 16, paddingBottom: 110 },
+  container: {
+    flex: 1,
+    backgroundColor: '#0c0822',
+  },
+  content: {
+    padding: 16,
+    paddingBottom: 110,
+  },
 
-  profileCard: {
-    backgroundColor: '#0d1024',
-    borderRadius: 22,
-    padding: 20,
-    alignItems: 'center',
+  // =========================================================================
+  // HERO COVER & IDENTITY CARD
+  // =========================================================================
+  heroCard: {
+    backgroundColor: '#17123d',
+    borderRadius: 24,
+    overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.25)',
+    borderColor: 'rgba(124, 92, 255, 0.22)',
     marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 6,
   },
-  avatarWrap: {
+  coverBanner: {
+    height: 90,
+    backgroundColor: '#1f154d',
     position: 'relative',
-    marginBottom: 12,
+    justifyContent: 'flex-start',
   },
-  avatar: {
-    width: 78,
-    height: 78,
-    borderRadius: 39,
-    borderWidth: 2.5,
-    borderColor: '#8b5cf6',
+  coverOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(124, 92, 255, 0.12)',
   },
-  verifiedBadge: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#10b981',
+  coverTopBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  brandTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  coverTitle: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  coverActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  coverIconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(12, 8, 34, 0.65)',
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#0d1024',
-  },
-  verifiedText: {
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: '900',
-  },
-  name: { color: '#ffffff', fontSize: 20, fontWeight: '800' },
-  username: { color: '#94a3b8', fontSize: 12, marginTop: 2 },
-  location: { color: '#c4b5fd', fontSize: 11, marginTop: 4, marginBottom: 12 },
-
-  pillsRow: { flexDirection: 'row', gap: 6, marginBottom: 12 },
-  pillLevel: {
-    backgroundColor: '#4f46e5',
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 8,
-  },
-  pillLevelText: { color: '#ffffff', fontSize: 10, fontWeight: '800' },
-  pillTier: {
-    backgroundColor: 'rgba(245, 158, 11, 0.15)',
     borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.4)',
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 8,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
   },
-  pillTierText: { color: '#fbbf24', fontSize: 10, fontWeight: '800' },
+
+  heroBody: {
+    paddingHorizontal: 20,
+    paddingBottom: 20,
+    alignItems: 'center',
+  },
+  avatarContainer: {
+    marginTop: -44,
+    marginBottom: 10,
+    position: 'relative',
+  },
+  avatarRing: {
+    width: 86,
+    height: 86,
+    borderRadius: 43,
+    borderWidth: 3,
+    borderColor: '#7c5cff',
+    backgroundColor: '#100b2c',
+    overflow: 'hidden',
+    shadowColor: '#7c5cff',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.45,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  avatarImg: {
+    width: '100%',
+    height: '100%',
+  },
+  verifiedDot: {
+    position: 'absolute',
+    bottom: 2,
+    right: 2,
+    backgroundColor: '#17123d',
+    borderRadius: 10,
+  },
+
+  userNameText: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  userHandleText: {
+    color: '#8f8bb0',
+    fontSize: 12,
+    marginTop: 2,
+    textAlign: 'center',
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 6,
+    marginBottom: 12,
+  },
+  locationText: {
+    color: '#2fd8a0',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  dotSeparator: {
+    color: 'rgba(255, 255, 255, 0.3)',
+    marginHorizontal: 8,
+  },
+  onlineBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  onlineDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#2fd8a0',
+    marginRight: 5,
+  },
+  onlineText: {
+    color: '#2fd8a0',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+
+  pillsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 6,
+    marginBottom: 14,
+  },
+  pillLevel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#7c5cff',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  pillLevelText: {
+    color: '#ffffff',
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  pillTier: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(245, 185, 66, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 185, 66, 0.35)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  pillTierText: {
+    color: '#f5b942',
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
   pillStreak: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: 'rgba(239, 68, 68, 0.15)',
     borderWidth: 1,
     borderColor: 'rgba(239, 68, 68, 0.35)',
-    paddingHorizontal: 9,
+    paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 8,
+    borderRadius: 999,
   },
-  pillStreakText: { color: '#f87171', fontSize: 10, fontWeight: '800' },
-  bio: { color: '#cbd5e1', fontSize: 12, textAlign: 'center', lineHeight: 18 },
-
-  metricsGrid: {
+  pillStreakText: {
+    color: '#ef4444',
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  pillRating: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-    gap: 8,
+    alignItems: 'center',
+    backgroundColor: 'rgba(47, 216, 160, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(47, 216, 160, 0.35)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
   },
-  metricCard: {
-    flex: 1,
-    backgroundColor: '#0d1024',
+  pillRatingText: {
+    color: '#2fd8a0',
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+
+  bioContainer: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(12, 8, 34, 0.55)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.06)',
     borderRadius: 14,
-    paddingVertical: 12,
-    alignItems: 'center',
+    padding: 12,
+    marginBottom: 16,
+    width: '100%',
   },
-  metricValue: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '900',
-  },
-  metricLabel: {
-    color: '#64748b',
-    fontSize: 9,
-    fontWeight: '800',
-    marginTop: 2,
-    letterSpacing: 0.5,
+  bioText: {
+    flex: 1,
+    color: '#cbd5e1',
+    fontSize: 12,
+    lineHeight: 18,
   },
 
-  card: {
-    backgroundColor: '#0d1024',
+  heroActionBtnsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    width: '100%',
+  },
+  btnPrimaryEdit: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#7c5cff',
+    paddingVertical: 10,
+    borderRadius: 14,
+    shadowColor: '#7c5cff',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  btnPrimaryEditText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  btnSecondaryShare: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: 'rgba(124, 92, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(124, 92, 255, 0.3)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  // =========================================================================
+  // CARD PANELS (SHARED)
+  // =========================================================================
+  cardPanel: {
+    backgroundColor: '#17123d',
     borderRadius: 20,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderColor: 'rgba(124, 92, 255, 0.18)',
     marginBottom: 16,
   },
-  cardTitle: { color: '#ffffff', fontSize: 14, fontWeight: '800', marginBottom: 4 },
-  cardSub: { color: '#94a3b8', fontSize: 11, lineHeight: 16, marginBottom: 12 },
-
-  switchRow: { gap: 8 },
-  switchBtn: {
+  panelHeaderRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.02)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    padding: 10,
-    borderRadius: 12,
-  },
-  switchBtnActive: {
-    borderColor: '#8b5cf6',
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
-  },
-  switchAvatar: { width: 36, height: 36, borderRadius: 18, marginRight: 10 },
-  switchName: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  switchNameActive: { color: '#c4b5fd', fontWeight: '800' },
-  switchSkill: { color: '#94a3b8', fontSize: 11, marginTop: 1 },
-
-  skillsHeading: { color: '#10b981', fontSize: 10, fontWeight: '800', marginBottom: 6, letterSpacing: 0.5 },
-  tagsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  teachTag: {
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.25)',
-  },
-  teachTagText: { color: '#34d399', fontSize: 11, fontWeight: '700' },
-  learnTag: {
-    backgroundColor: 'rgba(139, 92, 246, 0.1)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.25)',
-  },
-  learnTagText: { color: '#c4b5fd', fontSize: 11, fontWeight: '700' },
-
-  badgesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  badgeItem: {
-    width: '48%',
-    backgroundColor: 'rgba(255, 255, 255, 0.02)',
-    padding: 12,
-    borderRadius: 14,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
-  },
-  badgeIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 6,
   },
-  badgeName: { color: '#ffffff', fontSize: 12, fontWeight: '700', textAlign: 'center' },
-  badgeDesc: { color: '#94a3b8', fontSize: 10, textAlign: 'center', marginTop: 2 },
-
-  statRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.04)',
-  },
-  statLabel: { color: '#94a3b8', fontSize: 12 },
-  statValueBold: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
-
-  authActionsCol: { gap: 10, marginTop: 4 },
-  authActionBtnSecondary: {
+  panelHeaderTitleLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(139, 92, 246, 0.08)',
+    flex: 1,
+  },
+  panelTitle: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  panelDesc: {
+    color: '#8f8bb0',
+    fontSize: 11.5,
+    lineHeight: 16,
+    marginBottom: 12,
+  },
+
+  // GAMIFICATION METRICS
+  badgeXpSummary: {
+    backgroundColor: 'rgba(124, 92, 255, 0.18)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  badgeXpSummaryText: {
+    color: '#a78bfa',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  progressTrack: {
+    height: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 4,
+    overflow: 'hidden',
+    marginTop: 6,
+    marginBottom: 6,
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: '#7c5cff',
+    borderRadius: 4,
+  },
+  progressStatsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  progressSubText: {
+    color: '#8f8bb0',
+    fontSize: 10.5,
+    fontWeight: '600',
+  },
+  metricsGrid: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 4,
+  },
+  metricCard: {
+    flex: 1,
+    backgroundColor: 'rgba(12, 8, 34, 0.55)',
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.25)',
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  metricIconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  metricValue: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  metricLabel: {
+    color: '#8f8bb0',
+    fontSize: 8.5,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    marginTop: 2,
+  },
+
+  // SKILLS CHIPS
+  countBadgePurple: {
+    backgroundColor: 'rgba(124, 92, 255, 0.25)',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 6,
+    marginLeft: 6,
+  },
+  countBadgePurpleText: {
+    color: '#a78bfa',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  btnAddMiniPurple: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#7c5cff',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  btnAddMiniPurpleText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+
+  countBadgeMint: {
+    backgroundColor: 'rgba(47, 216, 160, 0.2)',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 6,
+    marginLeft: 6,
+  },
+  countBadgeMintText: {
+    color: '#2fd8a0',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  btnAddMiniMint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#2fd8a0',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  btnAddMiniMintText: {
+    color: '#0c0822',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+
+  chipsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  skillChipBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(12, 8, 34, 0.65)',
+    borderWidth: 1,
+    borderColor: 'rgba(124, 92, 255, 0.3)',
+    paddingLeft: 8,
+    paddingRight: 6,
+    paddingVertical: 6,
     borderRadius: 12,
+  },
+  skillChipIconBox: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: 'rgba(47, 216, 160, 0.15)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 6,
+  },
+  skillChipName: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700',
+    marginRight: 6,
+  },
+  levelTagTeach: {
+    backgroundColor: 'rgba(124, 92, 255, 0.2)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginRight: 4,
+  },
+  levelTagTeachText: {
+    color: '#c4b5fd',
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  btnChipDelete: {
+    padding: 3,
+  },
+
+  skillChipBoxLearn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(12, 8, 34, 0.65)',
+    borderWidth: 1,
+    borderColor: 'rgba(47, 216, 160, 0.3)',
+    paddingLeft: 8,
+    paddingRight: 6,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  skillChipIconBoxLearn: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: 'rgba(245, 185, 66, 0.15)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 6,
+  },
+  levelTagLearn: {
+    backgroundColor: 'rgba(47, 216, 160, 0.15)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginRight: 4,
+  },
+  levelTagLearnText: {
+    color: '#2fd8a0',
+    fontSize: 9,
+    fontWeight: '800',
+  },
+
+  emptyStateBox: {
+    width: '100%',
+    alignItems: 'center',
+    paddingVertical: 18,
+    backgroundColor: 'rgba(12, 8, 34, 0.4)',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  emptyStateText: {
+    color: '#8f8bb0',
+    fontSize: 11.5,
+    textAlign: 'center',
+    marginTop: 6,
+    paddingHorizontal: 20,
+  },
+
+  // BADGES SHELF
+  badgesGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  badgeCard: {
+    width: '48.5%',
+    backgroundColor: 'rgba(12, 8, 34, 0.55)',
+    borderWidth: 1,
+    borderColor: 'rgba(124, 92, 255, 0.22)',
+    borderRadius: 14,
+    padding: 12,
+    alignItems: 'center',
+  },
+  badgeCardLocked: {
+    opacity: 0.5,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  badgeIconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  badgeName: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  badgeDesc: {
+    color: '#8f8bb0',
+    fontSize: 10,
+    textAlign: 'center',
+    marginTop: 2,
+    marginBottom: 6,
+    lineHeight: 14,
+  },
+  badgeUnlockedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(47, 216, 160, 0.15)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  badgeUnlockedText: {
+    color: '#2fd8a0',
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  badgeLockedPill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  badgeLockedText: {
+    color: '#94a3b8',
+    fontSize: 9,
+    fontWeight: '700',
+  },
+
+  // POLICY & VIDEO CALL
+  policyRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  policyLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  policyLabel: {
+    color: '#cbd5e1',
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  policyValuePillMint: {
+    backgroundColor: 'rgba(47, 216, 160, 0.15)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  policyValueMintText: {
+    color: '#2fd8a0',
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  policyValuePillYellow: {
+    backgroundColor: 'rgba(245, 185, 66, 0.15)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  policyValueYellowText: {
+    color: '#f5b942',
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  policyValuePillPurple: {
+    backgroundColor: 'rgba(124, 92, 255, 0.15)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  policyValuePurpleText: {
+    color: '#a78bfa',
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+
+  // SETTINGS & LOGOUT
+  settingsList: {
+    gap: 8,
+    marginTop: 4,
+  },
+  settingItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(12, 8, 34, 0.55)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: 14,
     padding: 12,
   },
-  authActionBtnDanger: {
+  settingItemLogout: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'rgba(239, 68, 68, 0.08)',
     borderWidth: 1,
     borderColor: 'rgba(239, 68, 68, 0.25)',
-    borderRadius: 12,
-    padding: 12,
-  },
-  authActionIcon: { fontSize: 18, marginRight: 12 },
-  authActionText: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
-  authActionDesc: { color: '#8e8bb3', fontSize: 11, marginTop: 2 },
-  authActionArrow: { color: '#c4b5fd', fontSize: 14, fontWeight: '800', marginLeft: 8 },
-
-  serverCard: {
-    backgroundColor: 'rgba(16, 185, 129, 0.06)',
     borderRadius: 14,
     padding: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.2)',
+    marginTop: 4,
   },
-  serverLabel: { color: '#34d399', fontSize: 10, fontWeight: '800', marginBottom: 2 },
-  serverUrl: { color: '#ffffff', fontSize: 12, fontFamily: 'monospace' },
-
-  btnEditProfile: {
-    marginTop: 12,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.4)',
+  settingIconBox: {
+    width: 38,
+    height: 38,
     borderRadius: 12,
-    paddingVertical: 7,
-    paddingHorizontal: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  btnEditProfileText: {
-    color: '#c4b5fd',
-    fontSize: 12,
+  settingIconBoxLogout: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  settingItemTitle: {
+    color: '#ffffff',
+    fontSize: 13,
     fontWeight: '700',
   },
-
-  cardHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  skillSectionTitleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  btnAddSkillTag: {
-    backgroundColor: 'rgba(139, 92, 246, 0.18)',
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 8,
-  },
-  btnAddSkillTagText: {
-    color: '#c4b5fd',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  removeTagBtn: {
-    marginLeft: 6,
-    paddingHorizontal: 3,
-  },
-  removeTagBtnText: {
-    color: 'rgba(255, 255, 255, 0.4)',
-    fontSize: 10,
+  settingLogoutTitle: {
+    color: '#ef4444',
+    fontSize: 13,
     fontWeight: '800',
   },
-  emptySkillText: {
-    color: '#64748b',
+  settingItemDesc: {
+    color: '#8f8bb0',
+    fontSize: 11,
+    marginTop: 2,
+  },
+
+  // DEVELOPER SWITCHER
+  devCard: {
+    backgroundColor: 'rgba(12, 8, 34, 0.5)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 16,
+    marginBottom: 16,
+    overflow: 'hidden',
+  },
+  devCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 14,
+  },
+  devHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  devHeaderText: {
+    color: '#8f8bb0',
     fontSize: 12,
-    fontStyle: 'italic',
-    paddingVertical: 6,
+    fontWeight: '700',
+  },
+  devBody: {
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+  },
+  devSubText: {
+    color: '#64748b',
+    fontSize: 11,
+    marginBottom: 10,
+  },
+  switchAccountsCol: {
+    gap: 8,
+  },
+  switchAccountBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 12,
+    padding: 10,
+  },
+  switchAccountBtnActive: {
+    borderColor: '#7c5cff',
+    backgroundColor: 'rgba(124, 92, 255, 0.12)',
+  },
+  switchAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: '#7c5cff',
+  },
+  switchName: {
+    color: '#ffffff',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  switchNameActive: {
+    color: '#a78bfa',
+    fontWeight: '800',
+  },
+  switchSkillText: {
+    color: '#8f8bb0',
+    fontSize: 11,
+    marginTop: 1,
+  },
+  btnPilihText: {
+    color: '#7c5cff',
+    fontSize: 11.5,
+    fontWeight: '800',
   },
 
-  badgeItemLocked: {
-    opacity: 0.45,
+  serverInfoWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
   },
-  badgeIconWrapLocked: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+  serverInfoText: {
+    color: '#64748b',
+    fontSize: 10.5,
   },
 
+  // =========================================================================
+  // MODALS
+  // =========================================================================
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    backgroundColor: 'rgba(0, 0, 0, 0.8)',
     justifyContent: 'flex-end',
   },
   modalSheet: {
-    backgroundColor: '#0d1024',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    backgroundColor: '#17123d',
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.25)',
+    borderColor: 'rgba(124, 92, 255, 0.3)',
     padding: 20,
     maxHeight: '85%',
   },
@@ -965,106 +2003,236 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.06)',
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
     paddingBottom: 12,
   },
   modalTitle: {
     color: '#ffffff',
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '800',
   },
   modalCloseBtn: {
     padding: 4,
   },
-  modalCloseText: {
-    color: '#8e8bb3',
-    fontSize: 18,
-    fontWeight: '700',
-  },
-
   formGroup: {
     marginBottom: 14,
   },
   formLabel: {
-    color: '#8e8bb3',
-    fontSize: 11,
-    fontWeight: '700',
-    marginBottom: 6,
+    color: '#8f8bb0',
+    fontSize: 10.5,
+    fontWeight: '800',
     letterSpacing: 0.5,
+    marginBottom: 6,
   },
   formInput: {
-    backgroundColor: '#15103a',
+    backgroundColor: 'rgba(12, 8, 34, 0.8)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderColor: 'rgba(124, 92, 255, 0.25)',
     borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: Platform.OS === 'ios' ? 12 : 10,
     color: '#ffffff',
     fontSize: 13,
   },
   btnSaveModal: {
     backgroundColor: '#7c5cff',
-    borderRadius: 12,
-    paddingVertical: 12,
+    borderRadius: 14,
+    paddingVertical: 13,
     alignItems: 'center',
-    marginTop: 12,
-    marginBottom: 20,
+    justifyContent: 'center',
+    marginTop: 14,
+    shadowColor: '#7c5cff',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.4,
+    shadowRadius: 6,
+    elevation: 4,
   },
   btnSaveModalText: {
     color: '#ffffff',
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '800',
   },
 
-  skillSelectionList: {
-    gap: 6,
+  skillSearchWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(12, 8, 34, 0.9)',
+    borderWidth: 1,
+    borderColor: 'rgba(124, 92, 255, 0.35)',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: Platform.OS === 'ios' ? 10 : 8,
+    marginBottom: 8,
   },
-  skillSelectOption: {
+  skillSearchTextInput: {
+    flex: 1,
+    color: '#ffffff',
+    fontSize: 13,
+    padding: 0,
+  },
+  categoryDropdownWrapper: {
+    marginBottom: 10,
+    marginTop: 2,
+    zIndex: 20,
+  },
+  categoryDropdownBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#15103a',
+    borderWidth: 1,
+    borderColor: 'rgba(124, 92, 255, 0.35)',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  categoryDropdownBtnActive: {
+    borderColor: '#7c5cff',
+    backgroundColor: 'rgba(124, 92, 255, 0.18)',
+  },
+  categoryDropdownLabel: {
+    fontSize: 11.5,
+    color: '#8e8bb3',
+    fontWeight: '700',
+    marginRight: 6,
+  },
+  categoryDropdownValue: {
+    fontSize: 12.5,
+    color: '#ffffff',
+    fontWeight: '800',
+    flex: 1,
+  },
+  categoryDropdownMenu: {
+    backgroundColor: '#171240',
+    borderWidth: 1,
+    borderColor: 'rgba(124, 92, 255, 0.45)',
+    borderRadius: 12,
+    marginTop: 6,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  categoryDropdownItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  categoryDropdownItemActive: {
+    backgroundColor: 'rgba(124, 92, 255, 0.22)',
+  },
+  categoryDropdownItemText: {
+    fontSize: 12,
+    color: '#b3aed8',
+    fontWeight: '600',
+    flex: 1,
+    marginRight: 8,
+  },
+  categoryDropdownItemTextActive: {
+    color: '#ffffff',
+    fontWeight: '800',
+  },
+  resultsCounterRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#15103a',
+    marginBottom: 8,
+    marginTop: 2,
+  },
+  resultsCounterText: {
+    fontSize: 11,
+    color: '#8f8bb0',
+  },
+  selectedSkillBadgeText: {
+    fontSize: 11,
+    color: '#2fd8a0',
+    fontWeight: '700',
+    maxWidth: '50%',
+  },
+  skillSelectBoxContainer: {
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 12,
+    backgroundColor: 'rgba(10, 7, 28, 0.6)',
+    padding: 6,
+  },
+  emptySkillsState: {
+    paddingVertical: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+  },
+  emptySkillsText: {
+    color: '#cbd5e1',
+    fontSize: 12.5,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  emptySkillsSubText: {
+    color: '#64748b',
+    fontSize: 11,
+    marginTop: 2,
+    textAlign: 'center',
+  },
+  skillCategoryTagText: {
+    fontSize: 10,
+    color: '#a78bfa',
+    marginTop: 2,
+    fontWeight: '600',
+  },
+  skillSelectOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'rgba(12, 8, 34, 0.7)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: 10,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 9,
+    marginBottom: 6,
   },
   skillSelectOptionActive: {
     borderColor: '#7c5cff',
-    backgroundColor: 'rgba(124, 92, 255, 0.15)',
+    backgroundColor: 'rgba(124, 92, 255, 0.22)',
   },
   skillSelectText: {
-    color: '#94a3b8',
-    fontSize: 12,
+    color: '#cbd5e1',
+    fontSize: 12.5,
     fontWeight: '600',
   },
   skillSelectTextActive: {
     color: '#ffffff',
-    fontWeight: '700',
+    fontWeight: '800',
   },
 
   levelRow: {
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 10,
+    marginTop: 4,
   },
   levelPill: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 10,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'center',
-    backgroundColor: '#15103a',
+    backgroundColor: 'rgba(12, 8, 34, 0.7)',
   },
   levelPillActive: {
     borderColor: '#2fd8a0',
     backgroundColor: 'rgba(47, 216, 160, 0.15)',
   },
   levelPillText: {
-    color: '#8e8bb3',
-    fontSize: 11,
+    color: '#8f8bb0',
+    fontSize: 11.5,
     fontWeight: '600',
   },
   levelPillTextActive: {

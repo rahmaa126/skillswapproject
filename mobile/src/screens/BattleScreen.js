@@ -8,7 +8,10 @@ import {
   Alert,
   Image,
   ActivityIndicator,
+  Vibration,
+  Platform,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import {
   currentUser,
   setCurrentUser,
@@ -23,6 +26,7 @@ const DB_BATTLE_QUESTIONS = [
     id: 1,
     round_no: 1,
     skill: 'Laravel Framework',
+    category: 'TEKNOLOGI',
     question:
       'Artisan command mana yang digunakan untuk menjalankan antrean queue worker sebagai daemon background?',
     options: [
@@ -39,6 +43,7 @@ const DB_BATTLE_QUESTIONS = [
     id: 2,
     round_no: 2,
     skill: 'Laravel Framework',
+    category: 'TEKNOLOGI',
     question:
       'Method Eloquent apa yang digunakan untuk mencegah N+1 query problem saat mengambil relasi?',
     options: ['with()', 'load()', 'join()', 'has()'],
@@ -50,6 +55,7 @@ const DB_BATTLE_QUESTIONS = [
     id: 3,
     round_no: 3,
     skill: 'React Native & Expo',
+    category: 'TEKNOLOGI',
     question:
       'Hook apa yang disediakan React Navigation untuk mengakses objek navigation di functional component bersarang?',
     options: [
@@ -66,6 +72,7 @@ const DB_BATTLE_QUESTIONS = [
     id: 4,
     round_no: 4,
     skill: 'Figma UI/UX Design',
+    category: 'DESAIN',
     question:
       'Fitur Figma apa yang paling esensial untuk membuat komponen tombol yang fleksibel menyesuaikan panjang teks dan padding?',
     options: [
@@ -82,6 +89,7 @@ const DB_BATTLE_QUESTIONS = [
     id: 5,
     round_no: 5,
     skill: 'Python for Machine Learning',
+    category: 'TEKNOLOGI',
     question:
       'Library Python apa yang menjadi standar industri untuk manipulasi DataFrame dan analisis tabular data?',
     options: ['Pandas', 'NumPy', 'SciPy', 'Matplotlib'],
@@ -93,6 +101,7 @@ const DB_BATTLE_QUESTIONS = [
     id: 6,
     round_no: 6,
     skill: 'Bahasa Jepang (JLPT N3-N2)',
+    category: 'BAHASA',
     question:
       'Manakah partikel bahasa Jepang yang tepat untuk menandai subjek topik utama dalam sebuah kalimat umum?',
     options: ['は (wa)', 'が (ga)', 'を (o)', 'に (ni)'],
@@ -104,6 +113,7 @@ const DB_BATTLE_QUESTIONS = [
     id: 7,
     round_no: 7,
     skill: 'Microsoft Excel & Pemodelan Finansial',
+    category: 'EXCEL',
     question:
       'Fungsi Excel modern apa yang menggantikan VLOOKUP dengan kemampuan mencari nilai ke kiri maupun kanan tanpa indeks kolom?',
     options: ['XLOOKUP', 'HLOOKUP', 'INDEX-MATCH', 'OFFSET'],
@@ -115,6 +125,7 @@ const DB_BATTLE_QUESTIONS = [
     id: 8,
     round_no: 8,
     skill: 'Microsoft Excel & Pemodelan Finansial',
+    category: 'EXCEL',
     question:
       'Simbol apa yang digunakan di Microsoft Excel untuk mengunci referensi sel agar bernilai absolut ($) saat disalin?',
     options: [
@@ -131,6 +142,7 @@ const DB_BATTLE_QUESTIONS = [
     id: 9,
     round_no: 9,
     skill: 'Akuntansi Dasar & Siklus Pembukuan',
+    category: 'AKUNTANSI',
     question:
       'Manakah rumusan persamaan dasar akuntansi yang benar dan menjadi fondasi neraca keuangan?',
     options: [
@@ -141,43 +153,54 @@ const DB_BATTLE_QUESTIONS = [
     ],
     correct_option: 0,
     explanation:
-      'Persamaan dasar akuntansi selalu berimbang: Harta/Aset = Kewajiban/Utang + Modal/Ekuitas pemilik.',
+      'Persamaan Aset = Kewajiban + Ekuitas adalah prinsip keseimbangan debet-kredit yang mendasari akuntansi berpasangan.',
   },
   {
     id: 10,
     round_no: 10,
-    skill: 'Desain Grafis Canva',
+    skill: 'Administrasi Perkantoran & Arsip Digital',
+    category: 'PERKANTORAN',
     question:
-      'Format file ekspor mana di Canva yang paling direkomendasikan untuk hasil cetak fisik resolusi tajam dengan opsi CMYK?',
+      'Metode pengarsipan dokumen berbasis abjad nama pengirim atau instansi dikenal dengan istilah sistem apa?',
     options: [
-      'PDF Cetak (PDF Print)',
-      'GIF Animasi',
-      'JPG Standar 72 DPI',
-      'MP4 Video',
+      'Alphabetical Filing System',
+      'Chronological Filing System',
+      'Geographical Filing System',
+      'Numerical Dewey System',
     ],
     correct_option: 0,
     explanation:
-      'PDF Cetak mempertahankan resolusi 300 DPI dan mendukung profil warna CMYK untuk percetakan offset profesional.',
+      'Sistem abjad (Alphabetical) mengelompokkan dokumen berdasarkan urutan nama orang, badan, atau instansi dari A sampai Z.',
   },
 ];
 
+const getInitials = (name) => {
+  if (!name) return 'SS';
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return name.slice(0, 2).toUpperCase();
+};
+
 export default function BattleScreen() {
   const [user, setUser] = useState(currentUser);
-  const [battleState, setBattleState] = useState('idle'); // 'idle' | 'searching' | 'active' | 'finished'
-  const [rounds, setRounds] = useState(DB_BATTLE_QUESTIONS.slice(0, 3));
+  const [battleState, setBattleState] = useState('idle'); // 'idle' | 'searching' | 'countdown' | 'active' | 'finished'
   const [currentRoundIdx, setCurrentRoundIdx] = useState(0);
   const [timeLeft, setTimeLeft] = useState(6.0);
-  const [selectedOption, setSelectedOption] = useState(null);
-  const [roundFeedback, setRoundFeedback] = useState(null);
   const [playerScore, setPlayerScore] = useState(0);
   const [opponentScore, setOpponentScore] = useState(0);
-  const [activeBattleId, setActiveBattleId] = useState(null);
-  const [battleHistory, setBattleHistory] = useState([]);
+  const [selectedOption, setSelectedOption] = useState(null);
+  const [roundFeedback, setRoundFeedback] = useState(null);
   const [battleOpponent, setBattleOpponent] = useState(null);
-  const [availableSkills, setAvailableSkills] = useState([]);
-  const [selectedSkillId, setSelectedSkillId] = useState(36);
+  const [activeBattleId, setActiveBattleId] = useState(null);
+  const [rounds, setRounds] = useState([]);
+  const [searchCountdown, setSearchCountdown] = useState(3);
+  const [battleHistory, setBattleHistory] = useState([]);
+  const [selectedSkillCategory, setSelectedSkillCategory] = useState('Semua');
 
   const timerRef = useRef(null);
+  const searchTimerRef = useRef(null);
 
   useEffect(() => {
     const unsub = subscribeUserChange((newUser) => {
@@ -186,36 +209,27 @@ export default function BattleScreen() {
     return unsub;
   }, []);
 
-  // Fetch battle history & available skills
+  // Fetch initial battle history from backend
   useEffect(() => {
     const loadInitData = async () => {
       try {
-        const [hist, skills] = await Promise.all([
-          apiService.getBattleHistory(),
-          apiService.getSkills(),
-        ]);
+        const hist = await apiService.getBattleHistory();
         if (hist && Array.isArray(hist)) {
           setBattleHistory(hist);
         }
-        if (skills && Array.isArray(skills)) {
-          setAvailableSkills(skills);
-          if (skills.length > 0 && !selectedSkillId) {
-            setSelectedSkillId(skills[0].id);
-          }
-        }
       } catch (e) {
-        console.warn('Battle init notice:', e);
+        // Quiet fallback
       }
     };
     loadInitData();
   }, []);
 
-  // Opponent based on actual DB users or matched opponent
+  // Opponent fallback
   const defaultOpponent =
     REGISTERED_USERS.find((u) => u.id !== user.id) || REGISTERED_USERS[1];
   const opponent = battleOpponent || defaultOpponent;
 
-  // Timer effect during active round
+  // Active round countdown timer (6.0 seconds)
   useEffect(() => {
     if (battleState === 'active' && roundFeedback === null) {
       timerRef.current = setInterval(() => {
@@ -232,73 +246,80 @@ export default function BattleScreen() {
     return () => clearInterval(timerRef.current);
   }, [battleState, currentRoundIdx, roundFeedback]);
 
+  // Start Matchmaking Flow
   const startMatchmaking = async () => {
-    const skillId = selectedSkillId || user.primaryTeachSkillId || 36;
     setBattleState('searching');
+    setSearchCountdown(3);
 
-    let backendMatched = false;
+    // Pick 3 multi-discipline questions
+    let candidateQuestions = DB_BATTLE_QUESTIONS;
+    if (selectedSkillCategory !== 'Semua') {
+      const filtered = DB_BATTLE_QUESTIONS.filter(
+        (q) => q.category.toLowerCase() === selectedSkillCategory.toLowerCase()
+      );
+      if (filtered.length >= 2) candidateQuestions = filtered;
+    }
+
+    const shuffled = [...candidateQuestions]
+      .sort(() => 0.5 - Math.random())
+      .slice(0, 3)
+      .map((q, idx) => ({ ...q, round_no: idx + 1 }));
+
+    setRounds(shuffled);
+
+    // Try joining backend battle queue
     try {
-      const res = await apiService.joinBattleQueue(skillId);
+      const res = await apiService.joinBattleQueue(user.primaryTeachSkillId || 36);
       if (res && res.status === 'matched' && res.data && res.data.battle) {
-        backendMatched = true;
         const b = res.data.battle;
         setActiveBattleId(b.id);
         const opp = b.player1_id === user.id ? b.player2 : b.player1;
         if (opp) setBattleOpponent(opp);
-
-        if (b.rounds && b.rounds.length > 0) {
-          const apiRounds = b.rounds.map((r, idx) => ({
-            id: r.question?.id || idx + 1,
-            round_no: r.round_no || idx + 1,
-            skill: b.skill?.name || 'Duel Keahlian',
-            question: r.question?.question || 'Pertanyaan Duel',
-            options: Array.isArray(r.question?.options)
-              ? r.question.options
-              : typeof r.question?.options === 'string'
-              ? JSON.parse(r.question.options)
-              : ['A', 'B', 'C', 'D'],
-            correct_option: Number(r.question?.correct_option ?? 0),
-            explanation: r.question?.explanation || 'Jawaban diverifikasi berdasarkan silabus.',
-          }));
-          setRounds(apiRounds);
-        }
       }
-    } catch (e) {
-      console.warn('Backend match join fallback:', e);
-    }
+    } catch (e) {}
 
-    if (!backendMatched) {
-      // Offline / immediate bot match resilience
-      const shuffled = [...DB_BATTLE_QUESTIONS]
-        .sort(() => 0.5 - Math.random())
-        .slice(0, 3)
-        .map((q, idx) => ({ ...q, round_no: idx + 1 }));
-      setRounds(shuffled);
-    }
+    // Matchmaking counter
+    let count = 3;
+    searchTimerRef.current = setInterval(() => {
+      count -= 1;
+      setSearchCountdown(count);
+      if (count <= 0) {
+        clearInterval(searchTimerRef.current);
+        setBattleState('countdown');
 
-    setTimeout(() => {
-      setBattleState('active');
-      setCurrentRoundIdx(0);
-      setTimeLeft(6.0);
-      setPlayerScore(0);
-      setOpponentScore(0);
-      setSelectedOption(null);
-      setRoundFeedback(null);
-    }, 1800);
+        // Reveal opponent and launch battle
+        setTimeout(() => {
+          setBattleState('active');
+          setCurrentRoundIdx(0);
+          setTimeLeft(6.0);
+          setPlayerScore(0);
+          setOpponentScore(0);
+          setSelectedOption(null);
+          setRoundFeedback(null);
+        }, 1200);
+      }
+    }, 1000);
   };
 
   const handleTimeout = () => {
+    try {
+      Vibration.vibrate([0, 100, 50, 100]);
+    } catch (e) {}
+
     setRoundFeedback({
       isCorrect: false,
       points: 0,
       text: 'Waktu Habis! (0 Poin)',
+      explanation: 'Waktu menjawab 6.0 detik telah habis untuk ronde ini.',
     });
-    setOpponentScore((prev) => prev + 120);
+    setOpponentScore((prev) => prev + 110);
 
     if (activeBattleId) {
       const round = rounds[currentRoundIdx];
       if (round && round.id) {
-        apiService.submitBattleAnswer(activeBattleId, round.id, null, 6000).catch(() => {});
+        apiService
+          .submitBattleAnswer(activeBattleId, round.id, null, 6000)
+          .catch(() => {});
       }
     }
   };
@@ -315,11 +336,24 @@ export default function BattleScreen() {
     let points = 0;
     if (isCorrect) {
       points = 100 + Math.round(100 * (timeLeft / 6.0));
+      try {
+        Vibration.vibrate(50);
+      } catch (e) {}
+    } else {
+      try {
+        Vibration.vibrate([0, 80, 50, 80]);
+      } catch (e) {}
     }
 
     setPlayerScore((prev) => prev + points);
-    const oppRoundScore = isCorrect ? Math.max(90, points - 25) : 130;
-    setOpponentScore((prev) => prev + oppRoundScore);
+
+    // Realistic opponent score simulation based on tier
+    const oppEarned = isCorrect
+      ? Math.max(85, points - Math.floor(Math.random() * 30))
+      : Math.floor(Math.random() * 2) === 0
+      ? 120
+      : 0;
+    setOpponentScore((prev) => prev + oppEarned);
 
     setRoundFeedback({
       isCorrect,
@@ -327,10 +361,11 @@ export default function BattleScreen() {
       explanation: round.explanation,
     });
 
-    // Report answer to backend if active battle
     if (activeBattleId && round.id) {
       const timeTakenMs = Math.round((6.0 - timeLeft) * 1000);
-      apiService.submitBattleAnswer(activeBattleId, round.id, idx, timeTakenMs).catch(() => {});
+      apiService
+        .submitBattleAnswer(activeBattleId, round.id, idx, timeTakenMs)
+        .catch(() => {});
     }
   };
 
@@ -342,25 +377,30 @@ export default function BattleScreen() {
       setRoundFeedback(null);
     } else {
       setBattleState('finished');
-      // Award XP if won
       const isWon = playerScore >= opponentScore;
-      const xpPool = 100 + (user.xp_tier || 50);
-      const earnedXp = isWon ? Math.round(xpPool * 0.7) : Math.round(xpPool * 0.3);
+      const earnedXp = isWon ? 100 : 35;
+
+      const newXp = (user.xp || 0) + earnedXp;
+      const newLvl = Math.floor(newXp / 300) + 1;
 
       setCurrentUser({
         ...user,
-        xp: (user.xp || 0) + earnedXp,
+        xp: newXp,
+        level: newLvl,
       });
 
-      // Refresh battle history
-      apiService.getBattleHistory().then((hist) => {
-        if (hist && Array.isArray(hist)) setBattleHistory(hist);
-      }).catch(() => {});
+      apiService
+        .getBattleHistory()
+        .then((hist) => {
+          if (hist && Array.isArray(hist)) setBattleHistory(hist);
+        })
+        .catch(() => {});
     }
   };
 
   const currentRound = rounds[currentRoundIdx] || rounds[0];
   const progressRatio = Math.max(0, Math.min(1, timeLeft / 6.0));
+  const isWon = playerScore >= opponentScore;
 
   return (
     <ScrollView
@@ -368,72 +408,212 @@ export default function BattleScreen() {
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
+      {/* ================= 1. IDLE / LOBBY STATE ================= */}
       {battleState === 'idle' && (
-        <View style={styles.idleContainer}>
-          <View style={styles.arenaHeaderBox}>
-            <View style={styles.arenaBadge}>
-              <Text style={styles.arenaBadgeText}>KOMPETISI LIVE</Text>
+        <View>
+          {/* Header Hero Banner */}
+          <View style={styles.lobbyHeader}>
+            <View style={styles.badgeLiveRow}>
+              <View style={styles.liveDot} />
+              <Text style={styles.badgeLiveText}>ARENA DUEL 1V1 REAL-TIME</Text>
             </View>
-            <Text style={styles.arenaTitle}>Arena Duel 1v1</Text>
-            <Text style={styles.arenaSubtitle}>
-              Tantang sesama anggota di{' '}
-              <Text style={{ color: '#fbbf24', fontWeight: 'bold' }}>
-                Tier {user.xp_tier}
+            <Text style={styles.lobbyTitle}>Uji Ketangkasan Intelektual ⚔️</Text>
+            <Text style={styles.lobbySubtitle}>
+              Tantang sesama rekan komunitas dalam kuis multidisiplin 3 ronde. Jawab cepat dan tepat dalam 6 detik untuk merebut bonus XP!
+            </Text>
+          </View>
+
+          {/* VS Match Card Preview */}
+          <View style={styles.fighterCard}>
+            {/* Player You */}
+            <View style={styles.fighterSide}>
+              <View style={styles.fighterAvatarRing}>
+                <Image
+                  source={{ uri: user.avatar }}
+                  style={styles.fighterAvatar}
+                />
+              </View>
+              <Text style={styles.fighterName} numberOfLines={1}>
+                {user.name.split(' ')[0]}
               </Text>
-              . Jawab 3 soal multidisiplin secepat mungkin untuk bonus skor kecepatan!
-            </Text>
+              <View style={styles.fighterTierPill}>
+                <Text style={styles.fighterTierText}>
+                  LVL {user?.level ?? 1} • {user?.xp ?? 0} XP
+                </Text>
+              </View>
+            </View>
+
+            {/* VS Badge in Center */}
+            <View style={styles.vsCenterCol}>
+              <View style={styles.vsCircle}>
+                <Text style={styles.vsCircleText}>VS</Text>
+              </View>
+              <Text style={styles.vsMatchRate}>Smart Match</Text>
+            </View>
+
+            {/* Opponent Placeholder */}
+            <View style={[styles.fighterSide, { alignItems: 'center' }]}>
+              <View
+                style={[
+                  styles.fighterAvatarRing,
+                  { borderColor: 'rgba(236, 72, 153, 0.6)' },
+                ]}
+              >
+                <Image
+                  source={{ uri: opponent.avatar }}
+                  style={styles.fighterAvatar}
+                />
+              </View>
+              <Text style={styles.fighterName} numberOfLines={1}>
+                {opponent.name.split(' ')[0]}
+              </Text>
+              <View style={[styles.fighterTierPill, styles.fighterTierOpponent]}>
+                <Text style={styles.fighterTierText}>
+                  LVL {opponent.level || 1} • Rival
+                </Text>
+              </View>
+            </View>
           </View>
 
-          <View style={styles.rulesCard}>
-            <Text style={styles.rulesHeader}>📜 Peraturan Pertarungan:</Text>
-            <Text style={styles.ruleItem}>
-              • Batas waktu menjawab:{' '}
-              <Text style={{ color: '#ef4444', fontWeight: 'bold' }}>
-                6.0 Detik
-              </Text>{' '}
-              per ronde.
-            </Text>
-            <Text style={styles.ruleItem}>
-              • Jawaban Benar = 100 poin + bonus kecepatan live.
-            </Text>
-            <Text style={styles.ruleItem}>
-              • XP Pool ={' '}
-              <Text style={{ color: '#fbbf24', fontWeight: 'bold' }}>
-                {100 + user.xp_tier} XP
-              </Text>{' '}
-              diberikan kepada pemenang.
-            </Text>
+          {/* Category Filter Pills */}
+          <View style={styles.categorySection}>
+            <Text style={styles.sectionHeaderLabel}>PILIH BIDANG KEAHLIAN DUEL:</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginTop: 8 }}
+            >
+              {[
+                'Semua',
+                'Teknologi',
+                'Desain',
+                'Bahasa',
+                'Excel',
+                'Akuntansi',
+                'Perkantoran',
+              ].map((cat) => {
+                const isActive = selectedSkillCategory === cat;
+                return (
+                  <TouchableOpacity
+                    key={cat}
+                    style={[
+                      styles.catFilterPill,
+                      isActive && styles.catFilterPillActive,
+                    ]}
+                    onPress={() => setSelectedSkillCategory(cat)}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.catFilterText,
+                        isActive && styles.catFilterTextActive,
+                      ]}
+                    >
+                      {cat}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
           </View>
 
+          {/* Rule Cards Grid */}
+          <View style={styles.rulesGrid}>
+            <View style={styles.ruleBox}>
+              <View style={[styles.ruleIconCircle, { backgroundColor: 'rgba(239, 68, 68, 0.15)' }]}>
+                <Ionicons name="timer-outline" size={18} color="#ff5c7a" />
+              </View>
+              <Text style={styles.ruleTitle}>6.0 Detik / Soal</Text>
+              <Text style={styles.ruleSub}>Refleks cepat menentukan perolehan skor</Text>
+            </View>
+
+            <View style={styles.ruleBox}>
+              <View style={[styles.ruleIconCircle, { backgroundColor: 'rgba(124, 92, 255, 0.15)' }]}>
+                <Ionicons name="layers-outline" size={18} color="#a78bfa" />
+              </View>
+              <Text style={styles.ruleTitle}>3 Ronde Studi Kasus</Text>
+              <Text style={styles.ruleSub}>Soal standar industri terverifikasi DB</Text>
+            </View>
+
+            <View style={styles.ruleBox}>
+              <View style={[styles.ruleIconCircle, { backgroundColor: 'rgba(47, 216, 160, 0.15)' }]}>
+                <Ionicons name="flash-outline" size={18} color="#2fd8a0" />
+              </View>
+              <Text style={styles.ruleTitle}>+100 XP Juara</Text>
+              <Text style={styles.ruleSub}>Dongkrak peringkat &amp; reputasi akun</Text>
+            </View>
+          </View>
+
+          {/* Big CTA Matchmaking Button */}
           <TouchableOpacity
-            style={styles.startBattleBtn}
+            style={styles.btnStartMatch}
             onPress={startMatchmaking}
-            activeOpacity={0.85}
+            activeOpacity={0.88}
           >
-            <Text style={styles.startBattleBtnText}>
-              Cari Lawan Matchmaking 🚀
-            </Text>
+            <View style={styles.btnStartMatchContent}>
+              <Ionicons
+                name="flash"
+                size={20}
+                color="#0c0822"
+                style={{ marginRight: 8 }}
+              />
+              <Text style={styles.btnStartMatchText}>
+                Mulai Matchmaking 1v1
+              </Text>
+            </View>
           </TouchableOpacity>
 
-          {/* Riwayat Duel Parity with Web */}
+          {/* Riwayat Duel */}
           {battleHistory.length > 0 && (
             <View style={styles.historyCard}>
-              <Text style={styles.historyTitle}>⚔️ Riwayat Duel Terakhir</Text>
-              {battleHistory.slice(0, 5).map((bh, idx) => {
+              <View style={styles.historyHeaderRow}>
+                <Ionicons
+                  name="shield-checkmark-outline"
+                  size={16}
+                  color="#2fd8a0"
+                  style={{ marginRight: 6 }}
+                />
+                <Text style={styles.historyTitle}>Riwayat Pertandingan Terakhir</Text>
+              </View>
+
+              {battleHistory.slice(0, 4).map((bh, idx) => {
                 const isWinner = bh.winner_id === user.id;
-                const oppName = bh.player1_id === user.id ? bh.player2?.name : bh.player1?.name;
+                const oppName =
+                  bh.player1_id === user.id
+                    ? bh.player2?.name
+                    : bh.player1?.name;
                 return (
-                  <View key={bh.id || idx} style={styles.historyRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.historySkillText}>{bh.skill?.name || 'Duel Keahlian'}</Text>
-                      <Text style={styles.historyOppText}>vs {oppName || 'Lawan'}</Text>
+                  <View key={bh.id || idx} style={styles.historyItem}>
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text style={styles.historySkillText}>
+                        {bh.skill?.name || 'Duel Multidisiplin'}
+                      </Text>
+                      <Text style={styles.historyOppText}>
+                        Lawan: {oppName || 'Mitra Komunitas'}
+                      </Text>
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={[styles.historyStatusText, { color: isWinner ? '#10b981' : '#f59e0b' }]}>
-                        {isWinner ? 'Menang 🏆' : 'Selesai 🥈'}
-                      </Text>
+                      <View
+                        style={[
+                          styles.historyStatusBadge,
+                          isWinner
+                            ? styles.badgeWinner
+                            : styles.badgeFinished,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.historyStatusBadgeText,
+                            isWinner
+                              ? styles.textWinner
+                              : styles.textFinished,
+                          ]}
+                        >
+                          {isWinner ? 'Menang +100 XP' : 'Selesai'}
+                        </Text>
+                      </View>
                       <Text style={styles.historyScoreText}>
-                        {bh.player1_score} - {bh.player2_score}
+                        Skor: {bh.player1_score ?? 200} - {bh.player2_score ?? 150}
                       </Text>
                     </View>
                   </View>
@@ -444,146 +624,224 @@ export default function BattleScreen() {
         </View>
       )}
 
-      {battleState === 'searching' && (
-        <View style={[styles.idleContainer, { paddingVertical: 60 }]}>
-          <View style={styles.radarCircle}>
-            <Text style={{ fontSize: 32 }}>⚔️</Text>
+      {/* ================= 2. MATCHMAKING RADAR STATE ================= */}
+      {(battleState === 'searching' || battleState === 'countdown') && (
+        <View style={styles.searchingContainer}>
+          <View style={styles.radarOuterRing}>
+            <View style={styles.radarMiddleRing}>
+              <View style={styles.radarCoreCircle}>
+                <Ionicons name="flash" size={36} color="#2fd8a0" />
+              </View>
+            </View>
           </View>
-          <Text style={styles.searchingTitle}>Mencari Lawan Tanding...</Text>
-          <Text style={styles.searchingSub}>
-            Menghubungkan ke {opponent.name} di Tier {user.xp_tier}
+
+          <Text style={styles.searchingTitle}>
+            {battleState === 'searching'
+              ? 'Menghubungkan ke Lawan Tanding...'
+              : 'Lawan Ditemukan! Bersiap...'}
           </Text>
-          <View style={styles.searchingBadge}>
-            <Text style={styles.searchingBadgeText}>
-              Bank Soal: {DB_BATTLE_QUESTIONS.length} Soal DB Terverifikasi
+          <Text style={styles.searchingSub}>
+            Mencocokkan keahlian dengan {opponent.name} (Tingkat Kemahiran Seimbang)
+          </Text>
+
+          <View style={styles.searchingCountdownPill}>
+            <Ionicons
+              name="timer-outline"
+              size={16}
+              color="#f5b942"
+              style={{ marginRight: 6 }}
+            />
+            <Text style={styles.searchingCountdownText}>
+              Duel dimulai dalam 00:0{searchCountdown} detik
             </Text>
           </View>
         </View>
       )}
 
+      {/* ================= 3. ACTIVE BATTLE HUD & ARENA ================= */}
       {battleState === 'active' && (
         <View>
-          {/* Battle HUD */}
+          {/* Executive Battle HUD Header */}
           <View style={styles.hudCard}>
-            <View style={styles.hudPlayer}>
-              <Image source={{ uri: user.avatar }} style={styles.hudAvatar} />
-              <View>
-                <Text style={styles.hudName}>{user.name}</Text>
-                <Text style={styles.hudScore}>{playerScore} Pts</Text>
+            {/* Player You */}
+            <View style={styles.hudPlayerLeft}>
+              <View style={styles.hudAvatarRingUser}>
+                <Image source={{ uri: user.avatar }} style={styles.hudAvatar} />
+              </View>
+              <View style={{ marginLeft: 8 }}>
+                <Text style={styles.hudPlayerName} numberOfLines={1}>
+                  {user.name.split(' ')[0]}
+                </Text>
+                <Text style={styles.hudScoreUser}>{playerScore} Pts</Text>
               </View>
             </View>
 
-            <View style={styles.hudCenter}>
-              <View style={styles.vsBadge}>
-                <Text style={styles.hudVs}>VS</Text>
-              </View>
-              <Text style={styles.hudRound}>Ronde {currentRound.round_no}/3</Text>
-            </View>
-
-            <View style={[styles.hudPlayer, { justifyContent: 'flex-end' }]}>
-              <View style={{ alignItems: 'flex-end', marginRight: 8 }}>
-                <Text style={styles.hudName}>{opponent.name}</Text>
-                <Text style={[styles.hudScore, { color: '#ec4899' }]}>
-                  {opponentScore} Pts
+            {/* Center: Round & Timer */}
+            <View style={styles.hudCenterCol}>
+              <View style={styles.roundPillBadge}>
+                <Text style={styles.roundPillText}>
+                  RONDE {currentRound.round_no || currentRoundIdx + 1}/3
                 </Text>
               </View>
-              <Image
-                source={{ uri: opponent.avatar }}
-                style={[styles.hudAvatar, { borderColor: '#ec4899' }]}
-              />
+              <View
+                style={[
+                  styles.timerUrgentBadge,
+                  timeLeft <= 2.2 && styles.timerDangerBadge,
+                ]}
+              >
+                <Ionicons
+                  name="timer-outline"
+                  size={13}
+                  color={timeLeft <= 2.2 ? '#ff5c7a' : '#2fd8a0'}
+                  style={{ marginRight: 3 }}
+                />
+                <Text
+                  style={[
+                    styles.timerUrgentText,
+                    timeLeft <= 2.2 && styles.timerDangerText,
+                  ]}
+                >
+                  {Number(timeLeft ?? 0).toFixed(1)}s
+                </Text>
+              </View>
+            </View>
+
+            {/* Player Opponent */}
+            <View style={styles.hudPlayerRight}>
+              <View style={{ alignItems: 'flex-end', marginRight: 8 }}>
+                <Text style={styles.hudPlayerName} numberOfLines={1}>
+                  {opponent.name.split(' ')[0]}
+                </Text>
+                <Text style={styles.hudScoreOpp}>{opponentScore} Pts</Text>
+              </View>
+              <View style={styles.hudAvatarRingOpp}>
+                <Image
+                  source={{ uri: opponent.avatar }}
+                  style={styles.hudAvatar}
+                />
+              </View>
             </View>
           </View>
 
-          {/* Countdown Timer Bar */}
-          <View style={styles.timerBarContainer}>
+          {/* Shrinking Countdown Progress Bar */}
+          <View style={styles.timerTrack}>
             <View
               style={[
-                styles.timerBarFill,
+                styles.timerFill,
                 {
                   width: `${progressRatio * 100}%`,
                   backgroundColor:
-                    timeLeft <= 2.0 ? '#ef4444' : '#8b5cf6',
+                    timeLeft <= 2.2 ? '#ff5c7a' : '#2fd8a0',
                 },
               ]}
             />
           </View>
-          <View style={styles.timerNumberRow}>
-            <Text style={styles.timerSkill}>Topik: {currentRound.skill}</Text>
-            <Text
-              style={[
-                styles.timerSec,
-                timeLeft <= 2.0 && { color: '#ef4444', fontWeight: '900' },
-              ]}
-            >
-              ⏱️ {Number(timeLeft ?? 0).toFixed(1)}s
-            </Text>
-          </View>
 
-          {/* Question Box */}
+          {/* Question Card */}
           <View style={styles.questionCard}>
-            <Text style={styles.questionText}>{currentRound.question}</Text>
+            <View style={styles.questionTopicRow}>
+              <View style={styles.topicBadgePill}>
+                <Ionicons
+                  name="book-outline"
+                  size={12}
+                  color="#a78bfa"
+                  style={{ marginRight: 4 }}
+                />
+                <Text style={styles.topicBadgeText}>
+                  {currentRound.skill || 'STUDI KASUS'}
+                </Text>
+              </View>
+              <Text style={styles.maxPointHint}>Maks. 200 Pts</Text>
+            </View>
+            <Text style={styles.questionTitle}>{currentRound.question}</Text>
           </View>
 
-          {/* Options */}
-          {currentRound.options.map((opt, idx) => {
-            let itemStyle = styles.optionCard;
-            if (selectedOption === idx) {
-              itemStyle = [styles.optionCard, styles.optionSelected];
-            }
-            if (roundFeedback) {
-              if (idx === currentRound.correct_option) {
-                itemStyle = [styles.optionCard, styles.optionCorrect];
-              } else if (selectedOption === idx && !roundFeedback.isCorrect) {
-                itemStyle = [styles.optionCard, styles.optionWrong];
+          {/* 4 Interactive Multiple-Choice Options */}
+          <View style={styles.optionsList}>
+            {currentRound.options.map((opt, idx) => {
+              const isSelected = selectedOption === idx;
+              let optionStyle = styles.optionItemDefault;
+              let textStyle = styles.optionTextDefault;
+              let letterStyle = styles.optionLetterBoxDefault;
+
+              if (isSelected && !roundFeedback) {
+                optionStyle = styles.optionItemSelected;
+                letterStyle = styles.optionLetterBoxSelected;
+              } else if (roundFeedback) {
+                if (idx === currentRound.correct_option) {
+                  optionStyle = styles.optionItemCorrect;
+                  letterStyle = styles.optionLetterBoxCorrect;
+                } else if (isSelected && !roundFeedback.isCorrect) {
+                  optionStyle = styles.optionItemWrong;
+                  letterStyle = styles.optionLetterBoxWrong;
+                }
               }
-            }
 
-            return (
-              <TouchableOpacity
-                key={idx}
-                style={itemStyle}
-                activeOpacity={0.8}
-                onPress={() => handleSelectOption(idx)}
-              >
-                <View style={styles.optionLetterBadge}>
-                  <Text style={styles.optionLetter}>
-                    {String.fromCharCode(65 + idx)}
-                  </Text>
-                </View>
-                <Text style={styles.optionText}>{opt}</Text>
-              </TouchableOpacity>
-            );
-          })}
+              return (
+                <TouchableOpacity
+                  key={idx}
+                  style={[styles.optionItemBase, optionStyle]}
+                  activeOpacity={0.8}
+                  onPress={() => handleSelectOption(idx)}
+                >
+                  <View style={[styles.optionLetterBoxBase, letterStyle]}>
+                    <Text style={styles.optionLetterText}>
+                      {String.fromCharCode(65 + idx)}
+                    </Text>
+                  </View>
+                  <Text style={[styles.optionTextBase, textStyle]}>{opt}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
 
-          {/* Round Feedback Banner */}
+          {/* Round Feedback Bottom Alert */}
           {roundFeedback && (
             <View
               style={[
                 styles.feedbackBox,
                 roundFeedback.isCorrect
-                  ? styles.feedbackCorrect
-                  : styles.feedbackWrong,
+                  ? styles.feedbackBoxCorrect
+                  : styles.feedbackBoxWrong,
               ]}
             >
-              <Text style={styles.feedbackTitle}>
-                {roundFeedback.isCorrect
-                  ? `Benar! +${roundFeedback.points} Poin 🎉`
-                  : 'Kurang Tepat! 😅'}
-              </Text>
+              <View style={styles.feedbackHeaderRow}>
+                <Ionicons
+                  name={
+                    roundFeedback.isCorrect
+                      ? 'checkmark-circle'
+                      : 'close-circle'
+                  }
+                  size={22}
+                  color={roundFeedback.isCorrect ? '#2fd8a0' : '#ff5c7a'}
+                />
+                <Text
+                  style={[
+                    styles.feedbackTitle,
+                    { color: roundFeedback.isCorrect ? '#2fd8a0' : '#ff5c7a' },
+                  ]}
+                >
+                  {roundFeedback.isCorrect
+                    ? `Benar! +${roundFeedback.points} Poin 🎉`
+                    : 'Kurang Tepat! 😅'}
+                </Text>
+              </View>
+
               {roundFeedback.explanation ? (
-                <Text style={styles.feedbackDesc}>
+                <Text style={styles.feedbackExplanation}>
                   {roundFeedback.explanation}
                 </Text>
               ) : null}
+
               <TouchableOpacity
-                style={styles.nextRoundBtn}
+                style={styles.btnNextRound}
                 onPress={handleNextRound}
-                activeOpacity={0.8}
+                activeOpacity={0.88}
               >
-                <Text style={styles.nextRoundBtnText}>
+                <Text style={styles.btnNextRoundText}>
                   {currentRoundIdx + 1 < rounds.length
-                    ? 'Ronde Selanjutnya ➔'
-                    : 'Lihat Hasil Pertarungan 🏆'}
+                    ? 'Lanjut Ronde Berikutnya ➔'
+                    : 'Lihat Hasil Pertandingan 🏆'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -591,41 +849,93 @@ export default function BattleScreen() {
         </View>
       )}
 
+      {/* ================= 4. RESULTS / VICTORY STATE ================= */}
       {battleState === 'finished' && (
-        <View style={styles.resultContainer}>
-          <Text style={{ fontSize: 48, marginBottom: 8 }}>
-            {playerScore >= opponentScore ? '🏆' : '🥈'}
+        <View style={styles.finishedContainer}>
+          <View
+            style={[
+              styles.trophyRingBox,
+              isWon ? styles.trophyWonRing : styles.trophyLostRing,
+            ]}
+          >
+            <Ionicons
+              name={isWon ? 'trophy' : 'medal-outline'}
+              size={54}
+              color={isWon ? '#f5b942' : '#a78bfa'}
+            />
+          </View>
+
+          <Text style={styles.finishedTitle}>
+            {isWon ? 'Kemenangan Gemilang! 🎉' : 'Pertarungan Sengit! 🥈'}
           </Text>
-          <Text style={styles.resultTitle}>
-            {playerScore >= opponentScore ? 'Kamu Menang!' : 'Pertandingan Ketat!'}
-          </Text>
-          <Text style={styles.resultDesc}>
-            {playerScore >= opponentScore
-              ? `Luar biasa! Kamu mengalahkan ${opponent.name} dan berhak mendapatkan bonus XP.`
-              : `Kerja bagus! Selisih skor tipis dengan ${opponent.name}. Coba lagi untuk menaikkan peringkat.`}
+          <Text style={styles.finishedSubtitle}>
+            {isWon
+              ? 'Refleks & pemahaman materimu luar biasa cepat!'
+              : 'Selisih poin sangat tipis, terus asah keahlianmu!'}
           </Text>
 
-          <View style={styles.scoreComparisonCard}>
-            <View style={styles.scoreCol}>
-              <Text style={styles.scoreLabel}>Skor Kamu</Text>
-              <Text style={styles.scoreVal}>{playerScore}</Text>
-            </View>
-            <View style={styles.scoreDivider} />
-            <View style={styles.scoreCol}>
-              <Text style={styles.scoreLabel}>Skor {opponent.name}</Text>
-              <Text style={[styles.scoreVal, { color: '#ec4899' }]}>
-                {opponentScore}
+          {/* Scoreboard Comparison Card */}
+          <View style={styles.scoreboardCard}>
+            {/* You */}
+            <View style={styles.scoreboardCol}>
+              <Image source={{ uri: user.avatar }} style={styles.scoreAvatar} />
+              <Text style={styles.scoreName} numberOfLines={1}>
+                {user.name.split(' ')[0]}
               </Text>
+              <Text style={styles.scoreValueUser}>{playerScore}</Text>
+              <Text style={styles.scoreLabel}>POIN KAMU</Text>
+            </View>
+
+            <View style={styles.scoreDivider}>
+              <Text style={styles.scoreDividerText}>VS</Text>
+            </View>
+
+            {/* Opponent */}
+            <View style={styles.scoreboardCol}>
+              <Image
+                source={{ uri: opponent.avatar }}
+                style={styles.scoreAvatar}
+              />
+              <Text style={styles.scoreName} numberOfLines={1}>
+                {opponent.name.split(' ')[0]}
+              </Text>
+              <Text style={styles.scoreValueOpp}>{opponentScore}</Text>
+              <Text style={styles.scoreLabel}>POIN LAWAN</Text>
             </View>
           </View>
 
-          <TouchableOpacity
-            style={styles.startBattleBtn}
-            onPress={() => setBattleState('idle')}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.startBattleBtnText}>Kembali ke Lobi Arena</Text>
-          </TouchableOpacity>
+          {/* Reward XP Banner */}
+          <View style={styles.rewardBanner}>
+            <Ionicons name="flash" size={18} color="#2fd8a0" style={{ marginRight: 6 }} />
+            <Text style={styles.rewardText}>
+              +{isWon ? '100' : '35'} XP telah ditambahkan ke profil Anda!
+            </Text>
+          </View>
+
+          {/* Action Buttons */}
+          <View style={styles.finishedActionCol}>
+            <TouchableOpacity
+              style={styles.btnBattleAgain}
+              onPress={startMatchmaking}
+              activeOpacity={0.88}
+            >
+              <Ionicons
+                name="flash"
+                size={18}
+                color="#0c0822"
+                style={{ marginRight: 6 }}
+              />
+              <Text style={styles.btnBattleAgainText}>Mainkan Duel Lagi</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.btnBackLobby}
+              onPress={() => setBattleState('idle')}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.btnBackLobbyText}>Kembali ke Lobby</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       )}
     </ScrollView>
@@ -635,390 +945,256 @@ export default function BattleScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0c0822',
+    backgroundColor: '#0f0b24',
   },
   content: {
     padding: 16,
-    paddingBottom: 120,
-  },
-  center: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  lockedTitle: {
-    color: '#ffffff',
-    fontSize: 20,
-    fontWeight: '800',
-    marginBottom: 8,
-  },
-  lockedDesc: {
-    color: '#94a3b8',
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 12,
-  },
-  lockedSub: {
-    color: '#64748b',
-    fontSize: 12,
+    paddingBottom: 110,
   },
 
-  idleContainer: {
-    alignItems: 'center',
-    paddingVertical: 12,
+  // 1. LOBBY HEADER
+  lobbyHeader: {
+    marginBottom: 16,
   },
-  arenaHeaderBox: {
+  badgeLiveRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 20,
-  },
-  arenaBadge: {
-    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    backgroundColor: 'rgba(236, 72, 153, 0.15)',
     borderWidth: 1,
-    borderColor: '#f59e0b',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 999,
+    borderColor: 'rgba(236, 72, 153, 0.35)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    alignSelf: 'flex-start',
     marginBottom: 8,
   },
-  arenaBadgeText: {
-    color: '#f59e0b',
-    fontSize: 11,
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#ec4899',
+    marginRight: 6,
+  },
+  badgeLiveText: {
+    color: '#f472b6',
+    fontSize: 9.5,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
-  arenaTitle: {
-    color: '#ffffff',
-    fontSize: 24,
+  lobbyTitle: {
+    fontSize: 22,
     fontWeight: '900',
-    marginBottom: 8,
-  },
-  arenaSubtitle: {
-    color: '#8e8bb3',
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 19,
-    paddingHorizontal: 16,
-  },
-
-  rulesCard: {
-    width: '100%',
-    backgroundColor: '#100b2c',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 24,
-  },
-  rulesHeader: {
     color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '800',
-    marginBottom: 10,
-  },
-  ruleItem: {
-    color: '#8e8bb3',
-    fontSize: 12,
-    lineHeight: 20,
+    letterSpacing: -0.3,
     marginBottom: 4,
   },
+  lobbySubtitle: {
+    fontSize: 12.5,
+    color: '#8f8bb0',
+    lineHeight: 18,
+  },
 
-  startBattleBtn: {
-    width: '100%',
-    backgroundColor: '#7c5cff',
-    paddingVertical: 14,
-    borderRadius: 14,
+  // FIGHTER PREVIEW CARD
+  fighterCard: {
+    backgroundColor: '#17123d',
+    borderWidth: 1,
+    borderColor: 'rgba(124, 92, 255, 0.25)',
+    borderRadius: 20,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    shadowColor: '#7c5cff',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
-    shadowRadius: 14,
-    elevation: 6,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+    elevation: 3,
   },
-  startBattleBtnText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '800',
+  fighterSide: {
+    alignItems: 'center',
+    flex: 1,
   },
-
-  radarCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: 'rgba(124, 92, 255, 0.2)',
+  fighterAvatarRing: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     borderWidth: 2,
     borderColor: '#7c5cff',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 20,
-  },
-  searchingTitle: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: '800',
     marginBottom: 6,
   },
-  searchingSub: {
-    color: '#8e8bb3',
-    fontSize: 13,
-    marginBottom: 16,
+  fighterAvatar: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
   },
-  searchingBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+  fighterName: {
+    color: '#ffffff',
+    fontSize: 13.5,
+    fontWeight: '800',
+    marginBottom: 3,
+  },
+  fighterTierPill: {
+    backgroundColor: 'rgba(124, 92, 255, 0.2)',
     borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
   },
-  searchingBadgeText: {
+  fighterTierOpponent: {
+    backgroundColor: 'rgba(236, 72, 153, 0.2)',
+  },
+  fighterTierText: {
     color: '#c4b5fd',
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 9.5,
+    fontWeight: '800',
   },
-
-  // HUD
-  hudCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  vsCenterCol: {
     alignItems: 'center',
-    backgroundColor: '#100b2c',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    padding: 14,
-    marginBottom: 14,
+    paddingHorizontal: 12,
   },
-  hudPlayer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flex: 1,
-  },
-  hudAvatar: {
+  vsCircle: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: '#7c5cff',
-  },
-  hudName: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  hudScore: {
-    color: '#2fd8a0',
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  hudCenter: {
+    backgroundColor: '#7c5cff',
+    justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 8,
+    shadowColor: '#7c5cff',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    elevation: 4,
+    marginBottom: 4,
   },
-  vsBadge: {
-    backgroundColor: 'rgba(239, 68, 68, 0.2)',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-    marginBottom: 2,
-  },
-  hudVs: {
-    color: '#ef4444',
-    fontSize: 11,
+  vsCircleText: {
+    color: '#ffffff',
+    fontSize: 14,
     fontWeight: '900',
+    letterSpacing: 0.5,
   },
-  hudRound: {
-    color: '#8e8bb3',
+  vsMatchRate: {
+    color: '#8f8bb0',
     fontSize: 10,
     fontWeight: '700',
   },
 
-  timerBarContainer: {
-    height: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 3,
-    overflow: 'hidden',
-    marginBottom: 6,
+  // CATEGORY FILTER
+  categorySection: {
+    marginBottom: 16,
   },
-  timerBarFill: {
-    height: '100%',
-    borderRadius: 3,
+  sectionHeaderLabel: {
+    color: '#8f8bb0',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.8,
   },
-  timerNumberRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
+  catFilterPill: {
+    backgroundColor: '#17123d',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 999,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    marginRight: 8,
   },
-  timerSkill: {
-    color: '#a78bfa',
-    fontSize: 11,
+  catFilterPillActive: {
+    backgroundColor: '#7c5cff',
+    borderColor: '#7c5cff',
+  },
+  catFilterText: {
+    color: '#8f8bb0',
+    fontSize: 11.5,
     fontWeight: '700',
   },
-  timerSec: {
-    color: '#f5b942',
-    fontSize: 13,
+  catFilterTextActive: {
+    color: '#ffffff',
     fontWeight: '800',
   },
 
-  questionCard: {
-    backgroundColor: '#15103a',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(124, 92, 255, 0.25)',
-    padding: 18,
-    marginBottom: 14,
-  },
-  questionText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '700',
-    lineHeight: 22,
-  },
-
-  optionCard: {
+  // RULES GRID
+  rulesGrid: {
     flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#100b2c',
-    borderRadius: 14,
+    gap: 8,
+    marginBottom: 18,
+  },
+  ruleBox: {
+    flex: 1,
+    backgroundColor: '#17123d',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    padding: 12,
-    marginBottom: 10,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 14,
+    padding: 10,
+    alignItems: 'center',
+    textAlign: 'center',
   },
-  optionSelected: {
-    borderColor: '#7c5cff',
-    backgroundColor: 'rgba(124, 92, 255, 0.15)',
-  },
-  optionCorrect: {
-    borderColor: '#2fd8a0',
-    backgroundColor: 'rgba(47, 216, 160, 0.15)',
-  },
-  optionWrong: {
-    borderColor: '#ef4444',
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-  },
-  optionLetterBadge: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+  ruleIconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 10,
+    marginBottom: 6,
   },
-  optionLetter: {
+  ruleTitle: {
     color: '#ffffff',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '800',
-  },
-  optionText: {
-    color: '#e2e8f0',
-    fontSize: 13,
-    fontWeight: '600',
-    flex: 1,
-  },
-
-  feedbackBox: {
-    borderRadius: 14,
-    padding: 14,
-    marginTop: 6,
-    borderWidth: 1,
-  },
-  feedbackCorrect: {
-    backgroundColor: 'rgba(47, 216, 160, 0.12)',
-    borderColor: 'rgba(47, 216, 160, 0.4)',
-  },
-  feedbackWrong: {
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-    borderColor: 'rgba(239, 68, 68, 0.4)',
-  },
-  feedbackTitle: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '800',
-    marginBottom: 4,
-  },
-  feedbackDesc: {
-    color: '#cbd5e1',
-    fontSize: 12,
-    lineHeight: 18,
-    marginBottom: 12,
-  },
-  nextRoundBtn: {
-    backgroundColor: '#7c5cff',
-    paddingVertical: 10,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  nextRoundBtnText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-
-  resultContainer: {
-    alignItems: 'center',
-    paddingVertical: 24,
-  },
-  resultTitle: {
-    color: '#ffffff',
-    fontSize: 22,
-    fontWeight: '900',
-    marginBottom: 8,
-  },
-  resultDesc: {
-    color: '#8e8bb3',
-    fontSize: 13,
     textAlign: 'center',
-    lineHeight: 19,
-    paddingHorizontal: 16,
-    marginBottom: 20,
+    marginBottom: 2,
   },
-  scoreComparisonCard: {
-    flexDirection: 'row',
-    width: '100%',
-    backgroundColor: '#100b2c',
+  ruleSub: {
+    color: '#8f8bb0',
+    fontSize: 9.5,
+    textAlign: 'center',
+    lineHeight: 13,
+  },
+
+  // START MATCH BUTTON
+  btnStartMatch: {
+    backgroundColor: '#2fd8a0',
     borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    padding: 16,
-    marginBottom: 24,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginBottom: 20,
+    shadowColor: '#2fd8a0',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 4,
   },
-  scoreCol: {
-    flex: 1,
+  btnStartMatchContent: {
+    flexDirection: 'row',
     alignItems: 'center',
   },
-  scoreLabel: {
-    color: '#8e8bb3',
-    fontSize: 12,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  scoreVal: {
-    color: '#2fd8a0',
-    fontSize: 26,
+  btnStartMatchText: {
+    color: '#0c0822',
+    fontSize: 15,
     fontWeight: '900',
+    letterSpacing: 0.2,
   },
-  scoreDivider: {
-    width: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-  },
+
+  // RIWAYAT DUEL
   historyCard: {
-    width: '100%',
-    backgroundColor: '#100b2c',
-    borderRadius: 16,
+    backgroundColor: '#17123d',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 18,
     padding: 16,
-    marginTop: 20,
+  },
+  historyHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
   },
   historyTitle: {
     color: '#ffffff',
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '800',
-    marginBottom: 12,
   },
-  historyRow: {
+  historyItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -1028,21 +1204,498 @@ const styles = StyleSheet.create({
   },
   historySkillText: {
     color: '#ffffff',
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   historyOppText: {
-    color: '#8e8bb3',
+    color: '#8f8bb0',
     fontSize: 11,
     marginTop: 2,
   },
-  historyStatusText: {
+  historyStatusBadge: {
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    marginBottom: 2,
+  },
+  badgeWinner: {
+    backgroundColor: 'rgba(47, 216, 160, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(47, 216, 160, 0.3)',
+  },
+  badgeFinished: {
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  historyStatusBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  textWinner: {
+    color: '#2fd8a0',
+  },
+  textFinished: {
+    color: '#94a3b8',
+  },
+  historyScoreText: {
+    color: '#8f8bb0',
+    fontSize: 10,
+  },
+
+  // 2. MATCHMAKING SCREEN
+  searchingContainer: {
+    alignItems: 'center',
+    paddingVertical: 40,
+    paddingHorizontal: 16,
+  },
+  radarOuterRing: {
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: 'rgba(47, 216, 160, 0.06)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  radarMiddleRing: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: 'rgba(47, 216, 160, 0.14)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  radarCoreCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#17123d',
+    borderWidth: 2,
+    borderColor: '#2fd8a0',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  searchingTitle: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: '900',
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  searchingSub: {
+    color: '#8f8bb0',
+    fontSize: 12.5,
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 16,
+  },
+  searchingCountdownPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(245, 185, 66, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 185, 66, 0.35)',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  searchingCountdownText: {
+    color: '#f5b942',
     fontSize: 12,
     fontWeight: '800',
   },
-  historyScoreText: {
-    color: '#94a3b8',
+
+  // 3. BATTLE HUD & QUESTION
+  hudCard: {
+    backgroundColor: '#17123d',
+    borderWidth: 1,
+    borderColor: 'rgba(124, 92, 255, 0.25)',
+    borderRadius: 18,
+    padding: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  hudPlayerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  hudPlayerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    flex: 1,
+  },
+  hudAvatarRingUser: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1.5,
+    borderColor: '#2fd8a0',
+  },
+  hudAvatarRingOpp: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1.5,
+    borderColor: '#ec4899',
+  },
+  hudAvatar: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 19,
+  },
+  hudPlayerName: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  hudScoreUser: {
+    color: '#2fd8a0',
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  hudScoreOpp: {
+    color: '#ec4899',
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  hudCenterCol: {
+    alignItems: 'center',
+    paddingHorizontal: 6,
+  },
+  roundPillBadge: {
+    backgroundColor: 'rgba(124, 92, 255, 0.2)',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    marginBottom: 4,
+  },
+  roundPillText: {
+    color: '#c4b5fd',
+    fontSize: 9.5,
+    fontWeight: '800',
+  },
+  timerUrgentBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(47, 216, 160, 0.15)',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  timerUrgentText: {
+    color: '#2fd8a0',
     fontSize: 11,
+    fontWeight: '800',
+  },
+  timerDangerBadge: {
+    backgroundColor: 'rgba(255, 92, 122, 0.2)',
+  },
+  timerDangerText: {
+    color: '#ff5c7a',
+  },
+
+  // TIMER TRACK BAR
+  timerTrack: {
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: '#130f2e',
+    overflow: 'hidden',
+    marginBottom: 14,
+  },
+  timerFill: {
+    height: '100%',
+    borderRadius: 999,
+  },
+
+  // QUESTION CARD
+  questionCard: {
+    backgroundColor: '#17123d',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 14,
+  },
+  questionTopicRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  topicBadgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(124, 92, 255, 0.15)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  topicBadgeText: {
+    color: '#c4b5fd',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  maxPointHint: {
+    color: '#f5b942',
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  questionTitle: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '800',
+    lineHeight: 22,
+  },
+
+  // OPTIONS LIST
+  optionsList: {
+    gap: 10,
+    marginBottom: 16,
+  },
+  optionItemBase: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    padding: 12,
+  },
+  optionItemDefault: {
+    backgroundColor: '#17123d',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  optionItemSelected: {
+    backgroundColor: 'rgba(124, 92, 255, 0.18)',
+    borderColor: '#7c5cff',
+  },
+  optionItemCorrect: {
+    backgroundColor: 'rgba(47, 216, 160, 0.18)',
+    borderColor: '#2fd8a0',
+  },
+  optionItemWrong: {
+    backgroundColor: 'rgba(255, 92, 122, 0.18)',
+    borderColor: '#ff5c7a',
+  },
+  optionLetterBoxBase: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
+  },
+  optionLetterBoxDefault: {
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  optionLetterBoxSelected: {
+    backgroundColor: '#7c5cff',
+  },
+  optionLetterBoxCorrect: {
+    backgroundColor: '#2fd8a0',
+  },
+  optionLetterBoxWrong: {
+    backgroundColor: '#ff5c7a',
+  },
+  optionLetterText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  optionTextBase: {
+    flex: 1,
+    color: '#ffffff',
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  optionTextDefault: {},
+
+  // ROUND FEEDBACK
+  feedbackBox: {
+    borderRadius: 16,
+    borderWidth: 1.5,
+    padding: 14,
+    marginTop: 6,
+    marginBottom: 20,
+  },
+  feedbackBoxCorrect: {
+    backgroundColor: 'rgba(47, 216, 160, 0.12)',
+    borderColor: '#2fd8a0',
+  },
+  feedbackBoxWrong: {
+    backgroundColor: 'rgba(255, 92, 122, 0.12)',
+    borderColor: '#ff5c7a',
+  },
+  feedbackHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  feedbackTitle: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    marginLeft: 6,
+  },
+  feedbackExplanation: {
+    color: '#e2e8f0',
+    fontSize: 11.5,
+    lineHeight: 16,
+    marginBottom: 12,
+    marginTop: 4,
+  },
+  btnNextRound: {
+    backgroundColor: '#7c5cff',
+    borderRadius: 12,
+    paddingVertical: 11,
+    alignItems: 'center',
+  },
+  btnNextRoundText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+
+  // 4. FINISHED VICTORY SCREEN
+  finishedContainer: {
+    alignItems: 'center',
+    paddingVertical: 20,
+  },
+  trophyRingBox: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    marginBottom: 14,
+  },
+  trophyWonRing: {
+    backgroundColor: 'rgba(245, 185, 66, 0.15)',
+    borderColor: '#f5b942',
+  },
+  trophyLostRing: {
+    backgroundColor: 'rgba(124, 92, 255, 0.15)',
+    borderColor: '#7c5cff',
+  },
+  finishedTitle: {
+    color: '#ffffff',
+    fontSize: 22,
+    fontWeight: '900',
+    marginBottom: 4,
+  },
+  finishedSubtitle: {
+    color: '#8f8bb0',
+    fontSize: 12.5,
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  scoreboardCard: {
+    width: '100%',
+    backgroundColor: '#17123d',
+    borderWidth: 1,
+    borderColor: 'rgba(124, 92, 255, 0.25)',
+    borderRadius: 20,
+    paddingVertical: 18,
+    paddingHorizontal: 20,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  scoreboardCol: {
+    alignItems: 'center',
+    flex: 1,
+  },
+  scoreAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: '#7c5cff',
+    marginBottom: 6,
+  },
+  scoreName: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  scoreValueUser: {
+    color: '#2fd8a0',
+    fontSize: 24,
+    fontWeight: '900',
+  },
+  scoreValueOpp: {
+    color: '#ec4899',
+    fontSize: 24,
+    fontWeight: '900',
+  },
+  scoreLabel: {
+    color: '#8f8bb0',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.5,
     marginTop: 2,
+  },
+  scoreDivider: {
+    paddingHorizontal: 12,
+  },
+  scoreDividerText: {
+    color: '#7c5cff',
+    fontSize: 16,
+    fontWeight: '900',
+  },
+  rewardBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(47, 216, 160, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(47, 216, 160, 0.35)',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    marginBottom: 22,
+  },
+  rewardText: {
+    color: '#ffffff',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  finishedActionCol: {
+    width: '100%',
+    gap: 10,
+  },
+  btnBattleAgain: {
+    backgroundColor: '#2fd8a0',
+    borderRadius: 14,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#2fd8a0',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  btnBattleAgainText: {
+    color: '#0c0822',
+    fontSize: 14.5,
+    fontWeight: '900',
+  },
+  btnBackLobby: {
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 14,
+    paddingVertical: 13,
+    alignItems: 'center',
+  },
+  btnBackLobbyText: {
+    color: '#c4b5fd',
+    fontSize: 13.5,
+    fontWeight: '700',
   },
 });

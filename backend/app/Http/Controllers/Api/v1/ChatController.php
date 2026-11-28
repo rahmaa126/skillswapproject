@@ -14,12 +14,18 @@ class ChatController extends Controller
     {
         $userId = $request->user()->id;
 
+        // Keep current user marked as active
+        $request->user()->update(['last_seen_at' => now(), 'is_online' => true]);
+
         $conversations = Conversation::where('user_one_id', $userId)
             ->orWhere('user_two_id', $userId)
             ->with([
                 'userOne',
                 'userTwo',
                 'messages' => fn ($q) => $q->latest()->limit(1),
+            ])
+            ->withCount([
+                'messages as unread_count' => fn ($q) => $q->where('sender_id', '!=', $userId)->whereNull('read_at'),
             ])
             ->orderBy('last_message_at', 'desc')
             ->get();
@@ -34,9 +40,15 @@ class ChatController extends Controller
     {
         $userId = $request->user()->id;
 
+        // Update current user activity
+        $request->user()->update(['last_seen_at' => now(), 'is_online' => true]);
+
         $conversation = Conversation::where('id', $conversationId)
             ->where(fn ($q) => $q->where('user_one_id', $userId)->orWhere('user_two_id', $userId))
+            ->with(['userOne', 'userTwo'])
             ->firstOrFail();
+
+        $partner = $conversation->user_one_id === $userId ? $conversation->userTwo : $conversation->userOne;
 
         $messages = Message::where('conversation_id', $conversation->id)
             ->with('sender')
@@ -52,6 +64,66 @@ class ChatController extends Controller
         return response()->json([
             'status' => 'success',
             'data' => $messages,
+            'partner' => [
+                'id' => $partner->id,
+                'name' => $partner->name,
+                'avatar' => $partner->avatar,
+                'is_online' => $partner->is_online_status,
+                'last_seen_at' => $partner->last_seen_at?->toIso8601String(),
+                'last_seen_formatted' => $partner->last_seen_formatted,
+            ],
+        ]);
+    }
+
+    /**
+     * Real-time Presence Heartbeat endpoint for active users.
+     */
+    public function heartbeat(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if ($user) {
+            $user->update([
+                'last_seen_at' => now(),
+                'is_online' => true,
+            ]);
+        }
+
+        $partnerInfo = null;
+        if ($request->filled('partner_id')) {
+            $partner = \App\Models\User::find($request->input('partner_id'));
+            if ($partner) {
+                $partnerInfo = [
+                    'id' => $partner->id,
+                    'is_online' => $partner->is_online_status,
+                    'last_seen_at' => $partner->last_seen_at?->toIso8601String(),
+                    'last_seen_formatted' => $partner->last_seen_formatted,
+                ];
+            }
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'is_online' => true,
+            'partner' => $partnerInfo,
+        ]);
+    }
+
+    /**
+     * Mark user as offline when leaving or closing app.
+     */
+    public function offline(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if ($user) {
+            $user->update([
+                'last_seen_at' => now(),
+                'is_online' => false,
+            ]);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'is_online' => false,
         ]);
     }
 

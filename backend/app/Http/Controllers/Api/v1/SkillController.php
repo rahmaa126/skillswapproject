@@ -62,7 +62,7 @@ class SkillController extends Controller
         $validated = $request->validate([
             'skill_id' => 'required|exists:skills,id',
             'type' => 'required|in:teach,learn',
-            'level' => 'required|in:beginner,intermediate,advanced',
+            'level' => 'nullable|in:beginner,intermediate,advanced',
         ]);
 
         $user = $request->user();
@@ -74,7 +74,7 @@ class SkillController extends Controller
                 'type' => $validated['type'],
             ],
             [
-                'level' => $validated['level'],
+                'level' => $validated['level'] ?? 'beginner',
             ]
         );
 

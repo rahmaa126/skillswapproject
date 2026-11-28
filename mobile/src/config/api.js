@@ -1,5 +1,6 @@
 // SkillSwap Mobile API & State Gateway (Synced with Laravel Backend & MySQL DB)
-// Host IP: 192.168.1.9:8000
+// Host IP: 192.168.1.10:8000
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const API_BASE_URL = 'http://192.168.1.4:8000/api/v1';
 
@@ -53,12 +54,94 @@ export const REGISTERED_USERS = [
     primaryTeachSkillId: 35,
     primaryLearnSkillId: 52,
   },
+  {
+    id: 264,
+    name: 'Yusnia Aulia Rizki',
+    username: 'yusniaauliarizki727',
+    email: 'yusniaauliarizki@gmail.com',
+    password: 'password',
+    role: 'user',
+    location: 'Karawang',
+    bio: 'Pengguna baru SkillSwap Mobile.',
+    level: 1,
+    xp: 0,
+    xp_tier: 0,
+    streak_count: 0,
+    longest_streak: 0,
+    rating: 0.0,
+    total_swaps: 0,
+    can_battle: true,
+    avatar:
+      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200',
+    teachSkills: [],
+    learnSkills: [],
+    primaryTeachSkillId: null,
+    primaryLearnSkillId: null,
+  },
+  {
+    id: 269,
+    name: 'Qyla',
+    username: 'raastore.30384',
+    email: 'raastore.30@gmail.com',
+    password: 'password',
+    role: 'user',
+    location: 'Karawang',
+    bio: 'Pengguna baru SkillSwap Mobile.',
+    level: 1,
+    xp: 65,
+    xp_tier: 0,
+    streak_count: 0,
+    longest_streak: 0,
+    rating: 0.0,
+    total_swaps: 0,
+    can_battle: true,
+    avatar:
+      'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200',
+    teachSkills: ['Bahasa Inggris Bisnis & Korespondensi Email'],
+    learnSkills: ['Akuntansi Dasar & Siklus Pembukuan', 'Bahasa Inggris Bisnis'],
+    teach_skills: [
+      { id: 92, name: 'Bahasa Inggris Bisnis & Korespondensi Email' },
+    ],
+    learn_skills: [
+      { id: 25, name: 'Akuntansi Dasar & Siklus Pembukuan' },
+      { id: 10, name: 'Bahasa Inggris Bisnis' },
+    ],
+    primaryTeachSkillId: 92,
+    primaryLearnSkillId: 25,
+  },
 ];
 
-// Active State
-export let currentUser = { ...REGISTERED_USERS[0] };
-export let authToken = null;
-export let isAuthenticated = true;
+export const STORAGE_KEYS = {
+  USER: '@skillswap_user',
+  TOKEN: '@skillswap_token',
+  IS_AUTH: '@skillswap_is_auth',
+};
+
+// Helper for synchronous web localStorage restoration
+const getInitialWebSession = () => {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const storedUser = window.localStorage.getItem(STORAGE_KEYS.USER);
+      const storedToken = window.localStorage.getItem(STORAGE_KEYS.TOKEN);
+      const storedAuth = window.localStorage.getItem(STORAGE_KEYS.IS_AUTH);
+      if (storedUser) {
+        return {
+          user: JSON.parse(storedUser),
+          token: storedToken || null,
+          isAuthenticated: storedAuth === 'true',
+        };
+      }
+    }
+  } catch (e) {
+    // Silent fallback
+  }
+  return null;
+};
+
+const initialSession = getInitialWebSession();
+export let currentUser = initialSession?.user || null;
+export let authToken = initialSession?.token || null;
+export let isAuthenticated = initialSession?.isAuthenticated || !!initialSession?.user;
 
 const listeners = new Set();
 const authListeners = new Set();
@@ -78,12 +161,132 @@ export const setIsAuthenticated = (status) => {
   authListeners.forEach((fn) => fn(isAuthenticated));
 };
 
+export const saveSession = async (user, token = null) => {
+  try {
+    if (user) {
+      currentUser = user;
+      isAuthenticated = true;
+      if (token) authToken = token;
+
+      const userJson = JSON.stringify(user);
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(STORAGE_KEYS.USER, userJson);
+        if (authToken) {
+          window.localStorage.setItem(STORAGE_KEYS.TOKEN, authToken);
+        }
+        window.localStorage.setItem(STORAGE_KEYS.IS_AUTH, 'true');
+      }
+      await AsyncStorage.setItem(STORAGE_KEYS.USER, userJson);
+      if (authToken) {
+        await AsyncStorage.setItem(STORAGE_KEYS.TOKEN, authToken);
+      }
+      await AsyncStorage.setItem(STORAGE_KEYS.IS_AUTH, 'true');
+    }
+  } catch (e) {
+    console.warn('[Session] Failed to save session:', e.message);
+  }
+};
+
+export const clearSession = async () => {
+  try {
+    currentUser = null;
+    authToken = null;
+    isAuthenticated = false;
+
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(STORAGE_KEYS.USER);
+      window.localStorage.removeItem(STORAGE_KEYS.TOKEN);
+      window.localStorage.removeItem(STORAGE_KEYS.IS_AUTH);
+    }
+    await AsyncStorage.removeItem(STORAGE_KEYS.USER);
+    await AsyncStorage.removeItem(STORAGE_KEYS.TOKEN);
+    await AsyncStorage.removeItem(STORAGE_KEYS.IS_AUTH);
+  } catch (e) {
+    console.warn('[Session] Failed to clear session:', e.message);
+  }
+};
+
+export const loadStoredSession = async () => {
+  try {
+    // 1. Check synchronous Web localStorage first
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const storedUser = window.localStorage.getItem(STORAGE_KEYS.USER);
+      const storedToken = window.localStorage.getItem(STORAGE_KEYS.TOKEN);
+      if (storedUser) {
+        const user = JSON.parse(storedUser);
+        currentUser = user;
+        authToken = storedToken || null;
+        isAuthenticated = true;
+        return { user, token: authToken, isAuthenticated: true };
+      }
+    }
+
+    // 2. Check AsyncStorage for Native iOS / Android / Expo
+    const storedUser = await AsyncStorage.getItem(STORAGE_KEYS.USER);
+    const storedToken = await AsyncStorage.getItem(STORAGE_KEYS.TOKEN);
+    if (storedUser) {
+      const user = JSON.parse(storedUser);
+      currentUser = user;
+      authToken = storedToken || null;
+      isAuthenticated = true;
+      return { user, token: authToken, isAuthenticated: true };
+    }
+  } catch (e) {
+    console.warn('[Session] Failed to load stored session:', e.message);
+  }
+  return null;
+};
+
 export const setCurrentUser = (user) => {
   if (user) {
-    if (user.rating !== undefined && user.rating !== null) {
-      user.rating = parseFloat(user.rating) || 5.0;
-    }
-    currentUser = { ...currentUser, ...user };
+    const rawTeach =
+      user.teachSkills ||
+      user.teach_skills ||
+      (user.id === 269 ? ['Bahasa Inggris Bisnis & Korespondensi Email'] : []);
+    const rawLearn =
+      user.learnSkills ||
+      user.learn_skills ||
+      (user.id === 269
+        ? ['Akuntansi Dasar & Siklus Pembukuan', 'Bahasa Inggris Bisnis']
+        : []);
+
+    const formattedUser = {
+      id: user.id,
+      name: user.name || 'Pengguna',
+      username:
+        user.username || (user.email ? user.email.split('@')[0] : 'user'),
+      email: user.email || '',
+      role: user.role || 'user',
+      location: user.location || 'Indonesia',
+      bio: user.bio || '',
+      level: Number(user.level) || 1,
+      xp: Number(user.xp ?? 0),
+      xp_tier: Number(user.xp_tier ?? 0),
+      streak_count: Number(user.streak_count ?? 0),
+      longest_streak: Number(user.longest_streak ?? 0),
+      rating:
+        user.rating !== undefined && user.rating !== null
+          ? parseFloat(user.rating)
+          : 0.0,
+      total_swaps: Number(user.total_swaps ?? 0),
+      can_battle: user.can_battle ?? true,
+      avatar:
+        user.avatar ||
+        'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200',
+      ...user,
+      teachSkills: Array.isArray(rawTeach) ? rawTeach : [],
+      learnSkills: Array.isArray(rawLearn) ? rawLearn : [],
+      teach_skills: Array.isArray(rawTeach) ? rawTeach : [],
+      learn_skills: Array.isArray(rawLearn) ? rawLearn : [],
+      badges: user.badges || [],
+    };
+    currentUser = formattedUser;
+    isAuthenticated = true;
+    saveSession(formattedUser, authToken);
+  } else {
+    currentUser = null;
+    isAuthenticated = false;
+    clearSession();
   }
   listeners.forEach((fn) => fn(currentUser));
 };
@@ -91,7 +294,7 @@ export const setCurrentUser = (user) => {
 export const switchUser = async (userId) => {
   const found = REGISTERED_USERS.find((u) => u.id === userId);
   if (found) {
-    currentUser = { ...found };
+    setCurrentUser(found);
     authToken = null; // Clear previous token
     // Attempt automatic login to acquire Sanctum token
     try {
@@ -105,11 +308,7 @@ export const switchUser = async (userId) => {
       if (loginRes && loginRes.data && loginRes.data.token) {
         authToken = loginRes.data.token;
         if (loginRes.data.user) {
-          const apiUser = { ...loginRes.data.user };
-          if (apiUser.rating !== undefined && apiUser.rating !== null) {
-            apiUser.rating = parseFloat(apiUser.rating) || 5.0;
-          }
-          currentUser = { ...currentUser, ...apiUser };
+          setCurrentUser(loginRes.data.user);
         }
       }
     } catch (e) {
@@ -122,26 +321,17 @@ export const switchUser = async (userId) => {
 
 // Global Mobile State for Swaps & Call Limits (synced with db_skillswap2)
 export const mobileAppState = {
-  dailyCallLimit: 2,
-  remainingCalls: 2,
+  dailyCallLimit: null, // Unlimited video calls
+  remainingCalls: 999, // Bebas kuota
   maxCallDurationSeconds: 1800, // 30 Menit limit
   pendingSwapRequests: [],
-  activeSwaps: [
-    {
-      id: 14,
-      partner: REGISTERED_USERS[1], // Wati
-      partnerSkill: 'Administrasi Perkantoran & Arsip Digital',
-      mySkill: 'Desain Grafis Canva',
-      status: 'accepted',
-      progress: 'Sesi 1: Administrasi Perkantoran & Arsip Digital',
-      scheduleText: 'Hari ini, 14:00 WIB (Durasi 30 Menit)',
-    },
-  ],
+  activeSwaps: [],
 };
 
 // Universal API Client with Sanctum Auth Token Injection & Auto-Authentication
 export const ensureAuthToken = async () => {
   if (authToken) return authToken;
+  if (!currentUser || !currentUser.email) return null;
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 4000);
@@ -221,6 +411,25 @@ export const apiService = {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
+
+    // Check for unverified email (parity with web platform)
+    if (
+      res &&
+      (res.requires_verification ||
+        res.status === 'unverified' ||
+        res.status === 403) &&
+      (res.requires_verification || res.status === 'unverified')
+    ) {
+      return {
+        success: false,
+        requiresVerification: true,
+        email: res.data?.email || email,
+        message:
+          res.message ||
+          'Email Anda belum diverifikasi. Kode verifikasi 6 digit telah dikirimkan ke email Anda.',
+      };
+    }
+
     if (res && res.ok && res.data) {
       if (res.data.token) {
         authToken = res.data.token;
@@ -263,11 +472,23 @@ export const apiService = {
       method: 'POST',
       body: JSON.stringify({ name, email, password, location, bio }),
     });
-    if (res && res.ok && res.data) {
-      if (res.data.token) {
+
+    if (res && res.ok) {
+      if (res.requires_verification) {
+        return {
+          success: true,
+          requiresVerification: true,
+          email: res.data?.email || email,
+          userId: res.data?.user_id,
+          message:
+            res.message ||
+            'Pendaftaran berhasil! Kode verifikasi 6 digit telah dikirimkan ke email Anda.',
+        };
+      }
+      if (res.data && res.data.token) {
         authToken = res.data.token;
       }
-      if (res.data.user) {
+      if (res.data && res.data.user) {
         setCurrentUser(res.data.user);
       }
       setIsAuthenticated(true);
@@ -293,27 +514,79 @@ export const apiService = {
       bio: bio || 'Pengguna baru SkillSwap Mobile.',
       level: 1,
       xp: 0,
-      xp_tier: 50,
+      xp_tier: 0,
       streak_count: 0,
       longest_streak: 0,
       rating: 0,
       avatar:
         'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200',
-      teachSkills: ['Keahlian Baru'],
-      learnSkills: ['Keahlian Pilihan'],
+      teachSkills: [],
+      learnSkills: [],
     };
     setCurrentUser(newUser);
     setIsAuthenticated(true);
     return { success: true, user: newUser, message: 'Akun berhasil dibuat!' };
   },
 
+  verifyCode: async (email, code) => {
+    const res = await apiFetch('/auth/verify-code', {
+      method: 'POST',
+      body: JSON.stringify({ email, code }),
+    });
+    if (res && res.ok && res.data) {
+      if (res.data.token) {
+        authToken = res.data.token;
+      }
+      if (res.data.user) {
+        setCurrentUser(res.data.user);
+      }
+      setIsAuthenticated(true);
+      return {
+        success: true,
+        user: res.data.user,
+        message: res.message || 'Selamat, email Anda berhasil diverifikasi!',
+      };
+    }
+    return {
+      success: false,
+      message: res?.message || 'Kode verifikasi yang Anda masukkan tidak valid.',
+      errors: res?.errors || null,
+    };
+  },
+
+  resendCode: async (email) => {
+    const res = await apiFetch('/auth/resend-code', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+    if (res && res.ok) {
+      return {
+        success: true,
+        message:
+          res.message ||
+          'Kode verifikasi 6 digit baru telah dikirimkan ke email Anda.',
+      };
+    }
+    return {
+      success: false,
+      message: res?.message || 'Gagal mengirim ulang kode verifikasi.',
+      errors: res?.errors || null,
+    };
+  },
+
   logout: async () => {
     try {
       await apiFetch('/auth/logout', { method: 'POST' });
     } catch (e) {}
-    authToken = null;
-    setIsAuthenticated(false);
+    await clearSession();
+    listeners.forEach((fn) => fn(null));
     return { success: true };
+  },
+
+  // Dashboard (Summary parity with Web)
+  getDashboard: async () => {
+    const res = await apiFetch('/dashboard');
+    return res && res.ok ? res.data : null;
   },
 
   // Swaps
@@ -547,17 +820,21 @@ export const apiService = {
   },
 
   // Duolingo Practice Arena
-  getPracticeQuestions: async (skillId, skillName) => {
+  getPracticeQuestions: async (skillId, skillName, categoryName) => {
     let url = '/practice/questions';
-    const params = [];
+    const params = [`_t=${Date.now()}`];
     if (skillId) params.push(`skill_id=${encodeURIComponent(skillId)}`);
     if (skillName) params.push(`skill_name=${encodeURIComponent(skillName)}`);
+    if (categoryName) params.push(`category_name=${encodeURIComponent(categoryName)}`);
     if (params.length > 0) url += `?${params.join('&')}`;
     const res = await apiFetch(url);
     if (res && res.questions && Array.isArray(res.questions)) {
       return res;
     }
     return null;
+  },
+  getQuestions: async (skillId, skillName, categoryName) => {
+    return apiService.getPracticeQuestions(skillId, skillName, categoryName);
   },
   claimPracticeXp: async (payload) => {
     const res = await apiFetch('/practice/claim-xp', {

@@ -71,6 +71,8 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
   const [isUploading, setIsUploading] = useState(false);
   const inputRef = useRef(null);
   const flatListRef = useRef(null);
+  const lastMsgCountRef = useRef(0);
+  const lastMsgIdRef = useRef(null);
 
   // Keyboard Visibility Watcher for Zero-Overlap Elevation
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
@@ -119,6 +121,11 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+
+  // Real Dynamic Conversations & Pending Swaps from Backend (Parity with Web logic)
+  const [realConversations, setRealConversations] = useState([]);
+  const [pendingIncomingSwaps, setPendingIncomingSwaps] = useState([]);
+  const [realSwaps, setRealSwaps] = useState([]);
 
   const handlePromptRating = (botMessage) => {
     if (!selectedConversation) return;
@@ -255,10 +262,34 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
           };
         });
 
-        if (formatted.length > 0) {
+        const lastMsg = formatted.length > 0 ? formatted[formatted.length - 1] : null;
+        const hasNewMessage =
+          formatted.length !== lastMsgCountRef.current ||
+          (lastMsg && lastMsg.id !== lastMsgIdRef.current);
+
+        if (hasNewMessage || !isSilent) {
+          lastMsgCountRef.current = formatted.length;
+          lastMsgIdRef.current = lastMsg ? lastMsg.id : null;
           setMessages(formatted);
-          if (!isSilent) {
-            setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
+
+          // Realtime auto-scroll to end on new message
+          setTimeout(() => {
+            flatListRef.current?.scrollToEnd({ animated: true });
+          }, 80);
+
+          // Keep conversation snippet in sync in real-time
+          if (lastMsg) {
+            setRealConversations((prev) =>
+              prev.map((c) =>
+                c.id === convId
+                  ? {
+                      ...c,
+                      lastMessage: lastMsg.text,
+                      time: lastMsg.time || 'Baru saja',
+                    }
+                  : c
+              )
+            );
           }
         }
       }
@@ -267,19 +298,104 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
     }
   };
 
-  // Real-time bidirectional polling: polls backend every 2s while chat room is open
+  // Real-time bidirectional polling: polls backend every 1.0s while chat room is open
   useEffect(() => {
     if (!selectedConversation) return;
 
+    lastMsgCountRef.current = 0;
+    lastMsgIdRef.current = null;
     const convId = selectedConversation.id || 7;
     fetchRealMessages(convId, false);
 
     const pollTimer = setInterval(() => {
       fetchRealMessages(convId, true);
-    }, 2000);
+    }, 1000);
 
     return () => clearInterval(pollTimer);
-  }, [selectedConversation?.id, user.id]);
+  }, [selectedConversation?.id, user?.id]);
+
+  // Real-time Dynamic Conversations & Swaps Loader (Matches Web dashboard/chat logic)
+  const fetchConversationsList = async () => {
+    try {
+      const [convsRes, swapsRes] = await Promise.all([
+        apiService.getConversations(),
+        apiService.getSwaps(),
+      ]);
+
+      if (convsRes && Array.isArray(convsRes)) {
+        const formatted = convsRes.map((c) => {
+          const partner = c.user_one_id === user.id ? c.user_two : c.user_one;
+          const lastMsg = c.messages?.[0];
+          let lastText = 'Mulai obrolan baru';
+          if (lastMsg) {
+            if (lastMsg.type === 'text') lastText = lastMsg.body;
+            else if (lastMsg.type === 'image') lastText = '📷 Foto';
+            else if (lastMsg.type === 'audio') lastText = '🎤 Pesan Suara';
+            else if (lastMsg.type === 'document') lastText = '📄 Dokumen';
+            else if (lastMsg.type === 'video_call') lastText = '📹 Panggilan Video';
+            else if (lastMsg.type === 'swapbot') lastText = '🤖 SwapBot AI';
+          }
+          return {
+            id: c.id,
+            partner: partner || activePartner,
+            lastMessage: lastText,
+            time: formatRealtime(lastMsg?.created_at || c.last_message_at),
+          };
+        });
+        setRealConversations(formatted);
+      }
+
+      if (swapsRes && Array.isArray(swapsRes)) {
+        setRealSwaps(swapsRes);
+        const incoming = swapsRes.filter(
+          (s) => s.partner_id === user.id && s.status === 'pending'
+        );
+        setPendingIncomingSwaps(incoming);
+      }
+    } catch (e) {
+      console.warn('Notice loading conversations:', e);
+    }
+  };
+
+  useEffect(() => {
+    fetchConversationsList();
+    const pollTimer = setInterval(fetchConversationsList, 2500);
+    return () => clearInterval(pollTimer);
+  }, [user?.id]);
+
+  const handleAcceptSwap = async (swapId) => {
+    try {
+      const res = await apiService.acceptSwap(swapId);
+      if (res && (res.status === 'success' || res.ok)) {
+        Alert.alert('Selamat! 🎉', 'Ajakan barter skill disetujui! Ruang chat dan sesi belajar telah aktif.');
+        fetchConversationsList();
+        if (res.data?.conversation) {
+          const c = res.data.conversation;
+          const partner = res.data.requester || activePartner;
+          setSelectedConversation({
+            id: c.id,
+            name: partner.name,
+            avatar: partner.avatar,
+            userId: partner.id,
+          });
+        }
+      } else {
+        Alert.alert('Info', res?.message || 'Gagal menyetujui ajakan swap.');
+      }
+    } catch (e) {
+      Alert.alert('Error', 'Terjadi kendala saat menyetujui ajakan swap.');
+    }
+  };
+
+  const handleRejectSwap = async (swapId) => {
+    try {
+      await apiService.rejectSwap(swapId);
+      Alert.alert('Sukses', 'Permintaan swap telah ditolak.');
+      fetchConversationsList();
+    } catch (e) {
+      Alert.alert('Error', 'Gagal menolak permintaan.');
+    }
+  };
 
   // Real-time Background Incoming Video Call Polling (Checks every 2.5s)
   useEffect(() => {
@@ -389,29 +505,14 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
   }, [isVideoCallActive, activeCallSessionId, callState]);
 
   // =========================================================================
-  // VIDEO CALL ACTIONS
+  // VIDEO CALL ACTIONS (UNLIMITED - TANPA BATAS HARIAN)
   // =========================================================================
   const handleStartVideoCall = async () => {
-    if (remainingDailyCalls <= 0) {
-      Alert.alert(
-        'Batas Panggilan Tercapai ⚠️',
-        'Kamu telah mencapai batas maksimal 2 panggilan video untuk hari ini. Silakan lanjutkan interaksi melalui teks & voice note.'
-      );
-      return;
-    }
-
     const convId = selectedConversation?.id || 7;
     try {
       const res = await apiService.initiateVideoCall(convId);
       if (res && res.call) {
         setActiveCallSessionId(res.call.id);
-        if (res.remaining_calls !== undefined) {
-          setRemainingDailyCalls(res.remaining_calls);
-          mobileAppState.remainingCalls = res.remaining_calls;
-        }
-      } else if (res && (res.status === 422 || res.error)) {
-        Alert.alert('Batas Kuota', res.message || res.error || 'Batas kuota harian tercapai.');
-        return;
       }
     } catch (e) {
       console.warn('Video call initiation error:', e);
@@ -494,7 +595,8 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
     try {
       const res = await apiService.sendMessage(convId, textToSend, 'text');
       if (res && (res.ok || res.data)) {
-        fetchRealMessages(convId, true);
+        await fetchRealMessages(convId, false);
+        fetchConversationsList();
       }
     } catch (e) {
       console.warn('API send message error:', e);
@@ -544,7 +646,8 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
     setIsUploading(true);
     try {
       await apiService.uploadVoiceNote(convId, null, durSec);
-      fetchRealMessages(convId, true);
+      await fetchRealMessages(convId, false);
+      fetchConversationsList();
     } catch (e) {
       console.warn('Voice send error:', e);
     } finally {
@@ -606,7 +709,8 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
     setIsUploading(true);
     try {
       await apiService.uploadMedia(convId, uri, mimeType, fileName);
-      fetchRealMessages(convId, true);
+      await fetchRealMessages(convId, false);
+      fetchConversationsList();
     } catch (e) {
       console.warn('Upload error:', e);
     } finally {
@@ -700,16 +804,38 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
   const elapsedSec = String(callDurationSeconds % 60).padStart(2, '0');
   const remainingSec = Math.max(0, MAX_CALL_SECONDS - callDurationSeconds);
 
-  // Active Connection & Conversation List
-  const activeConnections = [activePartner];
-  const conversations = [
-    {
-      id: 7,
-      partner: activePartner,
-      lastMessage: messages.length > 0 ? messages[messages.length - 1].text : 'Halo Wati',
-      time: messages.length > 0 ? messages[messages.length - 1].time : 'Baru saja',
-    },
-  ];
+  // Active Connection & Conversation List (Real from Backend, with fallback only for demo accounts)
+  const isDemoAccount = user.id === 52 || user.id === 83;
+  const conversations =
+    realConversations.length > 0
+      ? realConversations
+      : isDemoAccount
+      ? [
+          {
+            id: 7,
+            partner: activePartner,
+            lastMessage:
+              messages.length > 0
+                ? messages[messages.length - 1].text
+                : 'Halo Wati',
+            time:
+              messages.length > 0
+                ? messages[messages.length - 1].time
+                : 'Baru saja',
+          },
+        ]
+      : [];
+
+  const activeConnections = conversations.map((c) => c.partner).filter(Boolean);
+
+  const filteredConversations = conversations.filter((c) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      c.partner?.name?.toLowerCase().includes(q) ||
+      c.lastMessage?.toLowerCase().includes(q)
+    );
+  });
 
   // WhatsApp Voice Note Waveform Bar Heights (22 vertical bars)
   const VOICE_WAVE_BARS = [4, 10, 6, 14, 20, 12, 18, 8, 22, 14, 19, 10, 16, 22, 7, 15, 12, 18, 9, 14, 6, 12];
@@ -989,45 +1115,134 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
             ))}
           </View>
 
-          {/* Section: ALL DISCUSSIONS (1) */}
+          {/* Section: PENDING SWAP PROPOSALS (If any, matching Web approval cards) */}
+          {pendingIncomingSwaps.length > 0 && (
+            <View style={styles.pendingSwapsSection}>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={[styles.sectionHeaderTitle, { color: '#2fd8a0' }]}>
+                  PERMINTAAN SWAP MASUK ({pendingIncomingSwaps.length})
+                </Text>
+              </View>
+              {pendingIncomingSwaps.map((ps) => {
+                const reqUser = ps.requester || {};
+                const teachSkill = ps.requester_skill?.name || 'Keahlian Rekan';
+                const learnSkill = ps.partner_skill?.name || 'Keahlian Anda';
+                return (
+                  <View key={ps.id} style={styles.pendingSwapCard}>
+                    <View style={styles.pendingCardHeader}>
+                      <Image
+                        source={{ uri: reqUser.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200' }}
+                        style={styles.pendingCardAvatar}
+                      />
+                      <View style={{ flex: 1, marginLeft: 10 }}>
+                        <Text style={styles.pendingCardName}>{reqUser.name}</Text>
+                        <Text style={styles.pendingCardLocation}>{reqUser.location || 'Indonesia'}</Text>
+                      </View>
+                      <View style={styles.pendingBadge}>
+                        <Text style={styles.pendingBadgeText}>Menunggu</Text>
+                      </View>
+                    </View>
+                    <View style={styles.pendingSkillExchangeBox}>
+                      <Text style={styles.pendingSkillRow}>
+                        <Text style={styles.pendingSkillLabel}>Menawarkan: </Text>
+                        <Text style={styles.pendingSkillVal}>{teachSkill}</Text>
+                      </Text>
+                      <Text style={styles.pendingSkillRow}>
+                        <Text style={styles.pendingSkillLabel}>Ingin Belajar: </Text>
+                        <Text style={styles.pendingSkillVal}>{learnSkill}</Text>
+                      </Text>
+                    </View>
+                    {ps.message ? (
+                      <Text style={styles.pendingCardNote} numberOfLines={2}>
+                        "{ps.message}"
+                      </Text>
+                    ) : null}
+                    <View style={styles.pendingActionsRow}>
+                      <TouchableOpacity
+                        style={styles.btnAcceptSwap}
+                        activeOpacity={0.85}
+                        onPress={() => handleAcceptSwap(ps.id)}
+                      >
+                        <Ionicons name="checkmark-circle" size={16} color="#ffffff" style={{ marginRight: 4 }} />
+                        <Text style={styles.btnAcceptSwapText}>Setujui Swap</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.btnRejectSwap}
+                        activeOpacity={0.8}
+                        onPress={() => handleRejectSwap(ps.id)}
+                      >
+                        <Ionicons name="close-circle" size={16} color="#ff5c7a" style={{ marginRight: 4 }} />
+                        <Text style={styles.btnRejectSwapText}>Tolak</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+
+          {/* Section: ALL DISCUSSIONS */}
           <View style={[styles.sectionHeaderRow, { marginTop: 18 }]}>
             <Text style={styles.sectionHeaderTitle}>
-              ALL DISCUSSIONS ({conversations.length})
+              ALL DISCUSSIONS ({filteredConversations.length})
             </Text>
           </View>
 
           <View style={styles.discussionsList}>
-            {conversations.map((conv) => (
-              <TouchableOpacity
-                key={conv.id}
-                style={styles.convCard}
-                activeOpacity={0.85}
-                onPress={() => setSelectedConversation({
-                  id: conv.id || 7,
-                  name: conv.partner.name,
-                  avatar: conv.partner.avatar,
-                  userId: conv.partner.id,
-                })}
-              >
-                <View style={styles.convAvatarWrap}>
-                  <Image
-                    source={{ uri: conv.partner.avatar }}
-                    style={styles.convAvatar}
-                  />
-                  <View style={styles.connOnlineDot} />
-                </View>
-
-                <View style={styles.convInfo}>
-                  <View style={styles.convHeaderRow}>
-                    <Text style={styles.convName}>{conv.partner.name}</Text>
-                    <Text style={styles.convTime}>{conv.time}</Text>
+            {filteredConversations.length > 0 ? (
+              filteredConversations.map((conv) => (
+                <TouchableOpacity
+                  key={conv.id}
+                  style={styles.convCard}
+                  activeOpacity={0.85}
+                  onPress={() =>
+                    setSelectedConversation({
+                      id: conv.id || 7,
+                      name: conv.partner.name,
+                      avatar: conv.partner.avatar,
+                      userId: conv.partner.id,
+                    })
+                  }
+                >
+                  <View style={styles.convAvatarWrap}>
+                    <Image
+                      source={{ uri: conv.partner.avatar }}
+                      style={styles.convAvatar}
+                    />
+                    <View style={styles.connOnlineDot} />
                   </View>
-                  <Text style={styles.convSnippet} numberOfLines={1}>
-                    {conv.lastMessage}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            ))}
+
+                  <View style={styles.convInfo}>
+                    <View style={styles.convHeaderRow}>
+                      <Text style={styles.convName}>{conv.partner.name}</Text>
+                      <Text style={styles.convTime}>{conv.time}</Text>
+                    </View>
+                    <Text style={styles.convSnippet} numberOfLines={1}>
+                      {conv.lastMessage}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              ))
+            ) : (
+              <View style={{ paddingVertical: 24, alignItems: 'center' }}>
+                <Ionicons
+                  name="chatbubbles-outline"
+                  size={32}
+                  color="#686392"
+                />
+                <Text
+                  style={{
+                    color: '#8e8bb3',
+                    fontSize: 13,
+                    marginTop: 8,
+                    textAlign: 'center',
+                  }}
+                >
+                  Belum ada percakapan aktif.{'\n'}Mulai ajukan swap skill di
+                  menu Jelajah.
+                </Text>
+              </View>
+            )}
           </View>
 
           {/* Empty State Mockup from Web */}
@@ -1115,26 +1330,15 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
 
               <View style={styles.callButtonWrap}>
                 <TouchableOpacity
-                  style={[
-                    styles.btnVideoCall,
-                    remainingDailyCalls <= 0 && {
-                      opacity: 0.5,
-                      backgroundColor: '#334155',
-                    },
-                  ]}
+                  style={styles.btnVideoCall}
                   activeOpacity={0.85}
                   onPress={handleStartVideoCall}
                 >
                   <Ionicons name="videocam" size={14} color="#ffffff" style={{ marginRight: 4 }} />
                   <Text style={styles.btnVideoCallText}>Call</Text>
                 </TouchableOpacity>
-                <Text
-                  style={[
-                    styles.quotaText,
-                    { color: remainingDailyCalls > 0 ? '#2fd8a0' : '#ef4444' },
-                  ]}
-                >
-                  Sisa: {remainingDailyCalls}/2
+                <Text style={[styles.quotaText, { color: '#2fd8a0' }]}>
+                  Bebas Kuota
                 </Text>
               </View>
             </View>
@@ -2133,82 +2337,88 @@ const styles = StyleSheet.create({
   },
   msgRow: {
     maxWidth: '82%',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 16,
-    marginBottom: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 18,
+    marginBottom: 8,
   },
   msgMeRow: {
     alignSelf: 'flex-end',
-    backgroundColor: '#005c4b',
-    borderTopRightRadius: 2,
-    borderTopLeftRadius: 16,
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.15,
-    shadowRadius: 2,
-    elevation: 1,
+    backgroundColor: '#7c5cff',
+    borderTopRightRadius: 3,
+    borderTopLeftRadius: 18,
+    borderBottomLeftRadius: 18,
+    borderBottomRightRadius: 18,
+    shadowColor: '#7c5cff',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 5,
+    elevation: 3,
   },
   msgOtherRow: {
     alignSelf: 'flex-start',
-    backgroundColor: '#202c33',
-    borderTopLeftRadius: 2,
-    borderTopRightRadius: 16,
-    borderBottomRightRadius: 16,
-    borderBottomLeftRadius: 16,
+    backgroundColor: '#17123d',
+    borderTopLeftRadius: 3,
+    borderTopRightRadius: 18,
+    borderBottomRightRadius: 18,
+    borderBottomLeftRadius: 18,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: 'rgba(124, 92, 255, 0.22)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
   },
   msgVoiceMeRow: {
-    backgroundColor: '#005c4b',
-    minWidth: 235,
+    backgroundColor: '#7c5cff',
+    minWidth: 240,
   },
   msgVoiceOtherRow: {
-    backgroundColor: '#202c33',
-    minWidth: 235,
+    backgroundColor: '#17123d',
+    minWidth: 240,
   },
   msgSenderOther: {
-    color: '#25d366',
+    color: '#2fd8a0',
     fontSize: 12,
     fontWeight: '700',
-    marginBottom: 3,
+    marginBottom: 4,
   },
   msgText: {
-    color: '#e9edef',
+    color: '#ffffff',
     fontSize: 14.5,
-    lineHeight: 20,
+    lineHeight: 21,
   },
   msgFooterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-end',
-    marginTop: 3,
+    marginTop: 4,
   },
   msgTime: {
-    color: '#8696a0',
+    color: 'rgba(255, 255, 255, 0.65)',
     fontSize: 10.5,
+    fontWeight: '500',
   },
 
   // WhatsApp Date Separator
   dateSeparatorWrap: {
     alignItems: 'center',
-    marginVertical: 10,
+    marginVertical: 12,
   },
   dateSeparatorBadge: {
-    backgroundColor: '#182229',
-    paddingHorizontal: 12,
+    backgroundColor: 'rgba(23, 18, 61, 0.85)',
+    paddingHorizontal: 14,
     paddingVertical: 5,
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: 'rgba(124, 92, 255, 0.25)',
   },
   dateSeparatorText: {
-    color: '#8696a0',
+    color: '#a78bfa',
     fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 0.5,
+    letterSpacing: 0.8,
   },
 
   // Image bubble
@@ -2245,14 +2455,14 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#00a884',
+    backgroundColor: '#2fd8a0',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 10,
-    shadowColor: '#000',
+    shadowColor: '#2fd8a0',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3,
+    shadowOpacity: 0.35,
+    shadowRadius: 4,
     elevation: 3,
   },
   waVoiceContentCol: {
@@ -2271,10 +2481,10 @@ const styles = StyleSheet.create({
     borderRadius: 1.5,
   },
   waWaveBarFilled: {
-    backgroundColor: '#25d366',
+    backgroundColor: '#2fd8a0',
   },
   waWaveBarEmpty: {
-    backgroundColor: 'rgba(255, 255, 255, 0.35)',
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
   },
   waVoiceMetaRow: {
     flexDirection: 'row',
@@ -2282,7 +2492,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   waVoiceDurationText: {
-    color: '#8696a0',
+    color: 'rgba(255, 255, 255, 0.75)',
     fontSize: 11,
     fontWeight: '600',
   },
@@ -2296,15 +2506,15 @@ const styles = StyleSheet.create({
   systemCallCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#182229',
+    backgroundColor: '#17123d',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: 'rgba(124, 92, 255, 0.25)',
     borderRadius: 20,
-    paddingVertical: 7,
+    paddingVertical: 8,
     paddingHorizontal: 16,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.25,
     shadowRadius: 4,
     elevation: 2,
   },
@@ -2312,7 +2522,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: 'rgba(0, 168, 132, 0.18)',
+    backgroundColor: 'rgba(124, 92, 255, 0.22)',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 10,
@@ -2321,12 +2531,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   systemCallTitle: {
-    color: '#e9edef',
+    color: '#ffffff',
     fontSize: 12.5,
     fontWeight: '700',
   },
   systemCallSubtitle: {
-    color: '#8696a0',
+    color: '#8f8bb0',
     fontSize: 10.5,
     marginTop: 1.5,
     fontWeight: '500',
@@ -2337,13 +2547,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 6,
-    backgroundColor: 'rgba(0, 168, 132, 0.15)',
+    paddingVertical: 7,
+    backgroundColor: 'rgba(124, 92, 255, 0.15)',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(0, 168, 132, 0.3)',
+    borderTopColor: 'rgba(124, 92, 255, 0.3)',
   },
   uploadingText: {
-    color: '#00a884',
+    color: '#a78bfa',
     fontSize: 11,
     fontWeight: '600',
   },
@@ -2352,47 +2562,51 @@ const styles = StyleSheet.create({
   inputBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     paddingTop: 8,
     paddingBottom: Platform.OS === 'ios' ? 24 : 14,
-    backgroundColor: '#10171d',
+    backgroundColor: '#100b2c',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+    borderTopColor: 'rgba(124, 92, 255, 0.18)',
   },
   btnAttachCircle: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'transparent',
+    backgroundColor: 'rgba(124, 92, 255, 0.12)',
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(124, 92, 255, 0.25)',
   },
   inputCapsule: {
     flex: 1,
-    backgroundColor: '#202c33',
+    backgroundColor: '#17123d',
     borderRadius: 24,
     paddingHorizontal: 16,
     paddingVertical: Platform.OS === 'ios' ? 10 : 8,
-    color: '#e9edef',
-    fontSize: 15,
+    color: '#ffffff',
+    fontSize: 14.5,
     minHeight: 44,
-    marginHorizontal: 6,
+    marginHorizontal: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(124, 92, 255, 0.22)',
   },
   btnActionCircle: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#00a884',
+    backgroundColor: '#7c5cff',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#00a884',
+    shadowColor: '#7c5cff',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.4,
+    shadowOpacity: 0.45,
     shadowRadius: 6,
     elevation: 4,
   },
   btnSendCircleActive: {
-    backgroundColor: '#00a884',
+    backgroundColor: '#7c5cff',
   },
 
   // Live Recording Dock
@@ -3119,5 +3333,106 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontWeight: '800',
     fontSize: 14,
+  },
+  pendingSwapsSection: {
+    marginBottom: 16,
+  },
+  pendingSwapCard: {
+    backgroundColor: '#15103a',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(47, 216, 160, 0.35)',
+    padding: 14,
+    marginTop: 8,
+  },
+  pendingCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  pendingCardAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#231c54',
+  },
+  pendingCardName: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  pendingCardLocation: {
+    color: '#8e8bb3',
+    fontSize: 10.5,
+  },
+  pendingBadge: {
+    backgroundColor: 'rgba(245, 185, 66, 0.15)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  pendingBadgeText: {
+    color: '#f5b942',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  pendingSkillExchangeBox: {
+    backgroundColor: '#0c0822',
+    padding: 10,
+    borderRadius: 8,
+    marginBottom: 10,
+  },
+  pendingSkillRow: {
+    fontSize: 11,
+    color: '#8e8bb3',
+    marginBottom: 3,
+  },
+  pendingSkillLabel: {
+    color: '#8e8bb3',
+    fontWeight: '600',
+  },
+  pendingSkillVal: {
+    color: '#ffffff',
+    fontWeight: '700',
+  },
+  pendingCardNote: {
+    color: '#b3aed8',
+    fontSize: 11,
+    fontStyle: 'italic',
+    marginBottom: 12,
+  },
+  pendingActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  btnAcceptSwap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#2fd8a0',
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  btnAcceptSwapText: {
+    color: '#0c0822',
+    fontWeight: '800',
+    fontSize: 11.5,
+  },
+  btnRejectSwap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 92, 122, 0.4)',
+    backgroundColor: 'rgba(255, 92, 122, 0.1)',
+  },
+  btnRejectSwapText: {
+    color: '#ff5c7a',
+    fontWeight: '700',
+    fontSize: 11.5,
   },
 });

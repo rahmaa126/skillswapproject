@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\v1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\WebAuthController;
+use App\Models\Battle;
 use App\Models\Conversation;
 use App\Models\Notification;
 use App\Models\Review;
@@ -16,6 +18,53 @@ use Illuminate\Support\Facades\DB;
 
 class SwapController extends Controller
 {
+    /**
+     * Get complete dashboard summary for authenticated mobile user (parity with Web dashboard).
+     */
+    public function dashboard(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $user->load([
+            'teachSkills.category',
+            'learnSkills.category',
+            'badges',
+            'activityDays' => fn ($q) => $q->latest('activity_date')->limit(7),
+        ]);
+
+        $allSwaps = SwapSession::where(function ($q) use ($user) {
+            $q->where('requester_id', $user->id)
+                ->orWhere('partner_id', $user->id);
+        })
+            ->with(['requester', 'partner', 'requesterSkill', 'partnerSkill', 'meetings.skill', 'conversation'])
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        $activeSwaps = $allSwaps->whereIn('status', ['accepted', 'ongoing'])->values();
+        $pendingSwaps = $allSwaps->where('status', 'pending')->values();
+        $completedSwapsCount = $allSwaps->where('status', 'completed')->count();
+
+        $recentBattles = Battle::where(function ($q) use ($user) {
+            $q->where('player1_id', $user->id)
+                ->orWhere('player2_id', $user->id);
+        })
+            ->with(['player1', 'player2', 'skill', 'winner'])
+            ->latest()
+            ->limit(5)
+            ->get();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'user' => $user,
+                'active_swaps' => $activeSwaps,
+                'pending_swaps' => $pendingSwaps,
+                'completed_swaps_count' => $completedSwapsCount,
+                'recent_battles' => $recentBattles,
+            ],
+        ]);
+    }
+
     public function matches(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -95,9 +144,25 @@ class SwapController extends Controller
             $query->whereHas('teachSkills', fn ($q) => $q->where('skills.id', $skillId));
         }
 
+        $userLoc = $currentUser?->location;
+
+        $activeSwaps = $currentUser ? SwapSession::where(function ($q) use ($currentUser) {
+            $q->where('requester_id', $currentUser->id)->orWhere('partner_id', $currentUser->id);
+        })->whereIn('status', ['pending', 'accepted', 'ongoing'])->get() : collect();
+
+        $swapsByPartner = [];
+        foreach ($activeSwaps as $s) {
+            $pId = ($s->requester_id === $currentUser->id) ? $s->partner_id : $s->requester_id;
+            $swapsByPartner[$pId] = [
+                'status' => $s->status,
+                'is_requester' => ($s->requester_id === $currentUser->id),
+                'swap_id' => $s->id,
+            ];
+        }
+
         $users = $query->orderBy('id', 'asc')
             ->get()
-            ->map(function ($u) use ($currentLearnIds, $currentTeachIds, $currentUser) {
+            ->map(function ($u) use ($currentLearnIds, $currentTeachIds, $currentUser, $userLoc, $swapsByPartner) {
                 $teachIds = $u->teachSkills->pluck('id')->toArray();
                 $learnIds = $u->learnSkills->pluck('id')->toArray();
 
@@ -116,8 +181,17 @@ class SwapController extends Controller
 
                 $u->match_percentage = min(99, $matchScore + (int) round(($u->rating ?: 5.0) * 2));
 
+                $dist = WebAuthController::calculateDistance($userLoc, $u->location);
+                $u->distance_km = $dist;
+                $u->distance_text = $dist === 0.0 ? 'Satu Kota (Terdekat)' : ($dist < 1000 ? '~'.round($dist).' km' : ($u->location ?: 'Komunitas Global'));
+                $u->is_nearby = $dist <= 50;
+
+                $u->swap_info = $swapsByPartner[$u->id] ?? null;
+
                 return $u;
-            });
+            })
+            ->sortBy('distance_km')
+            ->values();
 
         return response()->json([
             'status' => 'success',

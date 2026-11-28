@@ -23,6 +23,45 @@ class User extends Authenticatable
         'remember_token',
     ];
 
+    protected $appends = [
+        'is_online_status',
+        'last_seen_formatted',
+    ];
+
+    /**
+     * Determine if user is actively online in realtime (within last 2 minutes).
+     */
+    public function getIsOnlineStatusAttribute(): bool
+    {
+        if (! $this->last_seen_at) {
+            return false;
+        }
+
+        return (bool) ($this->is_online && $this->last_seen_at->gte(now()->subMinutes(2)));
+    }
+
+    /**
+     * Human-friendly formatted last seen time.
+     */
+    public function getLastSeenFormattedAttribute(): string
+    {
+        if (! $this->last_seen_at) {
+            return 'Terakhir terlihat beberapa saat lalu';
+        }
+
+        $seen = $this->last_seen_at->setTimezone('Asia/Jakarta');
+        $timeStr = $seen->format('H.i');
+
+        if ($seen->isToday()) {
+            return "Terakhir terlihat pada jam {$timeStr}";
+        } elseif ($seen->isYesterday()) {
+            return "Terakhir terlihat kemarin pada jam {$timeStr}";
+        } else {
+            $dateStr = $seen->format('d/m/Y');
+            return "Terakhir terlihat {$dateStr} pada jam {$timeStr}";
+        }
+    }
+
     /**
      * @return array<string, string>
      */
@@ -170,8 +209,8 @@ class User extends Authenticatable
             return;
         }
 
-        // Avoid duplicate transaction
-        if ($refType && $refId) {
+        // Avoid duplicate transaction for one-time events (badges, specific battle match IDs, etc.)
+        if ($refType && $refId && ! in_array($refType, ['practice', 'skill_practice'])) {
             $exists = XpTransaction::where('user_id', $this->id)
                 ->where('reason', $reason)
                 ->where('ref_type', $refType)

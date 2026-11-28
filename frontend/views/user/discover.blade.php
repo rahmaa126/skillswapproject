@@ -49,6 +49,8 @@
             color: var(--text-main);
             min-height: 100vh;
             display: flex;
+            overflow-x: hidden;
+            width: 100%;
         }
 
         /* ================= SIDEBAR ================= */
@@ -170,6 +172,8 @@
             display: flex;
             flex-direction: column;
             width: calc(100% - 250px);
+            max-width: calc(100% - 250px);
+            overflow-x: hidden;
         }
 
         /* ================= TOPBAR ================= */
@@ -258,6 +262,9 @@
         .content-area {
             padding: 2rem 2.25rem;
             flex-grow: 1;
+            width: 100%;
+            max-width: 100%;
+            overflow-x: hidden;
         }
 
         /* ================= HERO HEADER ================= */
@@ -321,9 +328,11 @@
             padding: 0.85rem 1.15rem;
             display: flex;
             align-items: center;
+            flex-wrap: wrap;
             gap: 0.85rem;
             margin-bottom: 2rem;
             box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+            width: 100%;
         }
         .search-box-wrapper {
             position: relative;
@@ -388,11 +397,12 @@
             color: #ffffff;
         }
 
-        /* ================= USER CARDS GRID ================= */
+        /* ================= USER CARDS GRID (2 KOLOM: KANAN & KIRI) ================= */
         .user-cards-grid {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
+            grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 1.35rem;
+            width: 100%;
         }
 
         .user-card {
@@ -404,20 +414,30 @@
             flex-direction: column;
             transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
             position: relative;
+            min-width: 0;
+            width: 100%;
         }
         .user-card:hover {
-            transform: translateY(-4px);
+            transform: translateY(-3px);
             border-color: var(--border-card-hover);
-            box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+        }
+
+        .card-skills-row {
+            display: flex;
+            flex-direction: column;
+            gap: 0.85rem;
+            margin-bottom: 0.5rem;
         }
 
         /* Card Header */
         .card-top-row {
             display: flex;
-            align-items: flex-start;
+            align-items: center;
             justify-content: space-between;
-            gap: 0.75rem;
-            margin-bottom: 0.9rem;
+            gap: 1rem;
+            margin-bottom: 0.85rem;
+            flex-wrap: wrap;
         }
         .card-user-profile {
             display: flex;
@@ -464,6 +484,25 @@
             color: var(--accent);
             font-size: 0.72rem;
         }
+        .card-dist-pill {
+            background: rgba(47, 216, 160, 0.12);
+            border: 1px solid rgba(47, 216, 160, 0.35);
+            color: #2fd8a0;
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 0.12rem 0.5rem;
+            border-radius: var(--radius-pill);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            margin-left: 0.35rem;
+            flex-shrink: 0;
+        }
+        .card-dist-pill.is-closest {
+            background: rgba(124, 92, 255, 0.22);
+            border-color: rgba(124, 92, 255, 0.5);
+            color: #d1c4ff;
+        }
         .card-rating-row {
             font-size: 0.78rem;
             display: flex;
@@ -486,9 +525,9 @@
             background: rgba(124, 92, 255, 0.18);
             border: 1px solid var(--primary-border);
             color: #ffffff;
-            padding: 0.32rem 0.75rem;
+            padding: 0.35rem 0.85rem;
             border-radius: var(--radius-pill);
-            font-size: 0.75rem;
+            font-size: 0.78rem;
             font-weight: 700;
             display: inline-flex;
             align-items: center;
@@ -503,15 +542,10 @@
 
         /* Bio */
         .card-bio {
-            font-size: 0.82rem;
-            color: #9d98c2;
-            line-height: 1.5;
-            margin-bottom: 1.25rem;
-            min-height: 2.5rem;
-            display: -webkit-box;
-            -webkit-line-clamp: 3;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
+            font-size: 0.86rem;
+            color: #b3aed8;
+            line-height: 1.55;
+            margin-bottom: 1.15rem;
         }
 
         /* Skills Sections */
@@ -617,17 +651,17 @@
             justify-content: flex-end;
         }
         .btn-swap-req {
-            background: linear-gradient(135deg, rgba(124, 92, 255, 0.2), rgba(236, 72, 153, 0.2));
+            background: linear-gradient(135deg, rgba(124, 92, 255, 0.25), rgba(236, 72, 153, 0.25));
             border: 1px solid var(--primary-border);
             color: #ffffff;
-            padding: 0.45rem 1rem;
+            padding: 0.55rem 1.25rem;
             border-radius: var(--radius-pill);
-            font-size: 0.8rem;
+            font-size: 0.85rem;
             font-weight: 700;
             cursor: pointer;
             display: inline-flex;
             align-items: center;
-            gap: 0.4rem;
+            gap: 0.5rem;
             transition: all 0.2s;
             text-decoration: none;
         }
@@ -635,6 +669,24 @@
             background: linear-gradient(135deg, var(--primary), #ec4899);
             box-shadow: 0 4px 14px rgba(124, 92, 255, 0.3);
             transform: translateY(-1px);
+        }
+        .btn-swap-req.btn-swap-pending {
+            background: rgba(245, 185, 66, 0.14) !important;
+            border-color: rgba(245, 185, 66, 0.45) !important;
+            color: #f5b942 !important;
+            cursor: not-allowed;
+            box-shadow: none !important;
+            transform: none !important;
+        }
+        .btn-swap-req.btn-swap-incoming {
+            background: rgba(47, 216, 160, 0.15) !important;
+            border-color: rgba(47, 216, 160, 0.45) !important;
+            color: #2fd8a0 !important;
+        }
+        .btn-swap-req.btn-swap-active {
+            background: rgba(124, 92, 255, 0.18) !important;
+            border-color: rgba(124, 92, 255, 0.5) !important;
+            color: #c7b9ff !important;
         }
 
         /* ================= EMPTY SEARCH STATE ================= */
@@ -766,21 +818,19 @@
         }
 
         /* ================= RESPONSIVE ================= */
-        @media (max-width: 1200px) {
-            .user-cards-grid { grid-template-columns: repeat(2, 1fr); }
-        }
         @media (max-width: 992px) {
             .user-sidebar { display: none; }
-            .user-main { margin-left: 0; width: 100%; }
+            .user-main { margin-left: 0; width: 100%; max-width: 100%; }
             .filter-container { flex-wrap: wrap; }
             .search-box-wrapper { min-width: 100%; }
             .filter-select { flex-grow: 1; }
         }
-        @media (max-width: 680px) {
+        @media (max-width: 768px) {
             .user-cards-grid { grid-template-columns: 1fr; }
             .discover-hero { flex-direction: column; align-items: flex-start; gap: 1rem; }
             .content-area { padding: 1.25rem 1rem; }
             .user-topbar { padding: 0 1rem; }
+            .card-top-row { flex-direction: column; align-items: flex-start; gap: 0.75rem; }
         }
     </style>
 </head>
@@ -879,7 +929,14 @@
                     </div>
                     <div>
                         <h1 class="hero-title">Discover Skills &amp; People</h1>
-                        <p class="hero-subtitle">Temukan mitra ideal untuk bertukar ilmu dan keahlian berdasarkan sistem kecocokan AI & gamifikasi.</p>
+                        <p class="hero-subtitle">
+                            Temukan mitra ideal untuk bertukar ilmu dan keahlian berdasarkan sistem kecocokan AI & gamifikasi.
+                            @if(!empty($user?->location))
+                                <span style="display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; color: #2fd8a0; font-weight: 700; background: rgba(47, 216, 160, 0.12); padding: 2px 8px; border-radius: 999px;">
+                                    <i class="fas fa-location-dot"></i> Prioritas Lokasi Anda: {{ $user->location }}
+                                </span>
+                            @endif
+                        </p>
                     </div>
                 </div>
 
@@ -888,6 +945,19 @@
                     <span>{{ $totalUsersCount }} Pengguna Terdaftar</span>
                 </div>
             </div>
+
+            @if(empty($user))
+                <div style="background: rgba(124, 92, 255, 0.1); border: 1px solid rgba(124, 92, 255, 0.3); border-radius: 12px; padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
+                    <div style="display: flex; align-items: center; gap: 0.75rem; color: #d1c4ff; font-size: 0.88rem;">
+                        <i class="fas fa-info-circle" style="color: #a78bfa; font-size: 1.1rem;"></i>
+                        <span>Anda sedang menjelajah sebagai <strong>Tamu</strong>. Masuk ke akun Anda untuk memprioritaskan mitra di sekitar lokasi Anda (seperti Karawang) secara otomatis dan mengajukan barter ilmu!</span>
+                    </div>
+                    <div style="display: flex; gap: 0.5rem;">
+                        <a href="{{ route('login') }}" style="background: var(--primary); color: #fff; text-decoration: none; padding: 0.45rem 0.95rem; border-radius: 8px; font-size: 0.82rem; font-weight: 700;">Masuk</a>
+                        <a href="{{ route('register') }}" style="background: rgba(255, 255, 255, 0.08); color: #fff; text-decoration: none; padding: 0.45rem 0.95rem; border-radius: 8px; font-size: 0.82rem; font-weight: 600;">Daftar</a>
+                    </div>
+                </div>
+            @endif
 
             <!-- Search and Filter Bar -->
             <div class="filter-container">
@@ -918,10 +988,11 @@
                 </select>
 
                 <select id="sortFilter" class="filter-select">
-                    <option value="match">Match Tertinggi</option>
-                    <option value="rating">Rating Tertinggi</option>
-                    <option value="level">Level Tertinggi</option>
-                    <option value="name">Nama (A - Z)</option>
+                    <option value="distance" selected>📍 Lokasi Terdekat (Rekomendasi)</option>
+                    <option value="match">⚡ Match Tertinggi</option>
+                    <option value="rating">⭐ Rating Tertinggi</option>
+                    <option value="level">🏆 Level Tertinggi</option>
+                    <option value="name">🔤 Nama (A - Z)</option>
                 </select>
             </div>
 
@@ -932,6 +1003,7 @@
                          data-name="{{ strtolower($u->name) }}"
                          data-username="{{ strtolower($u->username) }}"
                          data-location="{{ strtolower($u->location ?? '') }}"
+                         data-distance="{{ $u->distance_km ?? 9999 }}"
                          data-teach="{{ strtolower($u->teachSkills->pluck('name')->implode(',')) }}"
                          data-learn="{{ strtolower($u->learnSkills->pluck('name')->implode(',')) }}"
                          data-levels="{{ strtolower($u->teachSkills->pluck('pivot.level')->concat($u->learnSkills->pluck('pivot.level'))->implode(',')) }}"
@@ -954,6 +1026,11 @@
                                         <span>•</span>
                                         <i class="fas fa-map-marker-alt"></i>
                                         <span>{{ Str::limit($u->location ?: 'Global Community', 20) }}</span>
+                                        @if(!empty($u->distance_text))
+                                            <span class="card-dist-pill {{ ($u->distance_km ?? 9999) <= 15 ? 'is-closest' : '' }}">
+                                                <i class="fas fa-location-arrow"></i> {{ $u->distance_text }}
+                                            </span>
+                                        @endif
                                     </div>
                                     <div class="card-rating-row">
                                         <i class="fas fa-star"></i>
@@ -974,49 +1051,78 @@
                             {{ $u->bio ?: 'Pengguna antusias dalam bertukar keahlian dan belajar hal baru bersama komunitas SkillSwap.' }}
                         </p>
 
-                        <!-- Bisa Mengajar -->
-                        <div class="skills-group">
-                            <div class="skills-label label-teach">
-                                <span>BISA MENGAJAR:</span>
+                        <!-- Skills Grid (2 Columns on Desktop) -->
+                        <div class="card-skills-row">
+                            <!-- Bisa Mengajar -->
+                            <div class="skills-group">
+                                <div class="skills-label label-teach">
+                                    <span>BISA MENGAJAR:</span>
+                                </div>
+                                <div class="chips-list">
+                                    @forelse($u->teachSkills as $ts)
+                                        <span class="chip-teach">
+                                            <i class="fas fa-wand-magic-sparkles"></i>
+                                            <span>{{ $ts->name }}</span>
+                                            <span class="badge-teach-level">{{ strtoupper($ts->pivot->level ?? 'INTERMEDIATE') }}</span>
+                                        </span>
+                                    @empty
+                                        <span class="empty-chip-text">Belum ada keahlian mengajar</span>
+                                    @endforelse
+                                </div>
                             </div>
-                            <div class="chips-list">
-                                @forelse($u->teachSkills as $ts)
-                                    <span class="chip-teach">
-                                        <i class="fas fa-wand-magic-sparkles"></i>
-                                        <span>{{ $ts->name }}</span>
-                                        <span class="badge-teach-level">{{ strtoupper($ts->pivot->level ?? 'INTERMEDIATE') }}</span>
-                                    </span>
-                                @empty
-                                    <span class="empty-chip-text">Belum ada keahlian mengajar</span>
-                                @endforelse
-                            </div>
-                        </div>
 
-                        <!-- Target Belajar -->
-                        <div class="skills-group">
-                            <div class="skills-label label-learn">
-                                <i class="fas fa-bookmark" style="font-size: 0.68rem;"></i>
-                                <span>TARGET BELAJAR:</span>
-                            </div>
-                            <div class="chips-list">
-                                @forelse($u->learnSkills as $ls)
-                                    <span class="chip-learn">
-                                        <i class="fas fa-bookmark"></i>
-                                        <span>{{ $ls->name }}</span>
-                                        <span class="badge-learn-level">{{ strtoupper($ls->pivot->level ?? 'BEGINNER') }}</span>
-                                    </span>
-                                @empty
-                                    <span class="empty-chip-text">Belum ada target belajar</span>
-                                @endforelse
+                            <!-- Target Belajar -->
+                            <div class="skills-group">
+                                <div class="skills-label label-learn">
+                                    <i class="fas fa-bookmark" style="font-size: 0.68rem;"></i>
+                                    <span>TARGET BELAJAR:</span>
+                                </div>
+                                <div class="chips-list">
+                                    @forelse($u->learnSkills as $ls)
+                                        <span class="chip-learn">
+                                            <i class="fas fa-bookmark"></i>
+                                            <span>{{ $ls->name }}</span>
+                                            <span class="badge-learn-level">{{ strtoupper($ls->pivot->level ?? 'BEGINNER') }}</span>
+                                        </span>
+                                    @empty
+                                        <span class="empty-chip-text">Belum ada target belajar</span>
+                                    @endforelse
+                                </div>
                             </div>
                         </div>
 
                         <!-- Footer Action -->
                         <div class="card-footer">
-                            <button type="button" class="btn-swap-req" onclick="openSwapModal('{{ $u->id }}', '{{ addslashes($u->name) }}', {{ json_encode($u->teachSkills) }}, {{ json_encode($u->learnSkills) }})">
-                                <i class="fas fa-handshake"></i>
-                                <span>Ajukan Swap</span>
-                            </button>
+                            @if(!empty($u->swap_info))
+                                @if($u->swap_info['status'] === 'pending')
+                                    @if($u->swap_info['is_requester'])
+                                        <button type="button" class="btn-swap-req btn-swap-pending" disabled title="Permintaan swap telah dikirim dan sedang menunggu respon">
+                                            <i class="fas fa-clock"></i>
+                                            <span>Menunggu Konfirmasi</span>
+                                        </button>
+                                    @else
+                                        <a href="{{ route('swaps') }}" class="btn-swap-req btn-swap-incoming" title="Mitra ini mengajak swap skill, klik untuk merespon">
+                                            <i class="fas fa-envelope-open-text"></i>
+                                            <span>Permintaan Masuk</span>
+                                        </a>
+                                    @endif
+                                @elseif(in_array($u->swap_info['status'], ['accepted', 'ongoing']))
+                                    <a href="{{ route('swaps') }}" class="btn-swap-req btn-swap-active" title="Sesi barter aktif, klik untuk membuka obrolan">
+                                        <i class="fas fa-comments"></i>
+                                        <span>Swap Aktif</span>
+                                    </a>
+                                @else
+                                    <button type="button" class="btn-swap-req" onclick="openSwapModal('{{ $u->id }}', '{{ addslashes($u->name) }}', {{ json_encode($u->teachSkills) }}, {{ json_encode($u->learnSkills) }})">
+                                        <i class="fas fa-handshake"></i>
+                                        <span>Ajukan Swap</span>
+                                    </button>
+                                @endif
+                            @else
+                                <button type="button" class="btn-swap-req" onclick="openSwapModal('{{ $u->id }}', '{{ addslashes($u->name) }}', {{ json_encode($u->teachSkills) }}, {{ json_encode($u->learnSkills) }})">
+                                    <i class="fas fa-handshake"></i>
+                                    <span>Ajukan Swap</span>
+                                </button>
+                            @endif
                         </div>
                     </div>
                 @endforeach
@@ -1161,7 +1267,9 @@
             // Sorting visible cards
             const visibleCards = cards.filter(c => c.style.display !== 'none');
             visibleCards.sort((a, b) => {
-                if (sortBy === 'match') {
+                if (sortBy === 'distance') {
+                    return parseFloat(a.dataset.distance || 99999) - parseFloat(b.dataset.distance || 99999);
+                } else if (sortBy === 'match') {
                     return parseFloat(b.dataset.match) - parseFloat(a.dataset.match);
                 } else if (sortBy === 'rating') {
                     return parseFloat(b.dataset.rating) - parseFloat(a.dataset.rating);
@@ -1187,13 +1295,16 @@
         locationFilter.addEventListener('change', applyFilters);
         sortFilter.addEventListener('change', applyFilters);
 
+        // Jalankan filter dan sorting awal saat halaman dimuat
+        applyFilters();
+
         // Reset All Filters
         function resetFilters() {
             searchInput.value = '';
             skillFilter.value = '';
             levelFilter.value = '';
             locationFilter.value = '';
-            sortFilter.value = 'match';
+            sortFilter.value = 'distance';
             applyFilters();
         }
 

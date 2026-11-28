@@ -16,6 +16,8 @@ Route::prefix('v1')->group(function () {
     // Public Auth
     Route::post('/auth/register', [AuthController::class, 'register']);
     Route::post('/auth/login', [AuthController::class, 'login']);
+    Route::post('/auth/verify-code', [AuthController::class, 'verifyCode']);
+    Route::post('/auth/resend-code', [AuthController::class, 'resendCode']);
 
     // Public Master Data & Leaderboard
     Route::get('/categories', [SkillController::class, 'categories']);
@@ -28,6 +30,9 @@ Route::prefix('v1')->group(function () {
 
     // Protected Routes (Sanctum)
     Route::middleware('auth:sanctum')->group(function () {
+        // Dashboard (Full summary parity with Web dashboard)
+        Route::get('/dashboard', [SwapController::class, 'dashboard']);
+
         // Auth profile & Badges
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
@@ -67,6 +72,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/conversations', [ChatController::class, 'conversations']);
         Route::get('/conversations/{id}/messages', [ChatController::class, 'messages']);
         Route::post('/conversations/{id}/messages', [ChatController::class, 'sendMessage']);
+        Route::post('/chat/heartbeat', [ChatController::class, 'heartbeat']);
+        Route::post('/chat/offline', [ChatController::class, 'offline']);
 
         // Video Call Signaling (Parity with Web)
         Route::post('/chat/video-call/initiate', [WebAuthController::class, 'initiateVideoCall']);

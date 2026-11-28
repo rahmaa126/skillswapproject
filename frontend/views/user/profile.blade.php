@@ -743,6 +743,68 @@
         }
         .form-input:focus { border-color: var(--primary); }
 
+        /* Web Skill Picker & Search */
+        .btn-cat-chip {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: var(--text-muted);
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 0.35rem 0.75rem;
+            border-radius: 999px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.2s;
+        }
+        .btn-cat-chip:hover {
+            color: #fff;
+            border-color: var(--primary-border);
+        }
+        .btn-cat-chip.active {
+            background: rgba(124, 92, 255, 0.22);
+            border-color: var(--primary);
+            color: #fff;
+            font-weight: 700;
+        }
+        .web-skill-pick-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.55rem 0.75rem;
+            margin-bottom: 0.35rem;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            background: rgba(255, 255, 255, 0.02);
+        }
+        .web-skill-pick-item:hover {
+            background: rgba(124, 92, 255, 0.1);
+            border-color: rgba(124, 92, 255, 0.3);
+        }
+        .web-skill-pick-item.selected {
+            background: rgba(124, 92, 255, 0.22);
+            border-color: var(--primary);
+        }
+        .web-skill-item-name {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #fff;
+        }
+        .web-skill-item-cat {
+            font-size: 0.72rem;
+            color: #a78bfa;
+            margin-top: 0.15rem;
+        }
+        .pick-check-icon {
+            color: rgba(255, 255, 255, 0.25);
+            font-size: 1rem;
+            transition: all 0.15s;
+        }
+        .web-skill-pick-item.selected .pick-check-icon {
+            color: var(--primary);
+        }
+
         /* Toast notification */
         .toast-notification {
             position: fixed;
@@ -1214,41 +1276,74 @@
 
     <!-- ================= MODAL: TAMBAH SKILL ================= -->
     <div class="modal-overlay" id="addSkillModal">
-        <div class="modal-card">
+        <div class="modal-card" style="max-width: 580px;">
             <button type="button" class="modal-close-btn" onclick="closeAddSkillModal()">&times;</button>
             <h2 class="modal-title" id="addSkillModalTitle">
                 <i class="fas fa-plus-circle" style="color: var(--primary);"></i>
                 Tambah Keahlian
             </h2>
-            <p class="modal-desc" id="addSkillModalDesc">Pilih keahlian dan tingkat kemahiranmu.</p>
+            <p class="modal-desc" id="addSkillModalDesc">Pilih keahlian yang ingin kamu tambahkan ke profil.</p>
 
-            <form action="{{ route('user.profile.addSkill') }}" method="POST">
+            <form action="{{ route('user.profile.addSkill') }}" method="POST" id="addSkillForm" onsubmit="return validateSkillSelection()">
                 @csrf
                 <input type="hidden" name="type" id="skillTypeInput" value="teach">
+                <input type="hidden" name="level" value="beginner">
 
                 <div class="form-group">
-                    <label class="form-label">PILIH KEAHLIAN / SKILL</label>
-                    <select name="skill_id" class="form-input" required>
-                        <option value="">-- Pilih Skill --</option>
+                    <label class="form-label">CARI &amp; PILIH KEAHLIAN / SKILL</label>
+                    <div style="position: relative; margin-bottom: 0.65rem;">
+                        <i class="fas fa-search" style="position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 0.85rem;"></i>
+                        <input type="text" id="skillSearchWebInput" class="form-input" placeholder="Ketik nama keahlian (misal: Roti, Barista, Gitar, Excel, MUA...)" onkeyup="filterWebSkills()" style="padding-left: 2.5rem; padding-right: 2.2rem; width: 100%;">
+                        <button type="button" id="clearSkillSearchBtn" onclick="clearWebSkillSearch()" style="position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: var(--text-muted); cursor: pointer; display: none; font-size: 0.9rem;">
+                            <i class="fas fa-times-circle"></i>
+                        </button>
+                    </div>
+
+                    <!-- Category Filter Dropdown (Tanpa Geser Samping) -->
+                    @php
+                        $categories = $allSkills->pluck('category.name')->unique()->filter()->values();
+                    @endphp
+                    <div style="margin-bottom: 0.75rem;">
+                        <label class="form-label" style="margin-bottom: 0.35rem; display: block;">FILTER KATEGORI</label>
+                        <div style="position: relative;">
+                            <i class="fas fa-filter" style="position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 0.85rem; pointer-events: none;"></i>
+                            <select id="webSkillCategorySelect" class="form-input" onchange="setWebCategoryFilter(this.value)" style="padding-left: 2.5rem; width: 100%; cursor: pointer;">
+                                <option value="Semua">📁 Semua Kategori (Tampilkan Semua)</option>
+                                @foreach($categories as $cat)
+                                    <option value="{{ $cat }}">{{ $cat }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Interactive Searchable Skill List -->
+                    <div class="skill-search-results-box" id="skillSearchResultsBox" style="max-height: 260px; overflow-y: auto; background: var(--bg-card-inner); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 10px; padding: 0.45rem;">
                         @foreach($allSkills as $s)
-                            <option value="{{ $s->id }}">{{ $s->name }} ({{ $s->category->name ?? 'Umum' }})</option>
+                            <div class="web-skill-pick-item" data-id="{{ $s->id }}" data-name="{{ strtolower($s->name) }}" data-category="{{ $s->category->name ?? 'Umum' }}" onclick="selectWebSkill({{ $s->id }}, '{{ addslashes($s->name) }}', this)">
+                                <div style="flex: 1;">
+                                    <div class="web-skill-item-name">{{ $s->name }}</div>
+                                    <div class="web-skill-item-cat">{{ $s->category->name ?? 'Umum' }}</div>
+                                </div>
+                                <i class="far fa-circle pick-check-icon"></i>
+                            </div>
                         @endforeach
-                    </select>
-                </div>
+                        <div id="noSkillsFoundMsg" style="display: none; padding: 1.5rem; text-align: center; color: var(--text-muted); font-size: 0.85rem;">
+                            <i class="fas fa-search" style="font-size: 1.5rem; margin-bottom: 0.5rem; display: block; opacity: 0.5;"></i>
+                            Tidak ada keahlian yang cocok dengan kata kunci pencarian.
+                        </div>
+                    </div>
 
-                <div class="form-group">
-                    <label class="form-label">TINGKAT KEMAHIRAN (LEVEL)</label>
-                    <select name="level" class="form-input" required>
-                        <option value="beginner">Beginner (Pemula)</option>
-                        <option value="intermediate" selected>Intermediate (Menengah)</option>
-                        <option value="advanced">Advanced (Mahir / Pro)</option>
-                    </select>
+                    <!-- Hidden input submitted with form -->
+                    <input type="hidden" name="skill_id" id="selectedWebSkillId" required>
+                    <div id="selectedSkillNotice" style="margin-top: 0.45rem; font-size: 0.8rem; color: var(--accent); font-weight: 600;">
+                        Silakan klik salah satu keahlian pada daftar di atas.
+                    </div>
                 </div>
 
                 <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.5rem;">
                     <button type="button" class="btn-logout" style="border-color: rgba(255,255,255,0.2); color: #fff; background: transparent;" onclick="closeAddSkillModal()">Batal</button>
                     <button type="submit" class="btn-edit-profile">
-                        <i class="fas fa-check"></i> Tambahkan
+                        <i class="fas fa-check"></i> Tambahkan ke Profil
                     </button>
                 </div>
             </form>
@@ -1256,6 +1351,8 @@
     </div>
 
     <script>
+        let currentWebCategory = 'Semua';
+
         function openEditProfileModal() {
             document.getElementById('editProfileModal').style.display = 'flex';
         }
@@ -1274,10 +1371,91 @@
                 title.innerHTML = '<i class="fas fa-bullseye" style="color: var(--accent);"></i> Tambah Target Belajar';
                 desc.textContent = 'Pilih keahlian yang ingin kamu pelajari dari partner pertukaran skill.';
             }
+            clearWebSkillSearch();
             document.getElementById('addSkillModal').style.display = 'flex';
         }
         function closeAddSkillModal() {
             document.getElementById('addSkillModal').style.display = 'none';
+        }
+
+        function setWebCategoryFilter(cat) {
+            currentWebCategory = cat || 'Semua';
+            const catSelect = document.getElementById('webSkillCategorySelect');
+            if (catSelect && catSelect.value !== currentWebCategory) {
+                catSelect.value = currentWebCategory;
+            }
+            filterWebSkills();
+        }
+
+        function filterWebSkills() {
+            const query = (document.getElementById('skillSearchWebInput').value || '').toLowerCase().trim();
+            const clearBtn = document.getElementById('clearSkillSearchBtn');
+            if (clearBtn) clearBtn.style.display = query.length > 0 ? 'block' : 'none';
+
+            const items = document.querySelectorAll('.web-skill-pick-item');
+            let visibleCount = 0;
+
+            items.forEach(item => {
+                const name = item.getAttribute('data-name') || '';
+                const category = item.getAttribute('data-category') || '';
+
+                const matchesCat = currentWebCategory === 'Semua' || category === currentWebCategory;
+                const matchesQuery = !query || name.includes(query) || category.toLowerCase().includes(query);
+
+                if (matchesCat && matchesQuery) {
+                    item.style.display = 'flex';
+                    visibleCount++;
+                } else {
+                    item.style.display = 'none';
+                }
+            });
+
+            const noFound = document.getElementById('noSkillsFoundMsg');
+            if (noFound) {
+                noFound.style.display = visibleCount === 0 ? 'block' : 'none';
+            }
+        }
+
+        function clearWebSkillSearch() {
+            const input = document.getElementById('skillSearchWebInput');
+            if (input) input.value = '';
+            const clearBtn = document.getElementById('clearSkillSearchBtn');
+            if (clearBtn) clearBtn.style.display = 'none';
+            setWebCategoryFilter('Semua');
+        }
+
+        function selectWebSkill(id, name, elem) {
+            document.getElementById('selectedWebSkillId').value = id;
+            document.querySelectorAll('.web-skill-pick-item').forEach(it => {
+                it.classList.remove('selected');
+                const icon = it.querySelector('.pick-check-icon');
+                if (icon) {
+                    icon.className = 'far fa-circle pick-check-icon';
+                }
+            });
+
+            if (elem) {
+                elem.classList.add('selected');
+                const icon = elem.querySelector('.pick-check-icon');
+                if (icon) {
+                    icon.className = 'fas fa-check-circle pick-check-icon';
+                }
+            }
+
+            const notice = document.getElementById('selectedSkillNotice');
+            if (notice) {
+                notice.innerHTML = '<i class="fas fa-check-circle"></i> Keahlian terpilih: <strong>' + name + '</strong>';
+                notice.style.color = 'var(--accent)';
+            }
+        }
+
+        function validateSkillSelection() {
+            const val = document.getElementById('selectedWebSkillId').value;
+            if (!val) {
+                alert('Silakan pilih salah satu keahlian terlebih dahulu.');
+                return false;
+            }
+            return true;
         }
 
         // Auto hide toast
