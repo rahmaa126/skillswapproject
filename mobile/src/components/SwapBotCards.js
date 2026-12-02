@@ -7,6 +7,7 @@ import {
   Modal,
   ScrollView,
   Alert,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { apiService } from '../config/api';
@@ -149,10 +150,12 @@ export function SummaryAndCompleteCard({ payload, onOpenRating }) {
       <Text style={cardStyles.sectionHeader}>POIN ILMU YANG DIPELAJARI:</Text>
       <View style={cardStyles.takeawaysCol}>
         {takeaways.length > 0 ? (
-          takeaways.map((point, idx) => (
+          takeaways
+            .filter((point) => typeof point === 'string' && !point.includes('{"') && !point.includes('action_triggered'))
+            .map((point, idx) => (
             <View key={idx} style={cardStyles.takeawayRow}>
               <Ionicons name="checkmark-circle" size={15} color="#2fd8a0" style={{ marginRight: 6, marginTop: 1 }} />
-              <Text style={cardStyles.takeawayText}>{point}</Text>
+              <Text style={cardStyles.takeawayText}>{point.replace(/^[•\s]+/, '')}</Text>
             </View>
           ))
         ) : (
@@ -231,7 +234,151 @@ export function GamificationAndBattleCard({ payload, onNavigateBattle }) {
 }
 
 /**
- * 5. Floating Notes Bottom Sheet Modal (Catatan Materi AI SwapBot)
+ * 5. Battle Challenge Invitation Card (1v1 AI-crafted Quiz Duel)
+ */
+export function BattleChallengeInvitationCard({
+  payload,
+  conversationId,
+  currentUserId,
+  onRespondBattle,
+  onLaunchBattle,
+}) {
+  const [loading, setLoading] = useState(false);
+  const battleId = payload?.battle_id || 0;
+  const status = payload?.status || 'pending';
+  const isChallenger = (payload?.challenger_id == currentUserId);
+
+  const handleAction = async (action) => {
+    if (loading) return;
+    setLoading(true);
+    if (onRespondBattle) {
+      await onRespondBattle(battleId, action);
+    }
+    setLoading(false);
+  };
+
+  return (
+    <View style={[cardStyles.cardBox, { borderColor: 'rgba(124, 92, 255, 0.4)' }]}>
+      {/* Header */}
+      <View style={cardStyles.headerRow}>
+        <View style={[cardStyles.iconCircle, { backgroundColor: 'rgba(251, 191, 36, 0.2)' }]}>
+          <Ionicons name="flash" size={16} color="#fbbf24" />
+        </View>
+        <Text style={cardStyles.cardTitle}>Arena Duel 1v1 Tantangan AI</Text>
+        <View style={[
+          cardStyles.battleStatusBadge,
+          status === 'active' && { backgroundColor: 'rgba(47, 216, 160, 0.15)', borderColor: 'rgba(47, 216, 160, 0.35)' },
+          status === 'cancelled' && { backgroundColor: 'rgba(239, 68, 68, 0.15)', borderColor: 'rgba(239, 68, 68, 0.35)' },
+        ]}>
+          <Text style={[
+            cardStyles.battleStatusBadgeText,
+            status === 'active' && { color: '#2fd8a0' },
+            status === 'cancelled' && { color: '#f87171' },
+          ]}>
+            {status === 'pending' ? 'Menunggu Persetujuan' : status === 'active' ? 'Battle Aktif' : 'Dibatalkan'}
+          </Text>
+        </View>
+      </View>
+
+      {/* VS Banner */}
+      <View style={cardStyles.battleVsBanner}>
+        <View style={cardStyles.fighterCol}>
+          <Image
+            source={{ uri: payload?.challenger_avatar || 'https://i.pravatar.cc/100?img=11' }}
+            style={cardStyles.fighterAvatar}
+          />
+          <Text style={cardStyles.fighterName} numberOfLines={1}>{payload?.challenger_name || 'Player 1'}</Text>
+          <Text style={cardStyles.fighterSkill} numberOfLines={1}>{payload?.challenger_skill || 'Skill'}</Text>
+        </View>
+
+        <View style={cardStyles.battleVsBadge}>
+          <Text style={cardStyles.battleVsBadgeText}>VS</Text>
+        </View>
+
+        <View style={cardStyles.fighterCol}>
+          <Image
+            source={{ uri: payload?.opponent_avatar || 'https://i.pravatar.cc/100?img=12' }}
+            style={cardStyles.fighterAvatar}
+          />
+          <Text style={cardStyles.fighterName} numberOfLines={1}>{payload?.opponent_name || 'Player 2'}</Text>
+          <Text style={cardStyles.fighterSkill} numberOfLines={1}>{payload?.opponent_skill || 'Skill'}</Text>
+        </View>
+      </View>
+
+      {/* Meta info */}
+      <View style={cardStyles.battleMetaBox}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 3 }}>
+          <Ionicons name="layers" size={13} color="#a78bfa" style={{ marginRight: 5 }} />
+          <Text style={cardStyles.battleMetaText}>
+            <Text style={{ fontWeight: '700', color: '#fff' }}>Soal Campuran: </Text>
+            {(payload?.mixed_categories || []).join(' + ')}
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Ionicons name="stopwatch" size={13} color="#2fd8a0" style={{ marginRight: 5 }} />
+          <Text style={cardStyles.battleMetaText}>
+            <Text style={{ fontWeight: '700', color: '#fff' }}>Aturan: </Text>
+            6 Detik / Soal • Penilaian XP & Kecepatan
+          </Text>
+        </View>
+      </View>
+
+      {/* Action Buttons */}
+      {status === 'pending' && (
+        !isChallenger ? (
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+            <TouchableOpacity
+              style={[cardStyles.actionBtn, { flex: 1, backgroundColor: '#10b981' }]}
+              onPress={() => handleAction('accept')}
+              disabled={loading}
+            >
+              <Ionicons name="checkmark" size={16} color="#fff" style={{ marginRight: 4 }} />
+              <Text style={[cardStyles.actionBtnText, { color: '#fff' }]}>Terima</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[cardStyles.actionBtn, { flex: 1, backgroundColor: 'rgba(239, 68, 68, 0.2)', borderWidth: 1, borderColor: 'rgba(239, 68, 68, 0.4)' }]}
+              onPress={() => handleAction('reject')}
+              disabled={loading}
+            >
+              <Ionicons name="close" size={16} color="#f87171" style={{ marginRight: 4 }} />
+              <Text style={[cardStyles.actionBtnText, { color: '#f87171' }]}>Tolak</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
+            <Text style={{ color: '#94a3b8', fontSize: 11 }}>Menunggu persetujuan partner...</Text>
+            <TouchableOpacity
+              style={{ backgroundColor: 'rgba(239, 68, 68, 0.2)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}
+              onPress={() => handleAction('reject')}
+            >
+              <Text style={{ color: '#f87171', fontSize: 11, fontWeight: '700' }}>Batalkan</Text>
+            </TouchableOpacity>
+          </View>
+        )
+      )}
+
+      {status === 'active' && (
+        <TouchableOpacity
+          style={[cardStyles.actionBtn, { backgroundColor: '#7c5cff', marginTop: 10 }]}
+          onPress={() => onLaunchBattle && onLaunchBattle(battleId, payload)}
+        >
+          <Ionicons name="game-controller" size={16} color="#fff" style={{ marginRight: 5 }} />
+          <Text style={[cardStyles.actionBtnText, { color: '#fff' }]}>MASUK KE ARENA BATTLE 1V1 ⚔️</Text>
+        </TouchableOpacity>
+      )}
+
+      {status === 'cancelled' && (
+        <View style={{ marginTop: 8, padding: 6, backgroundColor: 'rgba(239, 68, 68, 0.1)', borderRadius: 8, alignItems: 'center' }}>
+          <Text style={{ color: '#f87171', fontSize: 11 }}>❌ Tantangan dibatalkan (salah satu pengguna menolak duel).</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * 6. Floating Notes Bottom Sheet Modal (Catatan Materi AI SwapBot)
  */
 export function SwapBotNotesModal({ visible, notes, onClose }) {
   return (
@@ -285,8 +432,11 @@ export function SwapBotNotesModal({ visible, notes, onClose }) {
 export default function SwapBotMessageItem({
   message,
   conversationId,
+  currentUserId,
   onOpenRating,
   onNavigateBattle,
+  onRespondBattle,
+  onLaunchBattle,
 }) {
   let att = message?.attachment;
   const rawText = message?.text || message?.message || message?.body || '';
@@ -345,6 +495,15 @@ export default function SwapBotMessageItem({
         )}
         {uiType === 'GAMIFICATION_AND_BATTLE_CARD' && (
           <GamificationAndBattleCard payload={payload} onNavigateBattle={onNavigateBattle} />
+        )}
+        {uiType === 'BATTLE_CHALLENGE_INVITATION_CARD' && (
+          <BattleChallengeInvitationCard
+            payload={payload}
+            conversationId={conversationId}
+            currentUserId={currentUserId}
+            onRespondBattle={onRespondBattle}
+            onLaunchBattle={onLaunchBattle}
+          />
         )}
       </View>
     </View>
@@ -596,6 +755,79 @@ const cardStyles = StyleSheet.create({
     color: '#0c0822',
     fontSize: 12,
     fontWeight: '800',
+  },
+
+  // 1v1 Battle Invitation Card Styles
+  battleStatusBadge: {
+    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.35)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  battleStatusBadgeText: {
+    color: '#fbbf24',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  battleVsBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: 12,
+    padding: 10,
+    marginVertical: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  fighterCol: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  fighterAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1.5,
+    borderColor: '#7c5cff',
+    marginBottom: 4,
+  },
+  fighterName: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  fighterSkill: {
+    color: '#2fd8a0',
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  battleVsBadge: {
+    backgroundColor: 'rgba(236, 72, 153, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(236, 72, 153, 0.35)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    marginHorizontal: 8,
+  },
+  battleVsBadgeText: {
+    color: '#ec4899',
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  battleMetaBox: {
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderRadius: 8,
+    padding: 8,
+    marginTop: 4,
+  },
+  battleMetaText: {
+    color: '#cbd5e1',
+    fontSize: 11,
+    lineHeight: 16,
   },
 });
 

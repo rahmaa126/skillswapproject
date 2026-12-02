@@ -73,6 +73,9 @@ Route::post('/battle/challenge', [WebAuthController::class, 'createChallenge'])
 Route::get('/chat', [WebAuthController::class, 'chat'])
     ->name('user.chat');
 
+Route::get('/swaps', fn () => redirect()->route('user.chat'))
+    ->name('swaps');
+
 Route::get('/chat/messages/{id}', [WebAuthController::class, 'getChatMessages'])
     ->name('user.chat.messages');
 
@@ -114,6 +117,12 @@ Route::post('/chat/{id}/swapbot/sync-schedule', [SwapBotController::class, 'sync
     ->name('user.chat.swapbot.syncSchedule');
 Route::post('/chat/{id}/swapbot/complete-and-rate', [SwapBotController::class, 'completeAndRate'])
     ->name('user.chat.swapbot.completeAndRate');
+Route::post('/chat/{id}/swapbot/battle/{battleId}/respond', [SwapBotController::class, 'respondBattle'])
+    ->name('user.chat.swapbot.battle.respond');
+Route::get('/chat/{id}/swapbot/battle/{battleId}/status', [SwapBotController::class, 'getBattleStatus'])
+    ->name('user.chat.swapbot.battle.status');
+Route::post('/chat/{id}/swapbot/battle/{battleId}/submit', [SwapBotController::class, 'submitBattleScore'])
+    ->name('user.chat.swapbot.battle.submit');
 
 Route::get('/profile', [WebAuthController::class, 'profile'])
     ->name('user.profile');

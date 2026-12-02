@@ -2,7 +2,7 @@
 // Host IP: 192.168.1.10:8000
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export const API_BASE_URL = 'http://192.168.1.4:8000/api/v1';
+export const API_BASE_URL = 'http://192.168.1.6:8000/api/v1';
 
 // Real users directly retrieved from database db_skillswap2.users
 export const REGISTERED_USERS = [
@@ -728,7 +728,23 @@ export const apiService = {
   },
   getMessages: async (conversationId) => {
     const res = await apiFetch(`/conversations/${conversationId}/messages`);
-    return res && res.ok ? res.data : null;
+    if (!res || !res.ok) return null;
+    const msgList = Array.isArray(res.data) ? res.data : [];
+    msgList.partner = res.partner || null;
+    return msgList;
+  },
+  sendChatHeartbeat: async (partnerId = null) => {
+    const res = await apiFetch('/chat/heartbeat', {
+      method: 'POST',
+      body: JSON.stringify({ partner_id: partnerId }),
+    });
+    return res && res.ok ? res : null;
+  },
+  sendChatOffline: async () => {
+    const res = await apiFetch('/chat/offline', {
+      method: 'POST',
+    });
+    return res && res.ok ? res : null;
   },
   sendMessage: async (conversationId, body, type = 'text') => {
     const res = await apiFetch(`/conversations/${conversationId}/messages`, {
@@ -886,6 +902,32 @@ export const apiService = {
       setCurrentUser({
         ...currentUser,
         xp: (currentUser.xp || 0) + res.xp_awarded,
+      });
+    }
+    return res;
+  },
+  respondBattleChallenge: async (conversationId, battleId, action = 'accept') => {
+    const res = await apiFetch(`/conversations/${conversationId}/swapbot/battle/${battleId}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    });
+    return res;
+  },
+  submitBattleScore: async (conversationId, battleId, score, timeTakenMs, correctCount = 0, totalRounds = 4) => {
+    const res = await apiFetch(`/conversations/${conversationId}/swapbot/battle/${battleId}/submit`, {
+      method: 'POST',
+      body: JSON.stringify({
+        score,
+        time_taken_ms: timeTakenMs,
+        correct_count: correctCount,
+        total_rounds: totalRounds,
+      }),
+    });
+    if (res && res.xp_earned && currentUser) {
+      setCurrentUser({
+        ...currentUser,
+        xp: (currentUser.xp || 0) + res.xp_earned,
+        battles_won: (currentUser.battles_won || 0) + (res.is_winner ? 1 : 0),
       });
     }
     return res;

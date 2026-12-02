@@ -18,6 +18,8 @@ class Message extends Model
 
     protected $appends = [
         'attachment',
+        'display_body',
+        'snippet',
     ];
 
     public function conversation(): BelongsTo
@@ -75,10 +77,104 @@ class Message extends Model
         if ($this->isSwapBot()) {
             $att = $this->attachment;
             if (is_array($att)) {
-                return (string) ($att['message'] ?? $att['chat_message'] ?? $this->body);
+                $candidate = $att['message'] ?? $att['chat_message'] ?? null;
+                if (! empty($candidate)) {
+                    return (string) $candidate;
+                }
+                if (! empty($att['action_triggered'])) {
+                    if ($att['action_triggered'] === 'AI_BATTLE_CHALLENGE') {
+                        return '⚔️ Tantangan Duel 1v1 disiapkan oleh AI';
+                    }
+                    if ($att['action_triggered'] === 'SESSION_COMPLETION' || $att['action_triggered'] === 'AI_SUMMARY_NOTE') {
+                        return '📝 Rangkuman materi belajar';
+                    }
+                    if ($att['action_triggered'] === 'SMART_SCHEDULING') {
+                        return '📅 Jadwal sesi swap belajar';
+                    }
+                }
             }
         }
 
-        return (string) $this->body;
+        $raw = (string) $this->body;
+        if (str_starts_with(trim($raw), '{') && (str_contains($raw, '"phase"') || str_contains($raw, '"call_status"'))) {
+            $dec = json_decode($raw, true);
+            if (is_array($dec)) {
+                if (isset($dec['call_status'])) {
+                    return $dec['call_status'] === 'missed' ? 'Panggilan tak terjawab' : 'Panggilan Video';
+                }
+                if (! empty($dec['message'])) {
+                    return (string) $dec['message'];
+                }
+                if (! empty($dec['chat_message'])) {
+                    return (string) $dec['chat_message'];
+                }
+            }
+        }
+
+        return $raw;
+    }
+
+    public function getSnippetAttribute(): string
+    {
+        if ($this->isVideoCall()) {
+            $att = $this->attachment;
+            if ($att && ($att['call_status'] ?? '') === 'missed') {
+                return '📞 Panggilan tak terjawab';
+            }
+            return '📹 Panggilan Video';
+        }
+
+        if ($this->type === 'image') {
+            return '📷 Foto';
+        }
+        if ($this->type === 'audio' || $this->type === 'voice') {
+            return '🎤 Pesan Suara';
+        }
+        if ($this->type === 'document' || $this->type === 'file') {
+            return '📄 Dokumen';
+        }
+
+        if ($this->isSwapBot()) {
+            $att = $this->attachment;
+            if (is_array($att)) {
+                if (! empty($att['action_triggered'])) {
+                    if ($att['action_triggered'] === 'AI_BATTLE_CHALLENGE') {
+                        return '⚔️ Tantangan Battle 1v1';
+                    }
+                    if ($att['action_triggered'] === 'SESSION_COMPLETION' || $att['action_triggered'] === 'AI_SUMMARY_NOTE') {
+                        return '📝 Rangkuman Materi Sesi';
+                    }
+                    if ($att['action_triggered'] === 'SMART_SCHEDULING') {
+                        return '📅 Jadwal Sesi Belajar';
+                    }
+                }
+                if (! empty($att['message'])) {
+                    return '🤖 ' . \Illuminate\Support\Str::limit(strip_tags((string) $att['message']), 42);
+                }
+                if (! empty($att['chat_message'])) {
+                    return '🤖 ' . \Illuminate\Support\Str::limit(strip_tags((string) $att['chat_message']), 42);
+                }
+            }
+            return '🤖 SwapBot AI';
+        }
+
+        $body = (string) $this->body;
+        if (str_starts_with(trim($body), '{') && (str_contains($body, '"phase"') || str_contains($body, '"call_status"'))) {
+            $dec = json_decode($body, true);
+            if (is_array($dec)) {
+                if (isset($dec['call_status'])) {
+                    return $dec['call_status'] === 'missed' ? '📞 Panggilan tak terjawab' : '📹 Panggilan Video';
+                }
+                if (! empty($dec['message'])) {
+                    return '🤖 ' . \Illuminate\Support\Str::limit(strip_tags((string) $dec['message']), 42);
+                }
+                if (! empty($dec['chat_message'])) {
+                    return '🤖 ' . \Illuminate\Support\Str::limit(strip_tags((string) $dec['chat_message']), 42);
+                }
+            }
+            return '🤖 SwapBot AI';
+        }
+
+        return \Illuminate\Support\Str::limit($body, 42);
     }
 }

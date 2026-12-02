@@ -29,7 +29,7 @@ class User extends Authenticatable
     ];
 
     /**
-     * Determine if user is actively online in realtime (within last 2 minutes).
+     * Determine if user is actively online in realtime (within last 45 seconds).
      */
     public function getIsOnlineStatusAttribute(): bool
     {
@@ -37,7 +37,7 @@ class User extends Authenticatable
             return false;
         }
 
-        return (bool) ($this->is_online && $this->last_seen_at->gte(now()->subMinutes(2)));
+        return (bool) ($this->is_online && $this->last_seen_at->gte(now()->subSeconds(45)));
     }
 
     /**
@@ -49,7 +49,7 @@ class User extends Authenticatable
             return 'Terakhir terlihat beberapa saat lalu';
         }
 
-        $seen = $this->last_seen_at->setTimezone('Asia/Jakarta');
+        $seen = $this->last_seen_at->copy()->setTimezone('Asia/Jakarta');
         $timeStr = $seen->format('H.i');
 
         if ($seen->isToday()) {
@@ -58,6 +58,7 @@ class User extends Authenticatable
             return "Terakhir terlihat kemarin pada jam {$timeStr}";
         } else {
             $dateStr = $seen->format('d/m/Y');
+
             return "Terakhir terlihat {$dateStr} pada jam {$timeStr}";
         }
     }

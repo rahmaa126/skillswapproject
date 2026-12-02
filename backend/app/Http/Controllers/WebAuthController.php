@@ -612,7 +612,7 @@ class WebAuthController extends Controller
                 ->with([
                     'userOne',
                     'userTwo',
-                    'messages' => fn ($q) => $q->latest()->limit(1),
+                    'latestMessage',
                 ])
                 ->withCount([
                     'messages as unread_count' => fn ($q) => $q->where('sender_id', '!=', $userId)->whereNull('read_at'),

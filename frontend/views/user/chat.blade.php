@@ -755,6 +755,11 @@
             border-color: var(--primary);
         }
 
+        .ai-menu-item:hover {
+            background: rgba(124, 92, 255, 0.25) !important;
+            transform: translateX(3px);
+        }
+
         .btn-action-video {
             background: linear-gradient(135deg, #7c5cff, #ec4899);
             border: none;
@@ -1591,6 +1596,164 @@
             transform: translateY(-1px);
         }
 
+        /* ================= 1V1 BATTLE IN CHAT STYLES ================= */
+        .swapbot-battle-card {
+            border: 1px solid rgba(124, 92, 255, 0.4);
+            background: linear-gradient(135deg, rgba(20, 15, 52, 0.95), rgba(30, 20, 68, 0.95));
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 16px rgba(124, 92, 255, 0.15);
+        }
+        .battle-status-badge {
+            font-size: 0.72rem;
+            font-weight: 800;
+            padding: 3px 8px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+        }
+        .battle-status-badge.pending {
+            background: rgba(245, 158, 11, 0.15);
+            color: #fbbf24;
+            border: 1px solid rgba(245, 158, 11, 0.35);
+        }
+        .battle-status-badge.active {
+            background: rgba(47, 216, 160, 0.15);
+            color: #2fd8a0;
+            border: 1px solid rgba(47, 216, 160, 0.35);
+        }
+        .battle-status-badge.cancelled {
+            background: rgba(239, 68, 68, 0.15);
+            color: #f87171;
+            border: 1px solid rgba(239, 68, 68, 0.35);
+        }
+        .battle-status-badge.finished {
+            background: rgba(124, 92, 255, 0.15);
+            color: #c4b5fd;
+            border: 1px solid rgba(124, 92, 255, 0.35);
+        }
+        .battle-vs-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-around;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.25);
+            border-radius: 12px;
+            margin: 8px 0;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .battle-fighter {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            flex: 1;
+        }
+        .fighter-avatar {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid #7c5cff;
+            margin-bottom: 4px;
+        }
+        .fighter-name {
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #fff;
+        }
+        .fighter-skill {
+            font-size: 0.7rem;
+            color: #2fd8a0;
+            font-weight: 600;
+            max-width: 140px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .battle-vs-badge {
+            font-size: 1rem;
+            font-weight: 900;
+            color: #ec4899;
+            background: rgba(236, 72, 153, 0.15);
+            padding: 6px 10px;
+            border-radius: 10px;
+            border: 1px solid rgba(236, 72, 153, 0.3);
+            margin: 0 8px;
+        }
+        .battle-meta-info {
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 8px;
+            padding: 8px 10px;
+            font-size: 0.78rem;
+            color: #cbd5e1;
+        }
+
+        /* Fullscreen Web Battle Arena Modal */
+        .web-battle-arena-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(7, 4, 23, 0.96);
+            backdrop-filter: blur(16px);
+            z-index: 100000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+        .arena-box {
+            width: 100%;
+            max-width: 640px;
+            background: #120c34;
+            border: 1px solid rgba(124, 92, 255, 0.4);
+            border-radius: 20px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.7), 0 0 30px rgba(124, 92, 255, 0.2);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .arena-timer-track {
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.1);
+        }
+        .arena-timer-fill {
+            height: 100%;
+            width: 100%;
+            background: #2fd8a0;
+            transition: width 0.1s linear, background-color 0.2s ease;
+        }
+        .arena-opt-btn {
+            width: 100%;
+            text-align: left;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #e2e8f0;
+            padding: 12px 16px;
+            border-radius: 12px;
+            font-size: 0.9rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .arena-opt-btn:hover:not(:disabled) {
+            background: rgba(124, 92, 255, 0.2);
+            border-color: #7c5cff;
+            color: #fff;
+            transform: translateY(-1px);
+        }
+        .arena-opt-btn.correct {
+            background: rgba(16, 185, 129, 0.25) !important;
+            border-color: #10b981 !important;
+            color: #34d399 !important;
+        }
+        .arena-opt-btn.wrong {
+            background: rgba(239, 68, 68, 0.25) !important;
+            border-color: #ef4444 !important;
+            color: #f87171 !important;
+        }
+
         .swapbot-drawer-overlay {
             position: fixed;
             top: 0; left: 0; width: 100%; height: 100%;
@@ -1873,23 +2036,28 @@
                             @foreach($conversations as $conv)
                                 @php
                                     $partner = ($user && $conv->user_one_id === $user->id) ? $conv->userTwo : $conv->userOne;
-                                    $lastMsg = $conv->messages->first();
+                                    $lastMsg = $conv->latestMessage ?: $conv->messages->first();
                                     $isActive = $selectedConversation && $selectedConversation->id === $conv->id;
                                 @endphp
                                 <a href="{{ route('user.chat', ['conversation_id' => $conv->id]) }}" class="conv-item {{ $isActive ? 'active' : '' }}" data-name="{{ strtolower($partner->name ?? '') }}">
                                     <div class="conv-avatar-box">
                                         <img src="{{ $partner->avatar ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100' }}" class="conv-avatar" alt="Avatar">
-                                        @if($partner && $partner->is_online)
+                                        @if($partner && $partner->is_online_status)
                                             <span class="conn-online-dot"></span>
                                         @endif
                                     </div>
                                     <div class="conv-info">
                                         <div class="conv-header-row">
                                             <span class="conv-name">{{ $partner->name ?? 'Pengguna SkillSwap' }}</span>
-                                            <span class="conv-time">{{ $conv->last_message_at ? $conv->last_message_at->format('H:i') : '' }}</span>
+                                            <span class="conv-time">{{ $conv->last_message_at ? $conv->last_message_at->setTimezone('Asia/Jakarta')->format('H.i') : '' }}</span>
                                         </div>
-                                        <div class="conv-snippet">
-                                            {{ $lastMsg ? $lastMsg->body : 'Belum ada pesan terkirim.' }}
+                                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+                                            <div class="conv-snippet" style="flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                                {{ $lastMsg ? $lastMsg->snippet : 'Belum ada pesan terkirim.' }}
+                                            </div>
+                                            @if(isset($conv->unread_count) && $conv->unread_count > 0)
+                                                <span class="conv-unread-pill" style="background: #7c5cff; color: #fff; font-size: 0.68rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; min-width: 18px; text-align: center; flex-shrink: 0;">{{ $conv->unread_count }}</span>
+                                            @endif
                                         </div>
                                     </div>
                                 </a>
@@ -1929,12 +2097,15 @@
                     @endphp
                     <div class="chat-active-header">
                         <div class="active-user-meta">
-                            <img src="{{ $activePartner->avatar ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100' }}" class="active-user-avatar" alt="Avatar">
+                            <div style="position: relative; display: inline-block;">
+                                <img src="{{ $activePartner->avatar ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100' }}" class="active-user-avatar" alt="Avatar">
+                                <span id="activePartnerAvatarDot" class="conn-online-dot" style="{{ $activePartner && $activePartner->is_online_status ? '' : 'display: none;' }}"></span>
+                            </div>
                             <div>
                                 <div class="active-user-name">{{ $activePartner->name ?? 'Pengguna SkillSwap' }}</div>
-                                <div class="active-user-status">
-                                    <span class="status-dot-pulse" style="width: 6px; height: 6px;"></span>
-                                    <span>{{ $activePartner->is_online ? 'Sedang Online' : 'Aktif' }}</span>
+                                <div class="active-user-status" id="partnerPresenceStatusWrap">
+                                    <span id="partnerPresenceDot" class="status-dot-pulse" style="width: 6px; height: 6px; background-color: {{ $activePartner && $activePartner->is_online_status ? '#10b981' : '#94a3b8' }}; {{ $activePartner && $activePartner->is_online_status ? '' : 'animation: none;' }}"></span>
+                                    <span id="partnerPresenceText" style="color: {{ $activePartner && $activePartner->is_online_status ? '#2fd8a0' : 'var(--text-muted)' }}; font-weight: 500;">{{ $activePartner && $activePartner->is_online_status ? 'Online' : ($activePartner ? $activePartner->last_seen_formatted : 'Offline') }}</span>
                                 </div>
                             </div>
                         </div>
@@ -1974,7 +2145,7 @@
                                     </div>
                                     <div class="call-card-text">
                                         <strong>Panggilan Video Selesai</strong>
-                                        <span>Durasi: {{ $att['duration_formatted'] ?? '00:00' }} &bull; {{ $msg->created_at ? $msg->created_at->format('H:i') : '' }}</span>
+                                        <span>Durasi: {{ $att['duration_formatted'] ?? '00:00' }} &bull; {{ $msg->created_at ? $msg->created_at->timezone('Asia/Jakarta')->format('H.i') : '' }}</span>
                                     </div>
                                 </div>
                             @elseif($msg->isImage() && $att && isset($att['url']))
@@ -1985,7 +2156,12 @@
                                     @if(!empty($att['caption']))
                                         <div class="media-caption">{{ $att['caption'] }}</div>
                                     @endif
-                                    <div class="bubble-time">{{ $msg->created_at ? $msg->created_at->format('H:i') : '' }}</div>
+                                    <div class="bubble-time" style="display: flex; align-items: center; justify-content: flex-end; gap: 4px;">
+                                        <span>{{ $msg->created_at ? $msg->created_at->timezone('Asia/Jakarta')->format('H.i') : '' }}</span>
+                                        @if($isMe)
+                                            <i class="fas fa-check-double" style="font-size: 0.72rem; margin-left: 3px; color: {{ $msg->read_at ? '#38bdf8' : '#94a3b8' }};" title="{{ $msg->read_at ? 'Dibaca' : 'Terkirim' }}"></i>
+                                        @endif
+                                    </div>
                                 </div>
                             @elseif($msg->isDocument() && $att && isset($att['url']))
                                 <div class="chat-bubble {{ $isMe ? 'sent' : 'received' }}">
@@ -2014,7 +2190,12 @@
                                     @if(!empty($att['caption']))
                                         <div class="media-caption">{{ $att['caption'] }}</div>
                                     @endif
-                                    <div class="bubble-time">{{ $msg->created_at ? $msg->created_at->format('H:i') : '' }}</div>
+                                    <div class="bubble-time" style="display: flex; align-items: center; justify-content: flex-end; gap: 4px;">
+                                        <span>{{ $msg->created_at ? $msg->created_at->timezone('Asia/Jakarta')->format('H.i') : '' }}</span>
+                                        @if($isMe)
+                                            <i class="fas fa-check-double" style="font-size: 0.72rem; margin-left: 3px; color: {{ $msg->read_at ? '#38bdf8' : '#94a3b8' }};" title="{{ $msg->read_at ? 'Dibaca' : 'Terkirim' }}"></i>
+                                        @endif
+                                    </div>
                                 </div>
                             @elseif($msg->isAudio() && $att && isset($att['url']))
                                 <div class="chat-bubble {{ $isMe ? 'sent' : 'received' }}">
@@ -2033,7 +2214,12 @@
                                         <span class="vn-duration">{{ isset($att['duration']) && $att['duration'] > 0 ? sprintf('%02d:%02d', floor($att['duration']/60), $att['duration']%60) : '00:00' }}</span>
                                         <audio src="{{ $att['url'] }}" preload="metadata" style="display: none;"></audio>
                                     </div>
-                                    <div class="bubble-time">{{ $msg->created_at ? $msg->created_at->format('H:i') : '' }}</div>
+                                    <div class="bubble-time" style="display: flex; align-items: center; justify-content: flex-end; gap: 4px;">
+                                        <span>{{ $msg->created_at ? $msg->created_at->timezone('Asia/Jakarta')->format('H.i') : '' }}</span>
+                                        @if($isMe)
+                                            <i class="fas fa-check-double" style="font-size: 0.72rem; margin-left: 3px; color: {{ $msg->read_at ? '#38bdf8' : '#94a3b8' }};" title="{{ $msg->read_at ? 'Dibaca' : 'Terkirim' }}"></i>
+                                        @endif
+                                    </div>
                                 </div>
                             @elseif($msg->isVideoCall())
                                 @php
@@ -2071,7 +2257,12 @@
                                             @endif
                                         </div>
                                     </div>
-                                    <div class="bubble-time" style="margin-left: 0.5rem; align-self: flex-end;">{{ $msg->created_at ? $msg->created_at->format('H:i') : '' }}</div>
+                                    <div class="bubble-time" style="margin-left: 0.5rem; align-self: flex-end; display: flex; align-items: center; gap: 4px;">
+                                        <span>{{ $msg->created_at ? $msg->created_at->timezone('Asia/Jakarta')->format('H.i') : '' }}</span>
+                                        @if($isMe)
+                                            <i class="fas fa-check-double" style="font-size: 0.72rem; margin-left: 3px; color: {{ $msg->read_at ? '#38bdf8' : '#94a3b8' }};" title="{{ $msg->read_at ? 'Dibaca' : 'Terkirim' }}"></i>
+                                        @endif
+                                    </div>
                                 </div>
                             @elseif($msg->isSwapBot() || $msg->type === 'swapbot' || str_contains($msg->body ?? '', '"action_triggered"'))
                                 @php
@@ -2119,7 +2310,7 @@
                                         </div>
                                         <span class="swapbot-name">SwapBot</span>
                                         <span class="swapbot-badge">AI FACILITATOR</span>
-                                        <span class="swapbot-time">{{ $msg->created_at ? $msg->created_at->format('H:i') : '' }}</span>
+                                        <span class="swapbot-time">{{ $msg->created_at ? $msg->created_at->timezone('Asia/Jakarta')->format('H.i') : '' }}</span>
                                     </div>
                                     <div class="swapbot-bubble">
                                         <div class="swapbot-text">{{ $botText }}</div>
@@ -2156,7 +2347,12 @@
                                                 <div class="swapbot-section-title">POIN ILMU YANG SUDAH DIBAHAS:</div>
                                                 <ul class="swapbot-takeaways-list">
                                                     @foreach(($payload['final_key_takeaways'] ?? []) as $point)
-                                                        <li><i class="fas fa-check-circle text-mint mr-2"></i> <span>{{ $point }}</span></li>
+                                                        @php
+                                                            $cleanPoint = ltrim(trim($point), "• \t\n\r\0\x0B");
+                                                        @endphp
+                                                        @if(!str_contains($cleanPoint, '{"') && !str_contains($cleanPoint, 'action_triggered'))
+                                                            <li><i class="fas fa-check-circle text-mint mr-2"></i> <span>{{ $cleanPoint }}</span></li>
+                                                        @endif
                                                     @endforeach
                                                 </ul>
                                                 <button type="button" class="btn-swapbot-card btn-swapbot-primary" onclick="openSwapBotRatingModal()">
@@ -2187,13 +2383,98 @@
                                                     <i class="fas fa-bolt mr-1"></i> Uji di Skill Battle 1v1 ({{ $payload['cta_battle_topic'] ?? 'Keahlian' }})
                                                 </a>
                                             </div>
+                                        @elseif($uiType === 'BATTLE_CHALLENGE_INVITATION_CARD')
+                                            @php
+                                                $battleStatus = $payload['status'] ?? 'pending';
+                                                $battleId = $payload['battle_id'] ?? 0;
+                                                $isChallenger = ($payload['challenger_id'] ?? 0) === $user->id;
+                                            @endphp
+                                            <div class="swapbot-card swapbot-battle-card" id="battleCard_{{ $battleId }}">
+                                                <div class="swapbot-card-title" style="display: flex; align-items: center; justify-content: space-between;">
+                                                    <span><i class="fas fa-bolt text-yellow mr-2"></i> Arena Duel 1v1 Tantangan AI</span>
+                                                    <span class="battle-status-badge {{ $battleStatus }}" id="battleStatusBadge_{{ $battleId }}">
+                                                        @if($battleStatus === 'pending')
+                                                            <i class="fas fa-clock mr-1"></i> Menunggu Konfirmasi
+                                                        @elseif($battleStatus === 'active')
+                                                            <i class="fas fa-fire mr-1"></i> Battle Aktif
+                                                        @elseif($battleStatus === 'cancelled')
+                                                            <i class="fas fa-times-circle mr-1"></i> Dibatalkan
+                                                        @else
+                                                            <i class="fas fa-check mr-1"></i> Selesai
+                                                        @endif
+                                                    </span>
+                                                </div>
+
+                                                <!-- VS Banner -->
+                                                <div class="battle-vs-banner">
+                                                    <div class="battle-fighter">
+                                                        <img src="{{ $payload['challenger_avatar'] ?? asset('images/default-avatar.png') }}" class="fighter-avatar" onerror="this.src='/images/default-avatar.png'">
+                                                        <div class="fighter-name">{{ $payload['challenger_name'] ?? 'Pemain 1' }}</div>
+                                                        <div class="fighter-skill">{{ $payload['challenger_skill'] ?? 'Skill A' }}</div>
+                                                    </div>
+                                                    <div class="battle-vs-badge">VS</div>
+                                                    <div class="battle-fighter">
+                                                        <img src="{{ $payload['opponent_avatar'] ?? asset('images/default-avatar.png') }}" class="fighter-avatar" onerror="this.src='/images/default-avatar.png'">
+                                                        <div class="fighter-name">{{ $payload['opponent_name'] ?? 'Pemain 2' }}</div>
+                                                        <div class="fighter-skill">{{ $payload['opponent_skill'] ?? 'Skill B' }}</div>
+                                                    </div>
+                                                </div>
+
+                                                <!-- Battle Meta Info -->
+                                                <div class="battle-meta-info">
+                                                    <div class="battle-meta-item">
+                                                        <i class="fas fa-layer-group text-purple mr-1"></i>
+                                                        <span><strong>Soal AI Campuran:</strong> {{ implode(' + ', $payload['mixed_categories'] ?? []) }}</span>
+                                                    </div>
+                                                    <div class="battle-meta-item" style="margin-top: 4px;">
+                                                        <i class="fas fa-stopwatch text-mint mr-1"></i>
+                                                        <span><strong>Aturan:</strong> 6 Detik / Soal • Penilaian: XP Terbanyak &amp; Waktu Tercepat</span>
+                                                    </div>
+                                                </div>
+
+                                                <!-- Action Buttons depending on status & user role -->
+                                                <div class="battle-actions-row" id="battleActionsRow_{{ $battleId }}" style="margin-top: 12px;">
+                                                    @if($battleStatus === 'pending')
+                                                        @if(!$isChallenger)
+                                                            <div style="display: flex; gap: 8px; width: 100%;">
+                                                                <button type="button" class="btn-swapbot-card btn-swapbot-primary" style="flex: 1; background: linear-gradient(135deg, #10b981, #059669);" onclick="respondToBattleChallenge({{ $selectedConversation->id }}, {{ $battleId }}, 'accept')">
+                                                                    <i class="fas fa-check mr-1"></i> Terima Tantangan
+                                                                </button>
+                                                                <button type="button" class="btn-swapbot-card btn-swapbot-danger" style="flex: 1; background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171;" onclick="respondToBattleChallenge({{ $selectedConversation->id }}, {{ $battleId }}, 'reject')">
+                                                                    <i class="fas fa-times mr-1"></i> Tolak
+                                                                </button>
+                                                            </div>
+                                                        @else
+                                                            <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 10px;">
+                                                                <span style="font-size: 0.78rem; color: #cbd5e1;">Menunggu persetujuan partner...</span>
+                                                                <button type="button" class="btn-swapbot-card btn-swapbot-danger" style="padding: 6px 14px; font-size: 0.76rem; background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171;" onclick="respondToBattleChallenge({{ $selectedConversation->id }}, {{ $battleId }}, 'reject')">
+                                                                    <i class="fas fa-ban mr-1"></i> Batal
+                                                                </button>
+                                                            </div>
+                                                        @endif
+                                                    @elseif($battleStatus === 'active')
+                                                        <button type="button" class="btn-swapbot-card btn-swapbot-primary" style="width: 100%; background: linear-gradient(135deg, #7c5cff, #ec4899); font-weight: 800;" onclick="launchWebBattleArena({{ $battleId }}, {{ json_encode($payload['rounds'] ?? []) }})">
+                                                            <i class="fas fa-gamepad mr-1"></i> MASUK KE ARENA BATTLE 1V1 ⚔️
+                                                        </button>
+                                                    @elseif($battleStatus === 'cancelled')
+                                                        <div style="font-size: 0.8rem; color: #f87171; text-align: center; width: 100%; padding: 6px; background: rgba(239, 68, 68, 0.1); border-radius: 8px;">
+                                                            <i class="fas fa-times-circle mr-1"></i> Tantangan dibatalkan (salah satu pengguna menolak duel).
+                                                        </div>
+                                                    @endif
+                                                </div>
+                                            </div>
                                         @endif
                                     </div>
                                 </div>
                             @else
                                 <div class="chat-bubble {{ $isMe ? 'sent' : 'received' }}">
                                     <div>{{ $msg->body }}</div>
-                                    <div class="bubble-time">{{ $msg->created_at ? $msg->created_at->format('H:i') : '' }}</div>
+                                    <div class="bubble-time" style="display: flex; align-items: center; justify-content: flex-end; gap: 4px;">
+                                        <span>{{ $msg->created_at ? $msg->created_at->timezone('Asia/Jakarta')->format('H.i') : '' }}</span>
+                                        @if($isMe)
+                                            <i class="fas fa-check-double" style="font-size: 0.72rem; margin-left: 3px; color: {{ $msg->read_at ? '#38bdf8' : '#94a3b8' }};" title="{{ $msg->read_at ? 'Dibaca' : 'Terkirim' }}"></i>
+                                        @endif
+                                    </div>
                                 </div>
                             @endif
                         @empty
@@ -2232,6 +2513,56 @@
                         <input type="file" id="chatAudioInput" name="audio" style="display: none;" accept="audio/*">
                         <input type="hidden" name="duration" id="chatAudioDuration" value="0">
                         <input type="hidden" name="type" id="chatTypeInput" value="text">
+
+                        <!-- AI Features 3-Line Filter Menu -->
+                        <div class="ai-filter-menu-wrapper" style="position: relative;">
+                            <button type="button" class="btn-chat-tool" id="btnAiFilterMenu" onclick="toggleAiFilterMenu(event)" title="Menu Fitur AI SwapBot">
+                                <i class="fas fa-sliders-h" style="color: #2fd8a0;"></i>
+                            </button>
+                            <div id="aiFilterDropdown" class="ai-filter-dropdown" style="display: none; position: absolute; bottom: calc(100% + 14px); left: 0; min-width: 240px; background: rgba(18, 14, 46, 0.98); backdrop-filter: blur(16px); border: 1px solid rgba(124, 92, 255, 0.4); border-radius: 16px; box-shadow: 0 16px 36px rgba(0,0,0,0.6), 0 0 20px rgba(124, 92, 255, 0.25); padding: 8px; z-index: 9999;">
+                                <div style="padding: 6px 10px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between;">
+                                    <span style="font-size: 0.76rem; font-weight: 700; color: #a78bfa; display: flex; align-items: center; gap: 6px;">
+                                        <i class="fas fa-sparkles text-mint"></i> Fitur AI SwapBot
+                                    </span>
+                                    <span style="font-size: 0.68rem; background: rgba(47, 216, 160, 0.15); color: #2fd8a0; padding: 2px 7px; border-radius: 6px; font-weight: 700;">AI Co-Pilot</span>
+                                </div>
+                                <button type="button" class="ai-menu-item" onclick="triggerWebAiAction('ask')" style="width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: transparent; border: none; border-radius: 10px; color: #e2e8f0; font-size: 0.8rem; font-weight: 500; cursor: pointer; text-align: left; transition: all 0.2s;">
+                                    <i class="fas fa-comment-dots" style="color: #2fd8a0; width: 18px; text-align: center;"></i>
+                                    <div>
+                                        <div style="font-weight: 600; color: #fff;">Tanya AI (@ai)</div>
+                                        <div style="font-size: 0.68rem; color: #94a3b8;">Ketik pertanyaan bebas ke AI</div>
+                                    </div>
+                                </button>
+                                <button type="button" class="ai-menu-item" onclick="triggerWebAiAction('schedule')" style="width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: transparent; border: none; border-radius: 10px; color: #e2e8f0; font-size: 0.8rem; font-weight: 500; cursor: pointer; text-align: left; transition: all 0.2s;">
+                                    <i class="fas fa-calendar-alt" style="color: #60a5fa; width: 18px; text-align: center;"></i>
+                                    <div>
+                                        <div style="font-weight: 600; color: #fff;">Buat Jadwal Swap</div>
+                                        <div style="font-size: 0.68rem; color: #94a3b8;">Sinkronisasi waktu sesi barter</div>
+                                    </div>
+                                </button>
+                                <button type="button" class="ai-menu-item" onclick="triggerWebAiAction('summary')" style="width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: transparent; border: none; border-radius: 10px; color: #e2e8f0; font-size: 0.8rem; font-weight: 500; cursor: pointer; text-align: left; transition: all 0.2s;">
+                                    <i class="fas fa-file-alt" style="color: #ff5c7a; width: 18px; text-align: center;"></i>
+                                    <div>
+                                        <div style="font-weight: 600; color: #fff;">Rangkum Materi</div>
+                                        <div style="font-size: 0.68rem; color: #94a3b8;">Ringkas intisari diskusi chat</div>
+                                    </div>
+                                </button>
+                                <button type="button" class="ai-menu-item" onclick="triggerWebAiAction('quiz')" style="width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: transparent; border: none; border-radius: 10px; color: #e2e8f0; font-size: 0.8rem; font-weight: 500; cursor: pointer; text-align: left; transition: all 0.2s;">
+                                    <i class="fas fa-bolt" style="color: #fbbf24; width: 18px; text-align: center;"></i>
+                                    <div>
+                                        <div style="font-weight: 600; color: #fff;">Kuis Latihan 1v1</div>
+                                        <div style="font-size: 0.68rem; color: #94a3b8;">Uji pemahaman bareng partner</div>
+                                    </div>
+                                </button>
+                                <button type="button" class="ai-menu-item" onclick="triggerWebAiAction('tips')" style="width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: transparent; border: none; border-radius: 10px; color: #e2e8f0; font-size: 0.8rem; font-weight: 500; cursor: pointer; text-align: left; transition: all 0.2s;">
+                                    <i class="fas fa-lightbulb" style="color: #38bdf8; width: 18px; text-align: center;"></i>
+                                    <div>
+                                        <div style="font-weight: 600; color: #fff;">Tips & Rumus Cepat</div>
+                                        <div style="font-size: 0.68rem; color: #94a3b8;">Formula belajar efektif</div>
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
 
                         <!-- Attachment Button -->
                         <button type="button" class="btn-chat-tool" onclick="document.getElementById('chatFileInput').click()" title="Kirim Foto atau Dokumen">
@@ -2474,7 +2805,89 @@
         </div>
     </div>
 
+    <!-- ================= 1V1 LIVE BATTLE ARENA MODAL ================= -->
+    <div id="webBattleArenaModal" class="web-battle-arena-modal" style="display: none;">
+        <div class="arena-box">
+            <!-- Header bar -->
+            <div style="padding: 16px 20px; background: rgba(0,0,0,0.3); border-bottom: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: space-between;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(236, 72, 153, 0.2); display: flex; align-items: center; justify-content: center; color: #ec4899; font-weight: 800;">
+                        <i class="fas fa-bolt"></i>
+                    </div>
+                    <div>
+                        <div id="arenaRoundTitle" style="font-size: 0.92rem; font-weight: 800; color: #fff;">Ronde 1 dari 4</div>
+                        <div id="arenaCategoryPill" style="font-size: 0.72rem; color: #2fd8a0; font-weight: 600;">Kategori Soal</div>
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 14px;">
+                    <div style="text-align: right;">
+                        <div style="font-size: 0.7rem; color: #94a3b8; font-weight: 600;">SKOR KAMU</div>
+                        <div id="arenaMyScore" style="font-size: 1rem; font-weight: 900; color: #fbbf24;">0 XP</div>
+                    </div>
+                    <button type="button" onclick="closeWebBattleArena()" style="background: rgba(255,255,255,0.06); border: none; width: 32px; height: 32px; border-radius: 50%; color: #94a3b8; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Live 6-second countdown track -->
+            <div class="arena-timer-track">
+                <div id="arenaTimerBar" class="arena-timer-fill"></div>
+            </div>
+
+            <!-- Question Screen -->
+            <div id="arenaQuestionScreen" style="padding: 24px 20px; display: flex; flex-direction: column;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                    <span id="arenaTimerText" style="font-size: 0.82rem; font-weight: 800; color: #2fd8a0; display: inline-flex; align-items: center; gap: 5px;">
+                        <i class="fas fa-stopwatch"></i> 6.0 detik tersisa
+                    </span>
+                    <span style="font-size: 0.72rem; color: #94a3b8;">Jawab lebih cepat = Bonus XP lebih tinggi!</span>
+                </div>
+
+                <div id="arenaQuestionText" style="font-size: 1.05rem; font-weight: 700; color: #ffffff; line-height: 1.5; margin-bottom: 20px; min-height: 55px;">
+                    Pertanyaan sedang dimuat...
+                </div>
+
+                <div id="arenaOptionsList" style="display: flex; flex-direction: column; gap: 10px;">
+                    <!-- Options injected dynamically -->
+                </div>
+
+                <!-- Explanation / Feedback Banner (shown after selecting option) -->
+                <div id="arenaFeedbackBanner" style="display: none; margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.08);">
+                    <div id="arenaFeedbackTitle" style="font-weight: 800; font-size: 0.88rem; margin-bottom: 4px;"></div>
+                    <div id="arenaFeedbackText" style="font-size: 0.8rem; color: #cbd5e1; line-height: 1.4;"></div>
+                </div>
+            </div>
+
+            <!-- Outcome / Victory Screen -->
+            <div id="arenaOutcomeScreen" style="display: none; padding: 30px 20px; text-align: center; flex-direction: column; align-items: center;">
+                <div id="arenaTrophyCircle" style="width: 70px; height: 70px; border-radius: 50%; background: rgba(245, 158, 11, 0.2); color: #fbbf24; font-size: 2rem; display: flex; align-items: center; justify-content: center; margin-bottom: 16px;">
+                    <i class="fas fa-trophy"></i>
+                </div>
+                <h2 id="arenaOutcomeTitle" style="font-size: 1.4rem; font-weight: 900; color: #fff; margin: 0 0 6px 0;">KAMU MENANG! 🎉</h2>
+                <p id="arenaOutcomeSubtitle" style="font-size: 0.88rem; color: #cbd5e1; margin: 0 0 20px 0;">Berdasarkan total skor XP terbanyak &amp; waktu respon tercepat.</p>
+
+                <div style="display: flex; gap: 12px; width: 100%; max-width: 420px; margin-bottom: 24px;">
+                    <div style="flex: 1; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 12px;">
+                        <div style="font-size: 0.72rem; color: #94a3b8; font-weight: 700;">TOTAL SKOR XP</div>
+                        <div id="arenaFinalMyScore" style="font-size: 1.3rem; font-weight: 900; color: #2fd8a0; margin-top: 2px;">0 XP</div>
+                    </div>
+                    <div style="flex: 1; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 12px;">
+                        <div style="font-size: 0.72rem; color: #94a3b8; font-weight: 700;">BONUS JUARA</div>
+                        <div id="arenaFinalBonusXp" style="font-size: 1.3rem; font-weight: 900; color: #fbbf24; margin-top: 2px;">+150 XP</div>
+                    </div>
+                </div>
+
+                <button type="button" class="btn-swapbot-card btn-swapbot-primary" style="padding: 10px 28px; font-size: 0.92rem; font-weight: 800; border-radius: 12px;" onclick="closeWebBattleArena()">
+                    <i class="fas fa-check mr-2"></i> Kembali ke Chat
+                </button>
+            </div>
+        </div>
+    </div>
+
     <script>
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
+
         // Search Filter for Discussions
         function filterConversations(val) {
             const query = val.toLowerCase().trim();
@@ -3616,6 +4029,178 @@
         let lastMessageCount = document.querySelectorAll('#chatFeed .chat-bubble, #chatFeed .chat-system-call-card').length;
         let lastMessageId = null;
 
+        function formatChatTimestamp(dateStr) {
+            if (!dateStr) return '';
+            let d;
+            if (typeof dateStr === 'string') {
+                if (!dateStr.endsWith('Z') && !dateStr.includes('+')) {
+                    d = new Date(dateStr.replace(' ', 'T') + 'Z');
+                } else {
+                    d = new Date(dateStr);
+                }
+            } else {
+                d = new Date(dateStr);
+            }
+            if (isNaN(d.getTime())) return '';
+            const now = new Date();
+            const hh = String(d.getHours()).padStart(2, '0');
+            const mm = String(d.getMinutes()).padStart(2, '0');
+            const timeStr = `${hh}.${mm}`;
+            const isToday = d.toDateString() === now.toDateString();
+            if (isToday) return timeStr;
+            const yesterday = new Date(now);
+            yesterday.setDate(now.getDate() - 1);
+            if (d.toDateString() === yesterday.toDateString()) {
+                return `Kemarin ${timeStr}`;
+            }
+            return `${d.getDate()}/${d.getMonth() + 1} ${timeStr}`;
+        }
+
+        function updatePartnerPresenceUI(partner) {
+            if (!partner) return;
+            const dot = document.getElementById('partnerPresenceDot');
+            const text = document.getElementById('partnerPresenceText');
+            const avatarDot = document.getElementById('activePartnerAvatarDot');
+
+            if (dot && text) {
+                if (partner.is_online) {
+                    dot.style.backgroundColor = '#10b981';
+                    dot.style.animation = '';
+                    dot.classList.add('status-dot-pulse');
+                    text.style.color = '#2fd8a0';
+                    text.textContent = 'Online';
+                    if (avatarDot) avatarDot.style.display = 'block';
+                } else {
+                    dot.style.backgroundColor = '#94a3b8';
+                    dot.style.animation = 'none';
+                    dot.classList.remove('status-dot-pulse');
+                    text.style.color = 'var(--text-muted)';
+                    text.textContent = partner.last_seen_formatted || 'Offline';
+                    if (avatarDot) avatarDot.style.display = 'none';
+                }
+            }
+        }
+
+        function playNotificationTone() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                const ctx = new AudioCtx();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.12);
+                gain.gain.setValueAtTime(0.12, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.35);
+            } catch (e) {}
+        }
+
+        function getMessagePreviewText(msg) {
+            if (!msg) return 'Pesan baru diterima';
+            if (msg.snippet) return msg.snippet;
+            if (msg.type === 'image') return '📷 Foto';
+            if (msg.type === 'audio' || msg.type === 'voice') return '🎤 Pesan Suara';
+            if (msg.type === 'document' || msg.type === 'file') return '📄 Dokumen';
+            if (msg.type === 'video_call') {
+                return (msg.attachment?.call_status === 'missed') ? '📞 Panggilan tak terjawab' : '📹 Panggilan Video';
+            }
+
+            let text = msg.display_body || msg.body || '';
+            if (typeof text === 'string' && text.trim().startsWith('{')) {
+                try {
+                    const dec = JSON.parse(text);
+                    if (dec.action_triggered === 'AI_BATTLE_CHALLENGE') return '⚔️ Tantangan Battle 1v1';
+                    if (dec.action_triggered === 'SESSION_COMPLETION' || dec.action_triggered === 'AI_SUMMARY_NOTE') return '📝 Rangkuman Materi Sesi';
+                    if (dec.action_triggered === 'SMART_SCHEDULING') return '📅 Jadwal Sesi Belajar';
+                    if (dec.call_status === 'missed') return '📞 Panggilan tak terjawab';
+                    if (dec.message) return dec.message;
+                    if (dec.chat_message) return dec.chat_message;
+                    return '🤖 Rekomendasi dari SwapBot AI';
+                } catch (e) {
+                    return '🤖 Rekomendasi dari SwapBot AI';
+                }
+            }
+            return text;
+        }
+
+        function showChatToastNotification(senderName, messageText, isBot = false) {
+            let toast = document.getElementById('incomingChatToast');
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'incomingChatToast';
+                toast.style.cssText = 'position: fixed; top: 24px; right: 24px; z-index: 99999; background: #1a1638; border: 1px solid rgba(124, 92, 255, 0.5); box-shadow: 0 12px 32px rgba(0,0,0,0.55); padding: 12px 18px; border-radius: 12px; display: flex; align-items: center; gap: 12px; max-width: 380px; transition: all 0.3s ease; transform: translateY(-20px); opacity: 0;';
+                document.body.appendChild(toast);
+            }
+
+            const iconHtml = isBot
+                ? `<div style="width: 38px; height: 38px; border-radius: 50%; background: rgba(47, 216, 160, 0.2); display: flex; align-items: center; justify-content: center; color: #2fd8a0; font-size: 16px; flex-shrink: 0;"><i class="fas fa-robot"></i></div>`
+                : `<div style="width: 38px; height: 38px; border-radius: 50%; background: rgba(124, 92, 255, 0.25); display: flex; align-items: center; justify-content: center; color: #7c5cff; font-size: 16px; flex-shrink: 0;"><i class="fas fa-comment-dots"></i></div>`;
+
+            toast.innerHTML = `
+                ${iconHtml}
+                <div style="flex: 1; min-width: 0;">
+                    <div style="font-weight: 700; font-size: 0.85rem; color: #ffffff;">${escapeHtml(senderName)}</div>
+                    <div style="font-size: 0.78rem; color: #a19ec7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(messageText)}</div>
+                </div>
+            `;
+            toast.style.opacity = '1';
+            toast.style.transform = 'translateY(0)';
+            clearTimeout(toast._timer);
+            toast._timer = setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-20px)';
+            }, 4000);
+        }
+
+        let titleFlashingInterval = null;
+        function flashDocumentTitle(text) {
+            if (document.hidden) {
+                const origTitle = document.title;
+                let count = 0;
+                if (titleFlashingInterval) clearInterval(titleFlashingInterval);
+                titleFlashingInterval = setInterval(() => {
+                    document.title = (count % 2 === 0) ? `(1) ${text}` : origTitle;
+                    count++;
+                    if (count > 6) {
+                        clearInterval(titleFlashingInterval);
+                        document.title = origTitle;
+                    }
+                }, 1000);
+            }
+        }
+
+        // Heartbeat periodic trigger every 20s
+        setInterval(() => {
+            fetch('/chat/heartbeat', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+                }
+            }).catch(() => {});
+        }, 20000);
+
+        window.addEventListener('beforeunload', () => {
+            navigator.sendBeacon('/chat/offline');
+        });
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                fetch('/chat/heartbeat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+                    }
+                }).catch(() => {});
+            }
+        });
+
         function startChatMessagePolling(convId) {
             if (!convId) return;
             if (chatMessagePollInterval) clearInterval(chatMessagePollInterval);
@@ -3626,14 +4211,28 @@
                         headers: { 'Accept': 'application/json' }
                     });
                     const result = await res.json();
-                    if (result.status === 'success' && Array.isArray(result.data)) {
-                        const messages = result.data;
-                        const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
-                        const hasChanges = messages.length !== lastMessageCount || (lastMsg && lastMsg.id !== lastMessageId);
-                        if (hasChanges) {
-                            renderAllMessages(messages);
-                            lastMessageCount = messages.length;
-                            lastMessageId = lastMsg ? lastMsg.id : null;
+                    if (result.status === 'success') {
+                        if (result.partner) {
+                            updatePartnerPresenceUI(result.partner);
+                        }
+
+                        if (Array.isArray(result.data)) {
+                            const messages = result.data;
+                            const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
+                            const hasChanges = messages.length !== lastMessageCount || (lastMsg && lastMsg.id !== lastMessageId);
+                            if (hasChanges) {
+                                if (lastMsg && lastMsg.sender_id !== currentAuthUserId && lastMessageCount > 0) {
+                                    playNotificationTone();
+                                    const isBot = lastMsg.type === 'swapbot' || (typeof lastMsg.body === 'string' && (lastMsg.body.includes('"action_triggered"') || lastMsg.body.includes('"phase"')));
+                                    const sender = isBot ? 'SwapBot AI' : (result.partner?.name || 'Partner');
+                                    const preview = getMessagePreviewText(lastMsg);
+                                    showChatToastNotification(sender, preview, isBot);
+                                    flashDocumentTitle(sender);
+                                }
+                                renderAllMessages(messages);
+                                lastMessageCount = messages.length;
+                                lastMessageId = lastMsg ? lastMsg.id : null;
+                            }
                         }
                     }
                 } catch (e) {
@@ -3658,15 +4257,16 @@
         function buildMessageHtml(msg) {
             const isMe = (currentAuthUserId && msg.sender_id === currentAuthUserId);
             const bubbleClass = isMe ? 'sent' : 'received';
+            const isRead = !!msg.read_at;
+            const checkmarkHtml = isMe
+                ? `<i class="fas fa-check-double" style="font-size: 0.72rem; margin-left: 4px; color: ${isRead ? '#38bdf8' : '#94a3b8'};" title="${isRead ? 'Dibaca' : 'Terkirim'}"></i>`
+                : '';
             let att = msg.attachment;
             if (!att && typeof msg.body === 'string' && msg.body.trim().startsWith('{')) {
                 try { att = JSON.parse(msg.body); } catch(e) { att = null; }
             }
             
-            const dateObj = new Date(msg.created_at);
-            const timeStr = !isNaN(dateObj.getTime())
-                ? String(dateObj.getHours()).padStart(2, '0') + ':' + String(dateObj.getMinutes()).padStart(2, '0')
-                : '';
+            const timeStr = formatChatTimestamp(msg.created_at);
 
             const isSwapBot = msg.type === 'swapbot' || msg.is_swapbot ||
                 (typeof msg.body === 'string' && (msg.body.includes('"action_triggered"') || msg.body.includes('"phase":'))) ||
@@ -3698,7 +4298,7 @@
                             <img src="${escapeHtml(att.url)}" alt="${escapeHtml(att.name || 'Foto')}" class="chat-image-attachment">
                         </a>
                         ${att.caption ? `<div class="media-caption">${escapeHtml(att.caption)}</div>` : ''}
-                        <div class="bubble-time">${escapeHtml(timeStr)}</div>
+                        <div class="bubble-time" style="display: flex; align-items: center; justify-content: flex-end; gap: 4px;"><span>${escapeHtml(timeStr)}</span>${checkmarkHtml}</div>
                     </div>`;
             }
 
@@ -3723,7 +4323,7 @@
                             <span class="vn-duration">${escapeHtml(durFormatted)}</span>
                             <audio src="${escapeHtml(audioUrl)}" preload="metadata" style="display: none;"></audio>
                         </div>
-                        <div class="bubble-time">${escapeHtml(timeStr)}</div>
+                        <div class="bubble-time" style="display: flex; align-items: center; justify-content: flex-end; gap: 4px;"><span>${escapeHtml(timeStr)}</span>${checkmarkHtml}</div>
                     </div>`;
             }
 
@@ -3749,7 +4349,7 @@
                                 <i class="fas fa-download"></i>
                             </a>
                         </div>
-                        <div class="bubble-time">${escapeHtml(timeStr)}</div>
+                        <div class="bubble-time" style="display: flex; align-items: center; justify-content: flex-end; gap: 4px;"><span>${escapeHtml(timeStr)}</span>${checkmarkHtml}</div>
                     </div>`;
             }
 
@@ -3757,7 +4357,7 @@
             return `
                 <div class="chat-bubble ${bubbleClass}">
                     <div>${escapeHtml(msg.body || '')}</div>
-                    <div class="bubble-time">${escapeHtml(timeStr)}</div>
+                    <div class="bubble-time" style="display: flex; align-items: center; justify-content: flex-end; gap: 4px;"><span>${escapeHtml(timeStr)}</span>${checkmarkHtml}</div>
                 </div>`;
         }
 
@@ -3831,7 +4431,10 @@
                         <div class="swapbot-tag"><i class="fas fa-magic mr-1"></i> Rangkuman Instan SwapBot</div>
                     </div>`;
             } else if (uiType === 'SUMMARY_AND_COMPLETE_CARD') {
-                const takeaways = (payload.final_key_takeaways || []).map(p => `<li><i class="fas fa-check-circle text-mint mr-2"></i> <span>${escapeHtml(p)}</span></li>`).join('');
+                const takeaways = (payload.final_key_takeaways || [])
+                    .filter(p => typeof p === 'string' && !p.includes('{"') && !p.includes('action_triggered'))
+                    .map(p => `<li><i class="fas fa-check-circle text-mint mr-2"></i> <span>${escapeHtml(p.replace(/^[•\s]+/, ''))}</span></li>`)
+                    .join('');
                 cardHtml = `
                     <div class="swapbot-card">
                         <div class="swapbot-card-title"><i class="fas fa-award text-pink mr-2"></i> Rangkuman Materi &amp; Selesaikan Sesi</div>
@@ -3857,6 +4460,82 @@
                         <a href="/battle?skill=${encodeURIComponent(payload.cta_battle_topic || 'General')}" class="btn-swapbot-card btn-swapbot-pink" style="display: inline-flex; align-items: center; justify-content: center; text-decoration: none; margin-top: 10px;">
                             <i class="fas fa-bolt mr-1"></i> Uji di Skill Battle 1v1 (${escapeHtml(payload.cta_battle_topic || 'Keahlian')})
                         </a>
+                    </div>`;
+            } else if (uiType === 'BATTLE_CHALLENGE_INVITATION_CARD') {
+                const bStatus = payload.status || 'pending';
+                const bId = payload.battle_id || 0;
+                const isChallenger = (payload.challenger_id == activeUserId);
+                let badgeClass = bStatus;
+                let badgeLabel = bStatus === 'pending' ? '<i class="fas fa-clock mr-1"></i> Menunggu Konfirmasi'
+                    : (bStatus === 'active' ? '<i class="fas fa-fire mr-1"></i> Battle Aktif'
+                    : (bStatus === 'cancelled' ? '<i class="fas fa-times-circle mr-1"></i> Dibatalkan' : '<i class="fas fa-check mr-1"></i> Selesai'));
+
+                let actionHtml = '';
+                if (bStatus === 'pending') {
+                    if (!isChallenger) {
+                        actionHtml = `
+                            <div style="display: flex; gap: 8px; width: 100%;">
+                                <button type="button" class="btn-swapbot-card btn-swapbot-primary" style="flex: 1; background: linear-gradient(135deg, #10b981, #059669);" onclick="respondToBattleChallenge(${activeConversationId}, ${bId}, 'accept')">
+                                    <i class="fas fa-check mr-1"></i> Terima Tantangan
+                                </button>
+                                <button type="button" class="btn-swapbot-card btn-swapbot-danger" style="flex: 1; background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171;" onclick="respondToBattleChallenge(${activeConversationId}, ${bId}, 'reject')">
+                                    <i class="fas fa-times mr-1"></i> Tolak
+                                </button>
+                            </div>`;
+                    } else {
+                        actionHtml = `
+                            <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 10px;">
+                                <span style="font-size: 0.78rem; color: #cbd5e1;">Menunggu persetujuan partner...</span>
+                                <button type="button" class="btn-swapbot-card btn-swapbot-danger" style="padding: 6px 14px; font-size: 0.76rem; background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171;" onclick="respondToBattleChallenge(${activeConversationId}, ${bId}, 'reject')">
+                                    <i class="fas fa-ban mr-1"></i> Batal
+                                </button>
+                            </div>`;
+                    }
+                } else if (bStatus === 'active') {
+                    const roundsJsonStr = JSON.stringify(payload.rounds || []).replace(/"/g, '&quot;');
+                    actionHtml = `
+                        <button type="button" class="btn-swapbot-card btn-swapbot-primary" style="width: 100%; background: linear-gradient(135deg, #7c5cff, #ec4899); font-weight: 800;" onclick="launchWebBattleArena(${bId}, ${roundsJsonStr})">
+                            <i class="fas fa-gamepad mr-1"></i> MASUK KE ARENA BATTLE 1V1 ⚔️
+                        </button>`;
+                } else if (bStatus === 'cancelled') {
+                    actionHtml = `
+                        <div style="font-size: 0.8rem; color: #f87171; text-align: center; width: 100%; padding: 6px; background: rgba(239, 68, 68, 0.1); border-radius: 8px;">
+                            <i class="fas fa-times-circle mr-1"></i> Tantangan dibatalkan (salah satu pengguna menolak duel).
+                        </div>`;
+                }
+
+                cardHtml = `
+                    <div class="swapbot-card swapbot-battle-card" id="battleCard_${bId}">
+                        <div class="swapbot-card-title" style="display: flex; align-items: center; justify-content: space-between;">
+                            <span><i class="fas fa-bolt text-yellow mr-2"></i> Arena Duel 1v1 Tantangan AI</span>
+                            <span class="battle-status-badge ${badgeClass}" id="battleStatusBadge_${bId}">${badgeLabel}</span>
+                        </div>
+                        <div class="battle-vs-banner">
+                            <div class="battle-fighter">
+                                <img src="${escapeHtml(payload.challenger_avatar || '/images/default-avatar.png')}" class="fighter-avatar" onerror="this.src='/images/default-avatar.png'">
+                                <div class="fighter-name">${escapeHtml(payload.challenger_name || 'Pemain 1')}</div>
+                                <div class="fighter-skill">${escapeHtml(payload.challenger_skill || 'Skill A')}</div>
+                            </div>
+                            <div class="battle-vs-badge">VS</div>
+                            <div class="battle-fighter">
+                                <img src="${escapeHtml(payload.opponent_avatar || '/images/default-avatar.png')}" class="fighter-avatar" onerror="this.src='/images/default-avatar.png'">
+                                <div class="fighter-name">${escapeHtml(payload.opponent_name || 'Pemain 2')}</div>
+                                <div class="fighter-skill">${escapeHtml(payload.opponent_skill || 'Skill B')}</div>
+                            </div>
+                        </div>
+                        <div class="battle-meta-info">
+                            <div class="battle-meta-item">
+                                <i class="fas fa-layer-group text-purple mr-1"></i>
+                                <span><strong>Soal AI Campuran:</strong> ${escapeHtml((payload.mixed_categories || []).join(' + '))}</span>
+                            </div>
+                            <div class="battle-meta-item" style="margin-top: 4px;">
+                                <i class="fas fa-stopwatch text-mint mr-1"></i>
+                                <span><strong>Aturan:</strong> 6 Detik / Soal • Penilaian: XP Terbanyak &amp; Waktu Tercepat</span>
+                            </div>
+                        </div>
+                        <div class="battle-actions-row" id="battleActionsRow_${bId}" style="margin-top: 12px;">
+                            ${actionHtml}
+                        </div>
                     </div>`;
             }
 
@@ -3963,6 +4642,305 @@
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = 'Kirim & Selesaikan';
+            }
+        }
+
+        // ================= 1V1 BATTLE CHALLENGE & ARENA HANDLERS =================
+        let currentBattleId = null;
+        let currentBattleRounds = [];
+        let currentRoundIndex = 0;
+        let currentRoundTimeLeft = 6.0;
+        let arenaTimerInterval = null;
+        let arenaSelectedOption = null;
+        let arenaMyTotalScore = 0;
+        let arenaStartTime = 0;
+        let arenaTotalDurationMs = 0;
+        let arenaCorrectCount = 0;
+
+        async function respondToBattleChallenge(convId, battleId, action) {
+            try {
+                const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || (typeof csrfToken !== 'undefined' ? csrfToken : '');
+                const res = await fetch(`/chat/${convId}/swapbot/battle/${battleId}/respond`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': token
+                    },
+                    body: JSON.stringify({ action: action })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (data.status === 'success') {
+                    if (action === 'accept') {
+                        // Immediately launch the live 1v1 Battle Arena!
+                        const rounds = data.rounds || [];
+                        launchWebBattleArena(battleId, rounds);
+                    } else {
+                        // Update card to cancelled
+                        const badge = document.getElementById(`battleStatusBadge_${battleId}`);
+                        if (badge) {
+                            badge.className = 'battle-status-badge cancelled';
+                            badge.innerHTML = '<i class="fas fa-times-circle mr-1"></i> Dibatalkan';
+                        }
+                        const actionsRow = document.getElementById(`battleActionsRow_${battleId}`);
+                        if (actionsRow) {
+                            actionsRow.innerHTML = '<div style="font-size: 0.8rem; color: #f87171; text-align: center; width: 100%; padding: 6px; background: rgba(239, 68, 68, 0.1); border-radius: 8px;"><i class="fas fa-times-circle mr-1"></i> Tantangan dibatalkan (salah satu pengguna menolak duel).</div>';
+                        }
+                    }
+                    if (typeof fetchNewMessages === 'function') fetchNewMessages();
+                } else {
+                    alert(data.message || 'Gagal memproses tantangan.');
+                }
+            } catch (e) {
+                console.error('Error responding to battle challenge:', e);
+                alert('Terjadi kesalahan saat memproses tantangan: ' + (e.message || e));
+            }
+        }
+
+        function launchWebBattleArena(battleId, rounds) {
+            currentBattleId = battleId;
+            currentBattleRounds = rounds || [];
+            currentRoundIndex = 0;
+            arenaMyTotalScore = 0;
+            arenaCorrectCount = 0;
+            arenaStartTime = Date.now();
+
+            const modal = document.getElementById('webBattleArenaModal');
+            if (!modal) return;
+            modal.style.display = 'flex';
+
+            document.getElementById('arenaQuestionScreen').style.display = 'flex';
+            document.getElementById('arenaOutcomeScreen').style.display = 'none';
+            document.getElementById('arenaMyScore').innerText = '0 XP';
+
+            loadArenaRound(0);
+        }
+
+        function closeWebBattleArena() {
+            if (arenaTimerInterval) clearInterval(arenaTimerInterval);
+            const modal = document.getElementById('webBattleArenaModal');
+            if (modal) modal.style.display = 'none';
+            fetchNewMessages();
+        }
+
+        function loadArenaRound(idx) {
+            if (!currentBattleRounds || idx >= currentBattleRounds.length) {
+                finishWebBattle();
+                return;
+            }
+
+            currentRoundIndex = idx;
+            arenaSelectedOption = null;
+            currentRoundTimeLeft = 6.0;
+
+            const round = currentBattleRounds[idx];
+            document.getElementById('arenaRoundTitle').innerText = `Ronde ${idx + 1} dari ${currentBattleRounds.length}`;
+            document.getElementById('arenaCategoryPill').innerText = round.category || 'Kuis 1v1';
+            document.getElementById('arenaQuestionText').innerText = round.question || '';
+            document.getElementById('arenaFeedbackBanner').style.display = 'none';
+
+            // Options list
+            const optionsList = document.getElementById('arenaOptionsList');
+            const opts = round.options || [];
+            optionsList.innerHTML = opts.map((opt, oIdx) => `
+                <button type="button" class="arena-opt-btn" id="arenaOptBtn_${oIdx}" onclick="selectArenaOption(${oIdx})">
+                    <span>${escapeHtml(opt)}</span>
+                    <i class="far fa-circle" id="arenaOptIcon_${oIdx}"></i>
+                </button>
+            `).join('');
+
+            // Start 6.0 second timer (100ms interval)
+            const timerFill = document.getElementById('arenaTimerBar');
+            const timerText = document.getElementById('arenaTimerText');
+            timerFill.style.width = '100%';
+            timerFill.style.backgroundColor = '#2fd8a0';
+
+            if (arenaTimerInterval) clearInterval(arenaTimerInterval);
+            arenaTimerInterval = setInterval(() => {
+                currentRoundTimeLeft -= 0.1;
+                if (currentRoundTimeLeft <= 0.05) {
+                    clearInterval(arenaTimerInterval);
+                    handleArenaTimeout();
+                } else {
+                    const ratio = Math.max(0, currentRoundTimeLeft / 6.0);
+                    timerFill.style.width = `${ratio * 100}%`;
+                    if (ratio < 0.3) {
+                        timerFill.style.backgroundColor = '#ef4444';
+                    } else if (ratio < 0.6) {
+                        timerFill.style.backgroundColor = '#f59e0b';
+                    }
+                    timerText.innerHTML = `<i class="fas fa-stopwatch"></i> ${currentRoundTimeLeft.toFixed(1)} detik tersisa`;
+                }
+            }, 100);
+        }
+
+        function selectArenaOption(chosenIdx) {
+            if (arenaSelectedOption !== null) return;
+            if (arenaTimerInterval) clearInterval(arenaTimerInterval);
+
+            arenaSelectedOption = chosenIdx;
+            const round = currentBattleRounds[currentRoundIndex];
+            const isCorrect = (chosenIdx === round.correct_option);
+
+            // Scoring formula: "penilaian dilihat dari xp terbanyak dan waktu tercepat"
+            let earnedXp = 0;
+            if (isCorrect) {
+                const speedBonusRatio = Math.max(0, currentRoundTimeLeft / 6.0);
+                earnedXp = 100 + Math.round(100 * speedBonusRatio); // Range 100..200 XP
+                arenaMyTotalScore += earnedXp;
+                arenaCorrectCount++;
+            }
+
+            document.getElementById('arenaMyScore').innerText = `${arenaMyTotalScore} XP`;
+
+            // Highlight chosen & correct options
+            const chosenBtn = document.getElementById(`arenaOptBtn_${chosenIdx}`);
+            const chosenIcon = document.getElementById(`arenaOptIcon_${chosenIdx}`);
+            if (isCorrect) {
+                if (chosenBtn) chosenBtn.className = 'arena-opt-btn correct';
+                if (chosenIcon) chosenIcon.className = 'fas fa-check-circle text-mint';
+            } else {
+                if (chosenBtn) chosenBtn.className = 'arena-opt-btn wrong';
+                if (chosenIcon) chosenIcon.className = 'fas fa-times-circle text-danger';
+                const correctBtn = document.getElementById(`arenaOptBtn_${round.correct_option}`);
+                const correctIcon = document.getElementById(`arenaOptIcon_${round.correct_option}`);
+                if (correctBtn) correctBtn.className = 'arena-opt-btn correct';
+                if (correctIcon) correctIcon.className = 'fas fa-check-circle text-mint';
+            }
+
+            // Disable all option buttons
+            const allBtns = document.querySelectorAll('.arena-opt-btn');
+            allBtns.forEach(b => b.disabled = true);
+
+            // Show explanation feedback
+            const banner = document.getElementById('arenaFeedbackBanner');
+            const title = document.getElementById('arenaFeedbackTitle');
+            const text = document.getElementById('arenaFeedbackText');
+            banner.style.display = 'block';
+            if (isCorrect) {
+                banner.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+                title.style.color = '#34d399';
+                title.innerHTML = `✓ BENAR! (+${earnedXp} XP • Kecepatan: ${(6.0 - currentRoundTimeLeft).toFixed(1)}s)`;
+            } else {
+                banner.style.borderColor = 'rgba(239, 68, 68, 0.4)';
+                title.style.color = '#f87171';
+                title.innerHTML = `✕ KURANG TEPAT (+0 XP)`;
+            }
+            text.innerText = round.explanation || '';
+
+            // Transition to next round after 1.8s
+            setTimeout(() => {
+                loadArenaRound(currentRoundIndex + 1);
+            }, 1800);
+        }
+
+        function handleArenaTimeout() {
+            if (arenaSelectedOption !== null) return;
+            arenaSelectedOption = -1;
+
+            const round = currentBattleRounds[currentRoundIndex];
+            const correctBtn = document.getElementById(`arenaOptBtn_${round.correct_option}`);
+            const correctIcon = document.getElementById(`arenaOptIcon_${round.correct_option}`);
+            if (correctBtn) correctBtn.className = 'arena-opt-btn correct';
+            if (correctIcon) correctIcon.className = 'fas fa-check-circle text-mint';
+
+            const allBtns = document.querySelectorAll('.arena-opt-btn');
+            allBtns.forEach(b => b.disabled = true);
+
+            const banner = document.getElementById('arenaFeedbackBanner');
+            const title = document.getElementById('arenaFeedbackTitle');
+            const text = document.getElementById('arenaFeedbackText');
+            banner.style.display = 'block';
+            banner.style.borderColor = 'rgba(239, 68, 68, 0.4)';
+            title.style.color = '#f87171';
+            title.innerHTML = `⏱️ WAKTU HABIS! (+0 XP)`;
+            text.innerText = round.explanation || '';
+
+            setTimeout(() => {
+                loadArenaRound(currentRoundIndex + 1);
+            }, 1800);
+        }
+
+        async function finishWebBattle() {
+            arenaTotalDurationMs = Date.now() - arenaStartTime;
+
+            document.getElementById('arenaQuestionScreen').style.display = 'none';
+            document.getElementById('arenaOutcomeScreen').style.display = 'flex';
+            document.getElementById('arenaFinalMyScore').innerText = `${arenaMyTotalScore} XP`;
+
+            try {
+                const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || (typeof csrfToken !== 'undefined' ? csrfToken : '');
+                const res = await fetch(`/chat/${activeConversationId}/swapbot/battle/${currentBattleId}/submit`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': token
+                    },
+                    body: JSON.stringify({
+                        score: arenaMyTotalScore,
+                        time_taken_ms: arenaTotalDurationMs,
+                        correct_count: arenaCorrectCount,
+                        total_rounds: currentBattleRounds.length
+                    })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    if (data.is_winner) {
+                        document.getElementById('arenaOutcomeTitle').innerText = 'KAMU MENANG! 🎉';
+                        document.getElementById('arenaOutcomeSubtitle').innerText = `Skor tertinggi (${arenaMyTotalScore} XP) dengan waktu respon kilat!`;
+                        document.getElementById('arenaFinalBonusXp').innerText = `+${data.xp_earned || 150} XP`;
+                    } else {
+                        document.getElementById('arenaOutcomeTitle').innerText = 'PERMAINAN SELESAI! ⚡';
+                        document.getElementById('arenaOutcomeSubtitle').innerText = `Skor kamu: ${arenaMyTotalScore} XP. Lawan: ${data.opponent_score} XP.`;
+                        document.getElementById('arenaFinalBonusXp').innerText = `+${data.xp_earned || 50} XP`;
+                    }
+                }
+            } catch (e) {
+                console.error('Error submitting battle score:', e);
+            }
+        }
+
+        function toggleAiFilterMenu(e) {
+            if (e) e.stopPropagation();
+            const dd = document.getElementById('aiFilterDropdown');
+            if (!dd) return;
+            const isVisible = dd.style.display === 'block';
+            dd.style.display = isVisible ? 'none' : 'block';
+        }
+
+        document.addEventListener('click', function(e) {
+            const dd = document.getElementById('aiFilterDropdown');
+            const btn = document.getElementById('btnAiFilterMenu');
+            if (dd && dd.style.display === 'block') {
+                if (!dd.contains(e.target) && !btn.contains(e.target)) {
+                    dd.style.display = 'none';
+                }
+            }
+        });
+
+        function triggerWebAiAction(action) {
+            const input = document.getElementById('chatBodyInput');
+            const form = document.getElementById('chatSendForm');
+            const dd = document.getElementById('aiFilterDropdown');
+            if (dd) dd.style.display = 'none';
+            if (!input) return;
+
+            if (action === 'ask') {
+                input.value = '@ai ';
+                input.focus();
+            } else if (action === 'schedule') {
+                input.value = '@ai tolong buatkan jadwal sesi swap belajar';
+                if (form) form.requestSubmit ? form.requestSubmit() : form.submit();
+            } else if (action === 'summary') {
+                input.value = '@ai tolong rangkum poin materi yang telah kita pelajari';
+                if (form) form.requestSubmit ? form.requestSubmit() : form.submit();
+            } else if (action === 'quiz') {
+                input.value = '@ai berikan kuis tantangan latihan untuk materi ini';
+                if (form) form.requestSubmit ? form.requestSubmit() : form.submit();
+            } else if (action === 'tips') {
+                input.value = '@ai berikan tips dan rumus penting seputar keahlian ini';
+                if (form) form.requestSubmit ? form.requestSubmit() : form.submit();
             }
         }
 

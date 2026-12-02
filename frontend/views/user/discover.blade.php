@@ -1101,13 +1101,13 @@
                                             <span>Menunggu Konfirmasi</span>
                                         </button>
                                     @else
-                                        <a href="{{ route('swaps') }}" class="btn-swap-req btn-swap-incoming" title="Mitra ini mengajak swap skill, klik untuk merespon">
+                                        <a href="{{ route('user.chat') }}" class="btn-swap-req btn-swap-incoming" title="Mitra ini mengajak swap skill, klik untuk merespon">
                                             <i class="fas fa-envelope-open-text"></i>
                                             <span>Permintaan Masuk</span>
                                         </a>
                                     @endif
                                 @elseif(in_array($u->swap_info['status'], ['accepted', 'ongoing']))
-                                    <a href="{{ route('swaps') }}" class="btn-swap-req btn-swap-active" title="Sesi barter aktif, klik untuk membuka obrolan">
+                                    <a href="{{ route('user.chat') }}" class="btn-swap-req btn-swap-active" title="Sesi barter aktif, klik untuk membuka obrolan">
                                         <i class="fas fa-comments"></i>
                                         <span>Swap Aktif</span>
                                     </a>

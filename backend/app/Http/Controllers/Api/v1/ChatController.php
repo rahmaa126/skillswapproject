@@ -5,8 +5,11 @@ namespace App\Http\Controllers\Api\v1;
 use App\Http\Controllers\Controller;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\User;
+use App\Services\SwapBotService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class ChatController extends Controller
 {
@@ -22,7 +25,7 @@ class ChatController extends Controller
             ->with([
                 'userOne',
                 'userTwo',
-                'messages' => fn ($q) => $q->latest()->limit(1),
+                'latestMessage',
             ])
             ->withCount([
                 'messages as unread_count' => fn ($q) => $q->where('sender_id', '!=', $userId)->whereNull('read_at'),
@@ -90,7 +93,7 @@ class ChatController extends Controller
 
         $partnerInfo = null;
         if ($request->filled('partner_id')) {
-            $partner = \App\Models\User::find($request->input('partner_id'));
+            $partner = User::find($request->input('partner_id'));
             if ($partner) {
                 $partnerInfo = [
                     'id' => $partner->id,
@@ -224,7 +227,7 @@ class ChatController extends Controller
 
         // Auto-Trigger SwapBot AI Facilitator Evaluation
         try {
-            $swapBotService = app(\App\Services\SwapBotService::class);
+            $swapBotService = app(SwapBotService::class);
             $botResult = $swapBotService->evaluate($conversation);
             if (! empty($botResult['should_send_message']) || ! empty($botResult['should_speak'])) {
                 $botSenderId = ($conversation->user_two_id === $userId ? $conversation->user_one_id : $conversation->user_two_id);
@@ -243,7 +246,7 @@ class ChatController extends Controller
                 $conversation->update(['last_message_at' => now()]);
             }
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('SwapBot auto-eval notice in API: '.$e->getMessage());
+            Log::warning('SwapBot auto-eval notice in API: '.$e->getMessage());
         }
 
         return response()->json([

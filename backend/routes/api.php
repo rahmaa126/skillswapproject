@@ -87,11 +87,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/conversations/{id}/swapbot/notes', [SwapBotController::class, 'getNotes']);
         Route::post('/conversations/{id}/swapbot/sync-schedule', [SwapBotController::class, 'syncSchedule']);
         Route::post('/conversations/{id}/swapbot/complete-and-rate', [SwapBotController::class, 'completeAndRate']);
+        Route::post('/conversations/{id}/swapbot/battle/{battleId}/respond', [SwapBotController::class, 'respondBattle']);
+        Route::get('/conversations/{id}/swapbot/battle/{battleId}/status', [SwapBotController::class, 'getBattleStatus']);
+        Route::post('/conversations/{id}/swapbot/battle/{battleId}/submit', [SwapBotController::class, 'submitBattleScore']);
     });
-
-    // Public / Dev Fallback for SwapBot AI Facilitator
-    Route::post('/conversations/{id}/swapbot/evaluate', [SwapBotController::class, 'evaluate']);
-    Route::get('/conversations/{id}/swapbot/notes', [SwapBotController::class, 'getNotes']);
-    Route::post('/conversations/{id}/swapbot/sync-schedule', [SwapBotController::class, 'syncSchedule']);
-    Route::post('/conversations/{id}/swapbot/complete-and-rate', [SwapBotController::class, 'completeAndRate']);
 });

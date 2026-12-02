@@ -96,6 +96,9 @@ export default function ExploreScreen() {
 
   // Check swap proposal status for partner
   const getSwapStatusForPartner = (partnerId, partnerObj) => {
+    const pId = Number(partnerId);
+    const myId = Number(user?.id);
+
     // 1. Direct partnerObj swap_info from backend if present
     if (partnerObj?.swap_info) {
       return {
@@ -105,25 +108,26 @@ export default function ExploreScreen() {
     }
 
     // 2. Local pending proposal in mobileAppState
-    const localPending = (mobileAppState.pendingSwapRequests || []).find(
-      (r) =>
-        (r.toUserId === partnerId || r.partnerId === partnerId || r.to_user_id === partnerId) &&
-        r.status === 'pending'
-    );
+    const localPending = (mobileAppState.pendingSwapRequests || []).find((r) => {
+      const targetId = Number(r.toUserId || r.partnerId || r.to_user_id || r.target_id);
+      return targetId === pId && r.status === 'pending';
+    });
     if (localPending) {
       return { status: 'pending', isRequester: true };
     }
 
     // 3. User swaps list from backend
     const match = (userSwaps || []).find((s) => {
-      const isReq = s.requester_id === user.id && s.partner_id === partnerId;
-      const isPart = s.partner_id === user.id && s.requester_id === partnerId;
+      const sReq = Number(s.requester_id);
+      const sPart = Number(s.partner_id);
+      const isReq = sReq === myId && sPart === pId;
+      const isPart = sPart === myId && sReq === pId;
       return (isReq || isPart) && ['pending', 'accepted', 'ongoing'].includes(s.status);
     });
     if (match) {
       return {
         status: match.status,
-        isRequester: match.requester_id === user.id,
+        isRequester: Number(match.requester_id) === myId,
       };
     }
 
@@ -470,6 +474,21 @@ export default function ExploreScreen() {
       },
     ]);
 
+    setApiUsers((prev) =>
+      prev.map((u) => {
+        if (Number(u.id) === Number(selectedPartnerForSwap.id)) {
+          return {
+            ...u,
+            swap_info: {
+              status: 'pending',
+              is_requester: true,
+            },
+          };
+        }
+        return u;
+      })
+    );
+
     setIsSubmittingProposal(false);
     setSelectedPartnerForSwap(null);
     setSwapNote('');
@@ -500,13 +519,11 @@ export default function ExploreScreen() {
         </View>
 
         {/* Sleek Search Bar */}
-        <TouchableOpacity
+        <View
           style={[
             styles.searchBar,
             isSearchFocused && styles.searchBarFocused,
           ]}
-          activeOpacity={1}
-          onPress={() => searchInputRef.current?.focus()}
         >
           <Ionicons
             name="search-outline"
@@ -536,7 +553,7 @@ export default function ExploreScreen() {
               <Ionicons name="close-circle" size={18} color="#94a3b8" />
             </TouchableOpacity>
           )}
-        </TouchableOpacity>
+        </View>
 
         {/* Filter Kategori (Dropdown Vertikal - Mirip Profil) */}
         <View style={styles.categoryDropdownWrapper}>

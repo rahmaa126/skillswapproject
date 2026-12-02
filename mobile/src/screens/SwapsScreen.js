@@ -10,11 +10,11 @@ import {
   Image,
   Alert,
   Modal,
-  SafeAreaView,
   Platform,
   KeyboardAvoidingView,
   Keyboard,
   ActivityIndicator,
+  AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -32,15 +32,26 @@ import SwapBotMessageItem, { SwapBotNotesModal } from '../components/SwapBotCard
 // Format timestamp dynamically in real time
 function formatRealtime(dateString) {
   if (!dateString) return 'Baru saja';
-  const date = new Date(dateString);
+  let date;
+  if (typeof dateString === 'string') {
+    if (!dateString.endsWith('Z') && !dateString.includes('+')) {
+      date = new Date(dateString.replace(' ', 'T') + 'Z');
+    } else {
+      date = new Date(dateString);
+    }
+  } else {
+    date = new Date(dateString);
+  }
   if (isNaN(date.getTime())) return dateString;
   const now = new Date();
-  const diffSec = Math.floor((now.getTime() - date.getTime()) / 1000);
-  if (diffSec < 45) return 'Baru saja';
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} mnt lalu`;
   const isToday = now.toDateString() === date.toDateString();
-  const timeStr = date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  const timeStr = date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace(':', '.');
   if (isToday) return timeStr;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (yesterday.toDateString() === date.toDateString()) {
+    return `Kemarin ${timeStr}`;
+  }
   return `${date.getDate()}/${date.getMonth() + 1} ${timeStr}`;
 }
 
@@ -101,6 +112,21 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
   const [showBotNotes, setShowBotNotes] = useState(false);
   const [botNotes, setBotNotes] = useState([]);
   const [loadingBotNotes, setLoadingBotNotes] = useState(false);
+  const [isAiMenuVisible, setIsAiMenuVisible] = useState(false);
+
+  // 1v1 Battle Arena in Chat State
+  const [isBattleArenaOpen, setIsBattleArenaOpen] = useState(false);
+  const [activeBattleId, setActiveBattleId] = useState(null);
+  const [battleRounds, setBattleRounds] = useState([]);
+  const [currentRoundIdx, setCurrentRoundIdx] = useState(0);
+  const [battleTimeLeft, setBattleTimeLeft] = useState(6.0);
+  const [battleMyScore, setBattleMyScore] = useState(0);
+  const [battleSelectedOption, setBattleSelectedOption] = useState(null);
+  const [battleFeedback, setBattleFeedback] = useState(null);
+  const [battleIsFinished, setBattleIsFinished] = useState(false);
+  const [battleOutcome, setBattleOutcome] = useState(null);
+  const battleTimerRef = useRef(null);
+  const battleStartTimeRef = useRef(0);
 
   const handleOpenSwapBotNotes = async () => {
     if (!selectedConversation) return;
@@ -126,6 +152,13 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
   const [realConversations, setRealConversations] = useState([]);
   const [pendingIncomingSwaps, setPendingIncomingSwaps] = useState([]);
   const [realSwaps, setRealSwaps] = useState([]);
+  const [partnerPresence, setPartnerPresence] = useState({
+    is_online: false,
+    last_seen_at: null,
+    last_seen_formatted: 'Terakhir terlihat beberapa saat lalu',
+  });
+  const [incomingChatBanner, setIncomingChatBanner] = useState(null);
+  const incomingBannerTimerRef = useRef(null);
 
   const handlePromptRating = (botMessage) => {
     if (!selectedConversation) return;
@@ -196,6 +229,13 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
     if (!convId) return;
     try {
       const res = await apiService.getMessages(convId);
+      if (res && res.partner) {
+        setPartnerPresence({
+          is_online: !!res.partner.is_online,
+          last_seen_at: res.partner.last_seen_at,
+          last_seen_formatted: res.partner.last_seen_formatted || 'Offline',
+        });
+      }
       if (res && Array.isArray(res)) {
         const formatted = res.map((m) => {
           const isMe = m.sender_id === user.id;
@@ -220,6 +260,12 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
 
           if (isSwapBot) {
             parsedText = att?.message || att?.chat_message || (typeof m.body === 'string' && !m.body.trim().startsWith('{') ? m.body : '');
+            if (!parsedText) {
+              if (att?.action_triggered === 'AI_BATTLE_CHALLENGE') parsedText = '⚔️ Tantangan Battle 1v1';
+              else if (att?.action_triggered === 'AI_SUMMARY_NOTE' || att?.action_triggered === 'SESSION_COMPLETION') parsedText = '📝 Rangkuman Materi Sesi';
+              else if (att?.action_triggered === 'SMART_SCHEDULING') parsedText = '📅 Jadwal Sesi Belajar';
+              else parsedText = '🤖 SwapBot AI Facilitator';
+            }
           } else if (m.type === 'image' && att && att.url) {
             imageUri = resolveMediaUrl(att.url);
             parsedText = att.caption || att.name || 'Lampiran Foto';
@@ -257,6 +303,8 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
             duration,
             durationText,
             durationFormatted,
+            read_at: m.read_at,
+            is_read: !!m.read_at,
             time: formatRealtime(m.created_at),
             rawDate: m.created_at,
           };
@@ -268,6 +316,18 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
           (lastMsg && lastMsg.id !== lastMsgIdRef.current);
 
         if (hasNewMessage || !isSilent) {
+          // Trigger in-app notification banner for incoming message from partner
+          if (hasNewMessage && lastMsg && lastMsg.senderId !== user.id && lastMsgCountRef.current > 0) {
+            setIncomingChatBanner({
+              sender: lastMsg.sender || selectedConversation?.name || 'Partner',
+              text: lastMsg.text || 'Mengirim pesan baru',
+            });
+            if (incomingBannerTimerRef.current) clearTimeout(incomingBannerTimerRef.current);
+            incomingBannerTimerRef.current = setTimeout(() => {
+              setIncomingChatBanner(null);
+            }, 4500);
+          }
+
           lastMsgCountRef.current = formatted.length;
           lastMsgIdRef.current = lastMsg ? lastMsg.id : null;
           setMessages(formatted);
@@ -298,6 +358,30 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
     }
   };
 
+  // Real-time Chat Heartbeat & Offline Presence Management for Mobile
+  useEffect(() => {
+    const partnerId = selectedConversation?.userId || selectedConversation?.partner?.id || null;
+    apiService.sendChatHeartbeat(partnerId);
+
+    const hbTimer = setInterval(() => {
+      apiService.sendChatHeartbeat(partnerId);
+    }, 15000);
+
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        apiService.sendChatHeartbeat(partnerId);
+      } else if (nextState === 'background' || nextState === 'inactive') {
+        apiService.sendChatOffline();
+      }
+    });
+
+    return () => {
+      clearInterval(hbTimer);
+      subscription.remove();
+      apiService.sendChatOffline();
+    };
+  }, [selectedConversation?.id, user?.id]);
+
   // Real-time bidirectional polling: polls backend every 1.0s while chat room is open
   useEffect(() => {
     if (!selectedConversation) return;
@@ -325,21 +409,43 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
       if (convsRes && Array.isArray(convsRes)) {
         const formatted = convsRes.map((c) => {
           const partner = c.user_one_id === user.id ? c.user_two : c.user_one;
-          const lastMsg = c.messages?.[0];
+          const lastMsg = c.latest_message || c.messages?.[0];
           let lastText = 'Mulai obrolan baru';
           if (lastMsg) {
-            if (lastMsg.type === 'text') lastText = lastMsg.body;
-            else if (lastMsg.type === 'image') lastText = '📷 Foto';
-            else if (lastMsg.type === 'audio') lastText = '🎤 Pesan Suara';
-            else if (lastMsg.type === 'document') lastText = '📄 Dokumen';
-            else if (lastMsg.type === 'video_call') lastText = '📹 Panggilan Video';
-            else if (lastMsg.type === 'swapbot') lastText = '🤖 SwapBot AI';
+            if (lastMsg.snippet) {
+              lastText = lastMsg.snippet;
+            } else if (lastMsg.type === 'image') {
+              lastText = '📷 Foto';
+            } else if (lastMsg.type === 'audio' || lastMsg.type === 'voice') {
+              lastText = '🎤 Pesan Suara';
+            } else if (lastMsg.type === 'document' || lastMsg.type === 'file') {
+              lastText = '📄 Dokumen';
+            } else if (lastMsg.type === 'video_call') {
+              lastText = '📹 Panggilan Video';
+            } else if (lastMsg.type === 'swapbot') {
+              lastText = '🤖 SwapBot AI';
+            } else if (typeof lastMsg.body === 'string' && lastMsg.body.trim().startsWith('{')) {
+              try {
+                const dec = JSON.parse(lastMsg.body);
+                if (dec.action_triggered === 'AI_BATTLE_CHALLENGE') lastText = '⚔️ Tantangan Battle 1v1';
+                else if (dec.call_status === 'missed') lastText = '📞 Panggilan tak terjawab';
+                else if (dec.message) lastText = '🤖 ' + dec.message;
+                else lastText = '🤖 SwapBot AI';
+              } catch (e) {
+                lastText = '🤖 SwapBot AI';
+              }
+            } else {
+              lastText = lastMsg.display_body || lastMsg.body || 'Mulai obrolan baru';
+            }
           }
           return {
             id: c.id,
             partner: partner || activePartner,
             lastMessage: lastText,
             time: formatRealtime(lastMsg?.created_at || c.last_message_at),
+            unread_count: c.unread_count || 0,
+            is_online: partner?.is_online_status || partner?.is_online || false,
+            last_seen_formatted: partner?.last_seen_formatted || '',
           };
         });
         setRealConversations(formatted);
@@ -600,6 +706,207 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
       }
     } catch (e) {
       console.warn('API send message error:', e);
+    }
+  };
+
+  const handleSelectAiAction = async (action) => {
+    setIsAiMenuVisible(false);
+    let promptText = '';
+    if (action === 'ask') {
+      setInputMessage('@ai ');
+      setTimeout(() => {
+        inputRef.current?.focus();
+      }, 200);
+      return;
+    } else if (action === 'schedule') {
+      promptText = '@ai tolong buatkan jadwal sesi swap belajar';
+    } else if (action === 'summary') {
+      promptText = '@ai tolong rangkum poin materi yang telah kita pelajari';
+    } else if (action === 'quiz') {
+      promptText = '@ai berikan kuis tantangan latihan untuk materi ini';
+    } else if (action === 'tips') {
+      promptText = '@ai berikan tips dan rumus penting seputar keahlian ini';
+    }
+
+    if (promptText) {
+      const convId = selectedConversation?.id || 7;
+      const tempMsg = {
+        id: Date.now(),
+        senderId: user.id,
+        sender: user.name,
+        type: 'text',
+        text: promptText,
+        time: 'Baru saja',
+      };
+      setMessages((prev) => [...prev, tempMsg]);
+      setTimeout(() => {
+        flatListRef.current?.scrollToEnd({ animated: true });
+      }, 50);
+
+      try {
+        const res = await apiService.sendMessage(convId, promptText, 'text');
+        if (res && (res.ok || res.data)) {
+          await fetchRealMessages(convId, false);
+          fetchConversationsList();
+        }
+      } catch (e) {
+        console.warn('API send AI action message error:', e);
+      }
+    }
+  };
+
+  // =========================================================================
+  // 1V1 AI BATTLE CHALLENGE & ARENA HANDLERS
+  // =========================================================================
+  const handleRespondBattle = async (battleId, action) => {
+    if (!selectedConversation) return;
+    try {
+      const res = await apiService.respondBattleChallenge(selectedConversation.id, battleId, action);
+      if (res && (res.ok || res.status === 'success' || res.battle_status === 'active' || res.battle_status === 'cancelled')) {
+        if (action === 'accept') {
+          const rounds = res.rounds || (res.battle?.rounds?.map(r => ({
+            round_no: r.round_no,
+            question_id: r.question_id,
+            category: r.question?.skill?.name || 'Kuis 1v1',
+            question: r.question?.question || '',
+            options: Array.isArray(r.question?.options) ? r.question.options : JSON.parse(r.question?.options || '[]'),
+            correct_option: r.question?.correct_option || 0,
+            explanation: r.question?.explanation || '',
+            time_limit_seconds: r.time_limit_seconds || 6,
+            points: r.question?.points || 100
+          }))) || [];
+          handleLaunchBattleArena(battleId, { rounds });
+        } else {
+          Alert.alert('Tantangan Dibatalkan', 'Kamu telah menolak tantangan duel 1v1.');
+        }
+        await fetchRealMessages(selectedConversation.id, false);
+      } else {
+        Alert.alert('Perhatian', res?.message || 'Gagal memproses tantangan.');
+      }
+    } catch (e) {
+      console.warn('Error responding to battle:', e);
+      Alert.alert('Perhatian', 'Gagal memproses tantangan duel.');
+    }
+  };
+
+  const handleLaunchBattleArena = (battleId, payload) => {
+    const rounds = payload?.rounds || [];
+    if (!rounds.length) {
+      if (onNavigate) {
+        onNavigate('battle');
+      }
+      return;
+    }
+    setActiveBattleId(battleId);
+    setBattleRounds(rounds);
+    setCurrentRoundIdx(0);
+    setBattleMyScore(0);
+    setBattleSelectedOption(null);
+    setBattleFeedback(null);
+    setBattleIsFinished(false);
+    setBattleOutcome(null);
+    setBattleTimeLeft(6.0);
+    battleStartTimeRef.current = Date.now();
+    setIsBattleArenaOpen(true);
+    startMobileArenaTimer();
+  };
+
+  const startMobileArenaTimer = () => {
+    if (battleTimerRef.current) clearInterval(battleTimerRef.current);
+    setBattleTimeLeft(6.0);
+    battleTimerRef.current = setInterval(() => {
+      setBattleTimeLeft((prev) => {
+        if (prev <= 0.15) {
+          clearInterval(battleTimerRef.current);
+          handleMobileArenaTimeout();
+          return 0;
+        }
+        return Math.round((prev - 0.1) * 10) / 10;
+      });
+    }, 100);
+  };
+
+  const handleSelectMobileOption = (idx) => {
+    if (battleSelectedOption !== null || battleFeedback !== null) return;
+    if (battleTimerRef.current) clearInterval(battleTimerRef.current);
+
+    setBattleSelectedOption(idx);
+    const round = battleRounds[currentRoundIdx];
+    const isCorrect = (idx === round?.correct_option);
+
+    let earnedPoints = 0;
+    if (isCorrect) {
+      const ratio = Math.max(0, battleTimeLeft / 6.0);
+      earnedPoints = 100 + Math.round(100 * ratio); // 100..200 XP
+      setBattleMyScore((prev) => prev + earnedPoints);
+    }
+
+    setBattleFeedback({
+      isCorrect,
+      earnedPoints,
+      explanation: round?.explanation || '',
+    });
+
+    setTimeout(() => {
+      goToNextMobileRound();
+    }, 1800);
+  };
+
+  const handleMobileArenaTimeout = () => {
+    if (battleSelectedOption !== null) return;
+    setBattleSelectedOption(-1);
+    const round = battleRounds[currentRoundIdx];
+    setBattleFeedback({
+      isCorrect: false,
+      earnedPoints: 0,
+      explanation: round?.explanation || 'Waktu 6.0 detik habis!',
+    });
+
+    setTimeout(() => {
+      goToNextMobileRound();
+    }, 1800);
+  };
+
+  const goToNextMobileRound = () => {
+    setBattleSelectedOption(null);
+    setBattleFeedback(null);
+    if (currentRoundIdx + 1 < battleRounds.length) {
+      setCurrentRoundIdx((prev) => prev + 1);
+      startMobileArenaTimer();
+    } else {
+      finishMobileBattle();
+    }
+  };
+
+  const finishMobileBattle = async () => {
+    if (battleTimerRef.current) clearInterval(battleTimerRef.current);
+    const totalDurationMs = Date.now() - battleStartTimeRef.current;
+    setBattleIsFinished(true);
+
+    if (selectedConversation && activeBattleId) {
+      try {
+        const res = await apiService.submitBattleScore(
+          selectedConversation.id,
+          activeBattleId,
+          battleMyScore,
+          totalDurationMs,
+          0,
+          battleRounds.length
+        );
+        if (res && res.status === 'success') {
+          setBattleOutcome(res);
+        }
+      } catch (e) {
+        console.warn('Error submitting mobile battle score:', e);
+      }
+    }
+  };
+
+  const closeMobileBattleArena = () => {
+    if (battleTimerRef.current) clearInterval(battleTimerRef.current);
+    setIsBattleArenaOpen(false);
+    if (selectedConversation) {
+      fetchRealMessages(selectedConversation.id, false);
     }
   };
 
@@ -867,6 +1174,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
         <SwapBotMessageItem
           message={m}
           conversationId={selectedConversation?.id}
+          currentUserId={user?.id}
           onOpenRating={() => handlePromptRating(m)}
           onNavigateBattle={(topic) => {
             if (onNavigate) {
@@ -875,6 +1183,8 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
               Alert.alert('Skill Battle 1v1', `Mulai battle untuk topik ${topic}!`);
             }
           }}
+          onRespondBattle={handleRespondBattle}
+          onLaunchBattle={handleLaunchBattleArena}
         />
       );
     }
@@ -998,7 +1308,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
             <Ionicons
               name="checkmark-done"
               size={15}
-              color="#53bdeb"
+              color={m.read_at || m.is_read ? '#53bdeb' : '#94a3b8'}
               style={{ marginLeft: 4 }}
             />
           )}
@@ -1009,6 +1319,30 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
 
   return (
     <View style={styles.container}>
+      {/* Real-time Incoming Chat Banner Toast Notification */}
+      {incomingChatBanner ? (
+        <View style={styles.incomingChatToastBanner}>
+          <View style={styles.incomingToastIcon}>
+            <Ionicons name="chatbubble-ellipses" size={18} color="#2fd8a0" />
+          </View>
+          <View style={{ flex: 1, marginLeft: 9 }}>
+            <Text style={styles.incomingToastSender} numberOfLines={1}>
+              {incomingChatBanner.sender}
+            </Text>
+            <Text style={styles.incomingToastText} numberOfLines={1}>
+              {incomingChatBanner.text}
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => setIncomingChatBanner(null)}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            style={{ padding: 4 }}
+          >
+            <Ionicons name="close" size={16} color="#8e8bb3" />
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
       {/* =========================================================================
           VIEW 1: INBOX LIST / MESSAGES & EXCHANGES (PARITY WITH WEB)
          ========================================================================= */}
@@ -1209,7 +1543,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
                       source={{ uri: conv.partner.avatar }}
                       style={styles.convAvatar}
                     />
-                    <View style={styles.connOnlineDot} />
+                    {conv.is_online ? <View style={styles.connOnlineDot} /> : null}
                   </View>
 
                   <View style={styles.convInfo}>
@@ -1217,9 +1551,16 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
                       <Text style={styles.convName}>{conv.partner.name}</Text>
                       <Text style={styles.convTime}>{conv.time}</Text>
                     </View>
-                    <Text style={styles.convSnippet} numberOfLines={1}>
-                      {conv.lastMessage}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Text style={[styles.convSnippet, { flex: 1, marginRight: 8 }]} numberOfLines={1}>
+                        {conv.lastMessage}
+                      </Text>
+                      {conv.unread_count > 0 ? (
+                        <View style={styles.unreadBadge}>
+                          <Text style={styles.unreadBadgeText}>{conv.unread_count}</Text>
+                        </View>
+                      ) : null}
+                    </View>
                   </View>
                 </TouchableOpacity>
               ))
@@ -1304,15 +1645,28 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
                   source={{ uri: selectedConversation.avatar }}
                   style={styles.partnerAvatar}
                 />
-                <View style={styles.connOnlineDot} />
+                {partnerPresence.is_online ? <View style={styles.connOnlineDot} /> : null}
               </View>
               <View style={{ marginLeft: 10, flex: 1 }}>
                 <Text style={styles.partnerNameHeader} numberOfLines={1}>
                   {selectedConversation.name}
                 </Text>
                 <View style={styles.partnerStatusRow}>
-                  <View style={styles.onlineStatusDot} />
-                  <Text style={styles.onlineStatusText}>Online • Terenkripsi end-to-end</Text>
+                  <View
+                    style={[
+                      styles.onlineStatusDot,
+                      { backgroundColor: partnerPresence.is_online ? '#2fd8a0' : '#94a3b8' },
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.onlineStatusText,
+                      { color: partnerPresence.is_online ? '#2fd8a0' : '#94a3b8' },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {partnerPresence.is_online ? 'Online' : partnerPresence.last_seen_formatted}
+                  </Text>
                 </View>
               </View>
             </View>
@@ -1417,16 +1771,26 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
               </View>
             </View>
           ) : (
-            /* Normal Typing Input Bar */
-            <View style={styles.inputBar}>
-              {/* Attachment Button */}
-              <TouchableOpacity
-                style={styles.btnAttachCircle}
-                onPress={handleAttachMedia}
-                activeOpacity={0.75}
-              >
-                <Ionicons name="add" size={24} color="#8696a0" />
-              </TouchableOpacity>
+            <>
+              {/* Normal Typing Input Bar */}
+              <View style={styles.inputBar}>
+                {/* 3-Line Filter/Options AI Menu Button */}
+                <TouchableOpacity
+                  style={styles.btnAiFilterMenu}
+                  onPress={() => setIsAiMenuVisible(true)}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="options-outline" size={21} color="#2fd8a0" />
+                </TouchableOpacity>
+
+                {/* Attachment Button */}
+                <TouchableOpacity
+                  style={styles.btnAttachCircle}
+                  onPress={handleAttachMedia}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="add" size={24} color="#8696a0" />
+                </TouchableOpacity>
 
               {/* TextInput Capsule */}
               <TextInput
@@ -1465,9 +1829,125 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
                 </TouchableOpacity>
               )}
             </View>
-          )}
+          </>
+        )}
         </KeyboardAvoidingView>
       )}
+
+      {/* =========================================================================
+          SWAPBOT AI 3-LINE FILTER MENU MODAL (BOTTOM SHEET)
+         ========================================================================= */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={isAiMenuVisible}
+        onRequestClose={() => setIsAiMenuVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.aiMenuModalOverlay}
+          activeOpacity={1}
+          onPress={() => setIsAiMenuVisible(false)}
+        >
+          <View style={styles.aiMenuSheetCard}>
+            {/* Header */}
+            <View style={styles.aiMenuHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <View style={styles.aiMenuSparkleIcon}>
+                  <Ionicons name="sparkles" size={16} color="#2fd8a0" />
+                </View>
+                <View style={{ marginLeft: 10 }}>
+                  <Text style={styles.aiMenuTitle}>Fitur AI SwapBot</Text>
+                  <Text style={styles.aiMenuSubtitle}>Asisten pintar sesi barter keahlian</Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => setIsAiMenuVisible(false)}
+                style={styles.aiMenuCloseBtn}
+              >
+                <Ionicons name="close" size={20} color="#94a3b8" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Menu Items */}
+            <View style={styles.aiMenuList}>
+              <TouchableOpacity
+                style={styles.aiMenuItem}
+                activeOpacity={0.7}
+                onPress={() => handleSelectAiAction('ask')}
+              >
+                <View style={[styles.aiMenuIconBox, { backgroundColor: 'rgba(47, 216, 160, 0.15)' }]}>
+                  <Ionicons name="chatbubble-ellipses" size={20} color="#2fd8a0" />
+                </View>
+                <View style={styles.aiMenuTextWrap}>
+                  <Text style={styles.aiMenuItemTitle}>Tanya AI (@ai)</Text>
+                  <Text style={styles.aiMenuItemDesc}>Ketik pertanyaan materi bebas ke SwapBot</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color="#64748b" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.aiMenuItem}
+                activeOpacity={0.7}
+                onPress={() => handleSelectAiAction('schedule')}
+              >
+                <View style={[styles.aiMenuIconBox, { backgroundColor: 'rgba(96, 165, 250, 0.15)' }]}>
+                  <Ionicons name="calendar" size={20} color="#60a5fa" />
+                </View>
+                <View style={styles.aiMenuTextWrap}>
+                  <Text style={styles.aiMenuItemTitle}>Buat Jadwal Swap</Text>
+                  <Text style={styles.aiMenuItemDesc}>Sinkronkan waktu & pengingat sesi barter</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color="#64748b" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.aiMenuItem}
+                activeOpacity={0.7}
+                onPress={() => handleSelectAiAction('summary')}
+              >
+                <View style={[styles.aiMenuIconBox, { backgroundColor: 'rgba(255, 92, 122, 0.15)' }]}>
+                  <Ionicons name="document-text" size={20} color="#ff5c7a" />
+                </View>
+                <View style={styles.aiMenuTextWrap}>
+                  <Text style={styles.aiMenuItemTitle}>Rangkum Materi</Text>
+                  <Text style={styles.aiMenuItemDesc}>Ringkas intisari penting diskusi chat</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color="#64748b" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.aiMenuItem}
+                activeOpacity={0.7}
+                onPress={() => handleSelectAiAction('quiz')}
+              >
+                <View style={[styles.aiMenuIconBox, { backgroundColor: 'rgba(251, 191, 36, 0.15)' }]}>
+                  <Ionicons name="flash" size={20} color="#fbbf24" />
+                </View>
+                <View style={styles.aiMenuTextWrap}>
+                  <Text style={styles.aiMenuItemTitle}>Kuis Latihan 1v1</Text>
+                  <Text style={styles.aiMenuItemDesc}>Uji pemahaman materi bareng partner</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color="#64748b" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.aiMenuItem}
+                activeOpacity={0.7}
+                onPress={() => handleSelectAiAction('tips')}
+              >
+                <View style={[styles.aiMenuIconBox, { backgroundColor: 'rgba(56, 189, 248, 0.15)' }]}>
+                  <Ionicons name="bulb" size={20} color="#38bdf8" />
+                </View>
+                <View style={styles.aiMenuTextWrap}>
+                  <Text style={styles.aiMenuItemTitle}>Tips & Rumus Cepat</Text>
+                  <Text style={styles.aiMenuItemDesc}>Formula dan kiat belajar efektif</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       {/* =========================================================================
           INCOMING VIDEO CALL MODAL (REALTIME POPUP WHEN WEB CALLS MOBILE)
@@ -1525,7 +2005,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
         visible={isVideoCallActive}
         onRequestClose={() => handleEndVideoCall()}
       >
-        <SafeAreaView style={styles.webCallModalContainer}>
+        <View style={styles.webCallModalContainer}>
           {/* Top Bar matching web */}
           <View style={styles.webCallHeader}>
             <View style={styles.webCallHeaderLeft}>
@@ -1871,7 +2351,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
               />
             </TouchableOpacity>
           </View>
-        </SafeAreaView>
+        </View>
       </Modal>
 
       {/* SwapBot AI Running Notes Modal Sheet */}
@@ -1952,6 +2432,170 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
               </TouchableOpacity>
             </ScrollView>
           </View>
+        </View>
+      </Modal>
+
+      {/* =========================================================================
+          LIVE 1V1 BATTLE ARENA MODAL IN CHAT (MIXED AI QUESTIONS & SPEED XP)
+         ========================================================================= */}
+      <Modal
+        animationType="slide"
+        visible={isBattleArenaOpen}
+        onRequestClose={closeMobileBattleArena}
+      >
+        <View style={styles.arenaModalContainer}>
+          {/* Top Bar */}
+          <View style={styles.arenaHeader}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <View style={styles.arenaIconBolt}>
+                <Ionicons name="flash" size={16} color="#ec4899" />
+              </View>
+              <View style={{ marginLeft: 8 }}>
+                <Text style={styles.arenaRoundText}>
+                  Ronde {currentRoundIdx + 1} dari {battleRounds.length}
+                </Text>
+                <Text style={styles.arenaCategoryText}>
+                  {battleRounds[currentRoundIdx]?.category || 'Kuis 1v1'}
+                </Text>
+              </View>
+            </View>
+
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={styles.arenaScoreLabel}>SKOR KAMU</Text>
+                <Text style={styles.arenaScoreVal}>{battleMyScore} XP</Text>
+              </View>
+              <TouchableOpacity onPress={closeMobileBattleArena} style={styles.arenaCloseBtn}>
+                <Ionicons name="close" size={20} color="#94a3b8" />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* 6-Second Timer Bar */}
+          <View style={styles.arenaTimerTrack}>
+            <View
+              style={[
+                styles.arenaTimerFill,
+                {
+                  width: `${Math.max(0, (battleTimeLeft / 6.0) * 100)}%`,
+                  backgroundColor: battleTimeLeft < 2.0 ? '#ef4444' : battleTimeLeft < 4.0 ? '#f59e0b' : '#2fd8a0',
+                },
+              ]}
+            />
+          </View>
+
+          {!battleIsFinished ? (
+            /* Active Round Screen */
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.arenaBody}>
+              <View style={styles.arenaTimerRow}>
+                <Ionicons name="stopwatch" size={14} color="#2fd8a0" style={{ marginRight: 4 }} />
+                <Text style={styles.arenaTimerText}>{battleTimeLeft.toFixed(1)} detik tersisa</Text>
+                <Text style={styles.arenaSpeedSub}>• Jawab cepat = Bonus XP!</Text>
+              </View>
+
+              <Text style={styles.arenaQuestionText}>
+                {battleRounds[currentRoundIdx]?.question || 'Memuat soal...'}
+              </Text>
+
+              {/* Options */}
+              <View style={{ gap: 10, marginTop: 12 }}>
+                {(battleRounds[currentRoundIdx]?.options || []).map((opt, oIdx) => {
+                  const isSelected = battleSelectedOption === oIdx;
+                  const isCorrect = oIdx === battleRounds[currentRoundIdx]?.correct_option;
+                  let optStyle = styles.arenaOptBtn;
+                  let textColor = '#e2e8f0';
+
+                  if (battleFeedback !== null) {
+                    if (isCorrect) {
+                      optStyle = [styles.arenaOptBtn, styles.arenaOptBtnCorrect];
+                      textColor = '#34d399';
+                    } else if (isSelected) {
+                      optStyle = [styles.arenaOptBtn, styles.arenaOptBtnWrong];
+                      textColor = '#f87171';
+                    }
+                  }
+
+                  return (
+                    <TouchableOpacity
+                      key={oIdx}
+                      style={optStyle}
+                      activeOpacity={0.8}
+                      onPress={() => handleSelectMobileOption(oIdx)}
+                      disabled={battleSelectedOption !== null}
+                    >
+                      <Text style={[styles.arenaOptText, { color: textColor }]}>{opt}</Text>
+                      {battleFeedback !== null && isCorrect && (
+                        <Ionicons name="checkmark-circle" size={18} color="#34d399" />
+                      )}
+                      {battleFeedback !== null && isSelected && !isCorrect && (
+                        <Ionicons name="close-circle" size={18} color="#f87171" />
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Round Feedback Banner */}
+              {battleFeedback !== null && (
+                <View
+                  style={[
+                    styles.arenaFeedbackBox,
+                    battleFeedback.isCorrect ? styles.arenaFeedbackCorrect : styles.arenaFeedbackWrong,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.arenaFeedbackTitle,
+                      { color: battleFeedback.isCorrect ? '#34d399' : '#f87171' },
+                    ]}
+                  >
+                    {battleFeedback.isCorrect
+                      ? `✓ BENAR! (+${battleFeedback.earnedPoints} XP)`
+                      : '✕ KURANG TEPAT (+0 XP)'}
+                  </Text>
+                  <Text style={styles.arenaFeedbackDesc}>
+                    {battleFeedback.explanation}
+                  </Text>
+                </View>
+              )}
+            </ScrollView>
+          ) : (
+            /* Outcome / Victory Screen */
+            <View style={styles.arenaOutcomeWrap}>
+              <View style={styles.arenaTrophyCircle}>
+                <Ionicons name="trophy" size={36} color="#fbbf24" />
+              </View>
+              <Text style={styles.arenaOutcomeTitle}>
+                {battleOutcome?.is_winner ? 'KAMU MENANG! 🎉' : 'DUEL SELESAI! ⚡'}
+              </Text>
+              <Text style={styles.arenaOutcomeSub}>
+                {battleOutcome?.is_winner
+                  ? 'Skor XP tertinggi & waktu respon tercepat!'
+                  : `Skor kamu: ${battleMyScore} XP • Lawan: ${battleOutcome?.opponent_score || 0} XP`}
+              </Text>
+
+              <View style={styles.arenaOutcomeCardsRow}>
+                <View style={styles.arenaOutcomeCard}>
+                  <Text style={styles.arenaOutcomeCardLabel}>TOTAL SKOR XP</Text>
+                  <Text style={styles.arenaOutcomeCardVal}>{battleMyScore} XP</Text>
+                </View>
+                <View style={styles.arenaOutcomeCard}>
+                  <Text style={styles.arenaOutcomeCardLabel}>BONUS XP</Text>
+                  <Text style={[styles.arenaOutcomeCardVal, { color: '#fbbf24' }]}>
+                    +{battleOutcome?.xp_earned || 150} XP
+                  </Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                style={styles.arenaFinishBtn}
+                onPress={closeMobileBattleArena}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.arenaFinishBtnText}>Kembali ke Chat</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
       </Modal>
     </View>
@@ -2157,6 +2801,57 @@ const styles = StyleSheet.create({
   convSnippet: {
     color: '#8e8bb3',
     fontSize: 12,
+  },
+  unreadBadge: {
+    backgroundColor: '#7c5cff',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 10,
+    minWidth: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unreadBadgeText: {
+    color: '#ffffff',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  incomingChatToastBanner: {
+    position: 'absolute',
+    top: Platform.OS === 'ios' ? 48 : 20,
+    left: 16,
+    right: 16,
+    zIndex: 9999,
+    backgroundColor: '#1b143f',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(124, 92, 255, 0.45)',
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.4,
+    shadowRadius: 10,
+    elevation: 10,
+  },
+  incomingToastIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(47, 216, 160, 0.15)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  incomingToastSender: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  incomingToastText: {
+    color: '#a19ec7',
+    fontSize: 11,
+    marginTop: 1,
   },
 
   // Center Placeholder
@@ -2556,6 +3251,112 @@ const styles = StyleSheet.create({
     color: '#a78bfa',
     fontSize: 11,
     fontWeight: '600',
+  },
+
+  btnAiFilterMenu: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(47, 216, 160, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(47, 216, 160, 0.35)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 6,
+  },
+
+  // SwapBot AI 3-Line Filter Bottom Sheet
+  aiMenuModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    justifyContent: 'flex-end',
+  },
+  aiMenuSheetCard: {
+    backgroundColor: '#130d32',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: 'rgba(124, 92, 255, 0.35)',
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+    shadowColor: '#7c5cff',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 16,
+    elevation: 20,
+  },
+  aiMenuHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+    marginBottom: 8,
+  },
+  aiMenuSparkleIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: 'rgba(47, 216, 160, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  aiMenuTitle: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  aiMenuSubtitle: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontWeight: '400',
+    marginTop: 1,
+  },
+  aiMenuCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  aiMenuList: {
+    gap: 8,
+    marginTop: 6,
+  },
+  aiMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 14,
+    padding: 12,
+  },
+  aiMenuIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  aiMenuTextWrap: {
+    flex: 1,
+  },
+  aiMenuItemTitle: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  aiMenuItemDesc: {
+    color: '#8e8bb3',
+    fontSize: 11,
+    marginTop: 2,
   },
 
   // WhatsApp-Grade Bottom Input Bar (Dynamic Elevation without Overlap)
@@ -3434,5 +4235,202 @@ const styles = StyleSheet.create({
     color: '#ff5c7a',
     fontWeight: '700',
     fontSize: 11.5,
+  },
+
+  // 1v1 Battle Arena Styles
+  arenaModalContainer: {
+    flex: 1,
+    backgroundColor: '#0c0822',
+  },
+  arenaHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  arenaIconBolt: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: 'rgba(236, 72, 153, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  arenaRoundText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  arenaCategoryText: {
+    color: '#2fd8a0',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  arenaScoreLabel: {
+    color: '#94a3b8',
+    fontSize: 9,
+    fontWeight: '700',
+  },
+  arenaScoreVal: {
+    color: '#fbbf24',
+    fontSize: 14,
+    fontWeight: '900',
+  },
+  arenaCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  arenaTimerTrack: {
+    width: '100%',
+    height: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  arenaTimerFill: {
+    height: '100%',
+    backgroundColor: '#2fd8a0',
+  },
+  arenaBody: {
+    padding: 20,
+  },
+  arenaTimerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  arenaTimerText: {
+    color: '#2fd8a0',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  arenaSpeedSub: {
+    color: '#94a3b8',
+    fontSize: 11,
+    marginLeft: 4,
+  },
+  arenaQuestionText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '700',
+    lineHeight: 23,
+    minHeight: 60,
+  },
+  arenaOptBtn: {
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 14,
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  arenaOptBtnCorrect: {
+    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+    borderColor: '#10b981',
+  },
+  arenaOptBtnWrong: {
+    backgroundColor: 'rgba(239, 68, 68, 0.2)',
+    borderColor: '#ef4444',
+  },
+  arenaOptText: {
+    color: '#e2e8f0',
+    fontSize: 13,
+    flex: 1,
+    lineHeight: 18,
+  },
+  arenaFeedbackBox: {
+    marginTop: 16,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+  },
+  arenaFeedbackCorrect: {
+    borderColor: 'rgba(16, 185, 129, 0.3)',
+  },
+  arenaFeedbackWrong: {
+    borderColor: 'rgba(239, 68, 68, 0.3)',
+  },
+  arenaFeedbackTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    marginBottom: 3,
+  },
+  arenaFeedbackDesc: {
+    color: '#cbd5e1',
+    fontSize: 11,
+    lineHeight: 16,
+  },
+  arenaOutcomeWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  arenaTrophyCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: 'rgba(245, 158, 11, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  arenaOutcomeTitle: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '900',
+    marginBottom: 6,
+  },
+  arenaOutcomeSub: {
+    color: '#cbd5e1',
+    fontSize: 13,
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  arenaOutcomeCardsRow: {
+    flexDirection: 'row',
+    gap: 12,
+    width: '100%',
+    marginBottom: 24,
+  },
+  arenaOutcomeCard: {
+    flex: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 14,
+    padding: 14,
+    alignItems: 'center',
+  },
+  arenaOutcomeCardLabel: {
+    color: '#94a3b8',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  arenaOutcomeCardVal: {
+    color: '#2fd8a0',
+    fontSize: 18,
+    fontWeight: '900',
+    marginTop: 4,
+  },
+  arenaFinishBtn: {
+    backgroundColor: '#7c5cff',
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 32,
+  },
+  arenaFinishBtnText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '800',
   },
 });

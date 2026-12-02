@@ -4,10 +4,14 @@ import {
   View,
   Text,
   TouchableOpacity,
-  SafeAreaView,
   Platform,
   Alert,
+  LogBox,
 } from 'react-native';
+
+LogBox.ignoreLogs([
+  'SafeAreaView has been deprecated',
+]);
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -171,7 +175,7 @@ export default function App() {
 
   if (authMode === 'landing') {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <View style={styles.safeArea}>
         <StatusBar style="light" />
         <LandingScreen
           onLogin={() => {
@@ -196,13 +200,13 @@ export default function App() {
           }}
           onClose={user ? () => setAuthMode(null) : undefined}
         />
-      </SafeAreaView>
+      </View>
     );
   }
 
   if (authMode === 'login') {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <View style={styles.safeArea}>
         <StatusBar style="light" />
         <LoginScreen
           onLoginSuccess={(loggedUser) => {
@@ -222,13 +226,13 @@ export default function App() {
             setAuthMode(user ? null : 'landing');
           }}
         />
-      </SafeAreaView>
+      </View>
     );
   }
 
   if (authMode === 'register') {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <View style={styles.safeArea}>
         <StatusBar style="light" />
         <RegisterScreen
           onRegisterSuccess={(newUser) => {
@@ -248,13 +252,13 @@ export default function App() {
             setAuthMode(user ? null : 'landing');
           }}
         />
-      </SafeAreaView>
+      </View>
     );
   }
 
   if (authMode === 'verify') {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <View style={styles.safeArea}>
         <StatusBar style="light" />
         <VerifyCodeScreen
           email={verifyEmail}
@@ -271,12 +275,12 @@ export default function App() {
             setAuthMode(user ? null : 'landing');
           }}
         />
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <View style={styles.safeArea}>
       <StatusBar style="light" />
       <View style={styles.container}>
         {/* Main Screen Body (Top bar with 'pro', 'masuk', 'pindah akun' completely removed) */}
@@ -315,7 +319,7 @@ export default function App() {
           </View>
         )}
       </View>
-    </SafeAreaView>
+    </View>
   );
 }
 
