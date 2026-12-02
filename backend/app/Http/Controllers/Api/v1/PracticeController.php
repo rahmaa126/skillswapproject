@@ -119,10 +119,12 @@ class PracticeController extends Controller
 
         if ($user) {
             try {
+                $user->recordSwapActivity();
                 $user->addXp($earnedXp, 'practice', 'practice', null);
             } catch (\Throwable $e) {
                 $user->increment('xp', $earnedXp);
             }
+            $levelUpEvent = $user->lastLevelUpEvent;
             $user->refresh();
 
             $currentXpInLevel = $user->xp % 300;
@@ -140,6 +142,11 @@ class PracticeController extends Controller
                     'progress_percent' => $progressPercent,
                     'xp_remaining' => 300 - $currentXpInLevel,
                     'accuracy_percent' => (int) round(($validated['correct_count'] / $validated['total_questions']) * 100),
+                    'streak_count' => (int) $user->streak_count,
+                    'longest_streak' => (int) $user->longest_streak,
+                    'is_streak_active_today' => $user->is_streak_active_today,
+                    'streak_status' => $user->streak_status,
+                    'level_up' => $levelUpEvent,
                 ],
             ]);
         }

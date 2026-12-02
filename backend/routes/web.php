@@ -70,6 +70,30 @@ Route::post('/battle/quick-add-skill', [WebAuthController::class, 'quickAddSkill
 Route::post('/battle/challenge', [WebAuthController::class, 'createChallenge'])
     ->name('user.battle.challenge');
 
+Route::get('/battle/my-skills', [WebAuthController::class, 'battleMySkills'])
+    ->name('user.battle.mySkills');
+
+Route::get('/battle/opponents', [WebAuthController::class, 'battleOpponents'])
+    ->name('user.battle.opponents');
+
+Route::post('/battle/queue/join', [WebAuthController::class, 'battleQueueJoin'])
+    ->name('user.battle.queueJoin');
+
+Route::get('/battle/queue/status', [WebAuthController::class, 'battleQueueStatus'])
+    ->name('user.battle.queueStatus');
+
+Route::post('/battle/queue/cancel', [WebAuthController::class, 'battleQueueCancel'])
+    ->name('user.battle.queueCancel');
+
+Route::post('/battle/challenges/{id}/respond', [WebAuthController::class, 'battleChallengeRespond'])
+    ->name('user.battle.challengeRespond');
+
+Route::get('/battle/{id}/sync', [WebAuthController::class, 'battleSync'])
+    ->name('user.battle.sync');
+
+Route::post('/battle/{id}/answer', [WebAuthController::class, 'battleSubmitAnswer'])
+    ->name('user.battle.submitAnswer');
+
 Route::get('/chat', [WebAuthController::class, 'chat'])
     ->name('user.chat');
 
@@ -78,6 +102,9 @@ Route::get('/swaps', fn () => redirect()->route('user.chat'))
 
 Route::get('/chat/messages/{id}', [WebAuthController::class, 'getChatMessages'])
     ->name('user.chat.messages');
+
+Route::get('/chat/sidebar-sync', [WebAuthController::class, 'sidebarSync'])
+    ->name('user.chat.sidebarSync');
 
 Route::post('/chat/send', [WebAuthController::class, 'sendChatMessage'])
     ->name('user.chat.send');
@@ -148,6 +175,9 @@ Route::post('/swaps/{id}/reject', [WebAuthController::class, 'rejectSwap'])
 
 Route::post('/notifications/mark-all-read', [WebAuthController::class, 'markAllNotificationsRead'])
     ->name('user.notifications.markAllRead');
+
+Route::post('/notifications/{id}/read', [WebAuthController::class, 'markNotificationRead'])
+    ->name('user.notifications.markRead');
 
 // ================= ADMIN PANEL (AdminLTE 3 + Hotwire Turbo + AJAX) =================
 Route::prefix('admin')->group(function () {

@@ -4,156 +4,144 @@ namespace App\Http\Controllers\Api\v1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Battle;
-use App\Models\BattleAnswer;
-use App\Models\BattleQuestion;
+use App\Models\BattleChallenge;
 use App\Models\BattleQueue;
-use App\Models\BattleRound;
-use App\Models\Skill;
-use App\Models\User;
+use App\Services\BattleArenaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class BattleController extends Controller
 {
+    public function __construct(
+        protected BattleArenaService $battleArenaService
+    ) {}
+
     /**
-     * Join 1v1 matchmaking queue.
+     * Get the authenticated user's profile skills (Single Source of Truth with Profile).
      */
-    public function joinQueue(Request $request): JsonResponse
+    public function mySkills(Request $request): JsonResponse
     {
-        $user = $request->user();
+        $skills = $this->battleArenaService->getUserArenaSkills($request->user());
 
-        // Syarat bisnis: Hanya user dengan xp_tier >= 50 yang boleh battle
-        if (! $user->canBattle()) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Level XP belum mencukupi! Minimal XP Tier 50 (50 XP) untuk membuka fitur 1v1 Battle Arena.',
-            ], 403);
-        }
+        return response()->json([
+            'status' => 'success',
+            'data' => $skills,
+        ]);
+    }
 
+    /**
+     * Get eligible community opponents who share the selected skill_id and meet >= 50 XP.
+     */
+    public function opponents(Request $request): JsonResponse
+    {
         $validated = $request->validate([
-            'skill_id' => 'required|exists:skills,id',
+            'skill_id' => 'required|integer|exists:skills,id',
+            'strict_level' => 'nullable|boolean',
         ]);
 
-        $skillId = $validated['skill_id'];
-        $tier = $user->xp_tier;
-
-        // Cek apakah ada lawan dengan skill sama dan tier sama di antrean
-        $opponentInQueue = BattleQueue::where('skill_id', $skillId)
-            ->where('tier', $tier)
-            ->where('user_id', '!=', $user->id)
-            ->oldest('joined_at')
-            ->first();
-
-        if ($opponentInQueue) {
-            // Match found! Create Battle!
-            $opponent = User::findOrFail($opponentInQueue->user_id);
-
-            $battle = DB::transaction(function () use ($user, $opponent, $skillId, $tier) {
-                // Remove from queue
-                BattleQueue::whereIn('user_id', [$user->id, $opponent->id])->delete();
-
-                // Rumus XP pool: 100 + tier
-                $xpPool = 100 + $tier;
-
-                $battle = Battle::create([
-                    'skill_id' => $skillId,
-                    'player1_id' => $user->id,
-                    'player2_id' => $opponent->id,
-                    'tier' => $tier,
-                    'difficulty' => 'medium',
-                    'status' => 'active',
-                    'player1_score' => 0,
-                    'player2_score' => 0,
-                    'xp_pool' => $xpPool,
-                    'started_at' => now(),
-                ]);
-
-                // Pilih 3 soal untuk skill ini
-                $questions = BattleQuestion::where('skill_id', $skillId)
-                    ->where('status', 'approved')
-                    ->inRandomOrder()
-                    ->limit(3)
-                    ->get();
-
-                // Fallback jika soal spesifik skill belum cukup
-                if ($questions->count() < 3) {
-                    $extraQuestions = BattleQuestion::where('status', 'approved')
-                        ->whereNotIn('id', $questions->pluck('id'))
-                        ->inRandomOrder()
-                        ->limit(3 - $questions->count())
-                        ->get();
-                    $questions = $questions->merge($extraQuestions);
-                }
-
-                foreach ($questions as $index => $q) {
-                    BattleRound::create([
-                        'battle_id' => $battle->id,
-                        'round_no' => $index + 1,
-                        'question_id' => $q->id,
-                        'time_limit_seconds' => 6,
-                        'started_at' => now(),
-                    ]);
-                }
-
-                return $battle;
-            });
-
-            return response()->json([
-                'status' => 'matched',
-                'message' => 'Lawan ditemukan! Arena battle dimulai.',
-                'data' => [
-                    'battle_id' => $battle->id,
-                    'battle' => $battle->load(['player1', 'player2', 'skill', 'rounds.question']),
-                ],
-            ]);
-        }
-
-        // Masuk antrean
-        BattleQueue::updateOrCreate(
-            ['user_id' => $user->id],
-            [
-                'skill_id' => $skillId,
-                'tier' => $tier,
-                'joined_at' => now(),
-            ]
+        $opponents = $this->battleArenaService->getEligibleOpponents(
+            user: $request->user(),
+            skillId: (int) $validated['skill_id'],
+            strictLevel: (bool) ($validated['strict_level'] ?? false)
         );
 
         return response()->json([
-            'status' => 'queued',
-            'message' => 'Sedang mencari lawan yang seimbang (Tier '.$tier.')...',
+            'status' => 'success',
+            'data' => $opponents,
+        ]);
+    }
+
+    /**
+     * List incoming and outgoing direct challenges for real-time Web Bell / Mobile sync.
+     */
+    public function challenges(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        BattleChallenge::where('status', 'pending')
+            ->where('expires_at', '<=', now())
+            ->update(['status' => 'expired']);
+
+        $incoming = BattleChallenge::with(['challenger', 'skill.category'])
+            ->where('opponent_id', $user->id)
+            ->where('status', 'pending')
+            ->where('expires_at', '>', now())
+            ->latest('id')
+            ->get();
+
+        $outgoing = BattleChallenge::with(['opponent', 'skill.category', 'battle'])
+            ->where('challenger_id', $user->id)
+            ->whereIn('status', ['pending', 'accepted'])
+            ->latest('id')
+            ->limit(10)
+            ->get();
+
+        return response()->json([
+            'status' => 'success',
             'data' => [
-                'skill_id' => $skillId,
-                'tier' => $tier,
+                'incoming' => $incoming,
+                'outgoing' => $outgoing,
             ],
         ]);
     }
 
     /**
-     * Check matchmaking queue status or active battle.
+     * Join 1v1 Smart Matchmaking queue (with optional AI Bot fallback).
+     */
+    public function joinQueue(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'skill_id' => 'required|integer|exists:skills,id',
+            'platform' => 'nullable|in:web,mobile',
+            'allow_bot_fallback' => 'nullable|boolean',
+        ]);
+
+        $res = $this->battleArenaService->joinMatchmaking(
+            user: $request->user(),
+            skillId: (int) $validated['skill_id'],
+            platform: (string) ($validated['platform'] ?? 'mobile'),
+            allowBotFallback: (bool) ($validated['allow_bot_fallback'] ?? false)
+        );
+
+        return response()->json([
+            'status' => $res['status'],
+            'message' => $res['message'],
+            'is_bot_match' => $res['is_bot_match'] ?? false,
+            'data' => [
+                'battle_id' => $res['battle']['id'] ?? null,
+                'battle' => $res['battle'] ?? null,
+                'queue' => $res['queue'] ?? null,
+            ],
+        ]);
+    }
+
+    /**
+     * Check matchmaking queue status, matched battle, or pending accepted challenge.
      */
     public function queueStatus(Request $request): JsonResponse
     {
         $user = $request->user();
 
-        // Cek apakah ada battle active
-        $activeBattle = Battle::where(function ($q) use ($user) {
+        $activeBattle = Battle::where(function ($q) use ($user): void {
             $q->where('player1_id', $user->id)
                 ->orWhere('player2_id', $user->id);
         })
-            ->where('status', 'active')
-            ->latest()
-            ->with(['player1', 'player2', 'skill', 'rounds.question'])
+            ->whereIn('status', ['ongoing', 'active'])
+            ->latest('id')
             ->first();
 
         if ($activeBattle) {
             return response()->json([
                 'status' => 'matched',
-                'battle' => $activeBattle,
+                'battle' => $this->battleArenaService->formatBattlePayload($activeBattle, $user),
             ]);
         }
 
-        $queued = BattleQueue::where('user_id', $user->id)->first();
+        $queued = BattleQueue::where('user_id', $user->id)
+            ->where('status', 'waiting')
+            ->where('expires_at', '>', now())
+            ->latest('id')
+            ->first();
 
         return response()->json([
             'status' => $queued ? 'queued' : 'idle',
@@ -162,160 +150,127 @@ class BattleController extends Controller
     }
 
     /**
-     * Cancel queue.
+     * Cancel matchmaking queue.
      */
     public function cancelQueue(Request $request): JsonResponse
     {
-        BattleQueue::where('user_id', $request->user()->id)->delete();
+        BattleQueue::where('user_id', $request->user()->id)
+            ->where('status', 'waiting')
+            ->update(['status' => 'cancelled']);
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Antrean battle dibatalkan',
+            'message' => 'Antrean battle dibatalkan.',
         ]);
     }
 
     /**
-     * Get battle detail and rounds.
+     * Send a direct duel challenge to an eligible opponent.
      */
-    public function show(int $id): JsonResponse
-    {
-        $battle = Battle::with([
-            'player1',
-            'player2',
-            'skill',
-            'rounds.question',
-            'answers',
-        ])->findOrFail($id);
-
-        return response()->json([
-            'status' => 'success',
-            'data' => $battle,
-        ]);
-    }
-
-    /**
-     * Submit answer for a round.
-     */
-    public function submitAnswer(Request $request, int $battleId): JsonResponse
+    public function challenge(Request $request): JsonResponse
     {
         $user = $request->user();
-        $battle = Battle::findOrFail($battleId);
+        $validated = $request->validate([
+            'skill_id' => 'required|integer|exists:skills,id',
+            'opponent_id' => 'required|integer|exists:users,id|different:'.$user->id,
+            'platform' => 'nullable|in:web,mobile',
+        ]);
 
-        if ($battle->player1_id !== $user->id && $battle->player2_id !== $user->id) {
+        $challenge = $this->battleArenaService->sendDirectChallenge(
+            challenger: $user,
+            opponentId: (int) $validated['opponent_id'],
+            skillId: (int) $validated['skill_id'],
+            platform: (string) ($validated['platform'] ?? 'mobile')
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Tantangan duel berhasil dikirim ke '.$challenge->opponent->name.'! Berlaku 5 menit.',
+            'data' => [
+                'challenge_id' => $challenge->id,
+                'challenge' => $challenge,
+            ],
+        ], 201);
+    }
+
+    /**
+     * Respond to a direct duel challenge (accept or decline).
+     */
+    public function respondChallenge(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'action' => 'required|in:accept,decline',
+        ]);
+
+        $res = $this->battleArenaService->respondDirectChallenge(
+            user: $request->user(),
+            challengeId: $id,
+            action: $validated['action']
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'challenge_status' => $res['status'],
+            'message' => $res['message'],
+            'data' => $res,
+        ]);
+    }
+
+    /**
+     * Get battle detail and server-synced timer state (reconnect safe).
+     */
+    public function show(Request $request, int $id): JsonResponse
+    {
+        $battle = Battle::findOrFail($id);
+        $user = $request->user();
+
+        if ((int) $battle->player1_id !== (int) $user->id && (int) $battle->player2_id !== (int) $user->id) {
             return response()->json(['status' => 'error', 'message' => 'Bukan peserta battle ini.'], 403);
         }
 
-        $validated = $request->validate([
-            'round_no' => 'required|integer|min:1|max:3',
-            'chosen_option' => 'required|integer',
-            'time_taken_ms' => 'required|integer|min:0|max:6000',
-        ]);
-
-        $round = BattleRound::where('battle_id', $battle->id)
-            ->where('round_no', $validated['round_no'])
-            ->with('question')
-            ->firstOrFail();
-
-        $question = $round->question;
-        $isCorrect = ($validated['chosen_option'] === $question->correct_option);
-
-        // Rumus points_earned:
-        // salah / habis waktu = 0
-        // benar = 100 + 100 * (sisa_waktu / batas_waktu) -> rentang 100..200
-        $pointsEarned = 0;
-        if ($isCorrect) {
-            $timeRemainingRatio = (6000 - min(6000, $validated['time_taken_ms'])) / 6000.0;
-            $pointsEarned = 100 + (int) round(100 * $timeRemainingRatio);
-        }
-
-        $answer = BattleAnswer::updateOrCreate(
-            [
-                'battle_id' => $battle->id,
-                'question_id' => $question->id,
-                'user_id' => $user->id,
-            ],
-            [
-                'chosen_option' => $validated['chosen_option'],
-                'is_correct' => $isCorrect ? 1 : 0,
-                'points_earned' => $pointsEarned,
-                'time_taken_ms' => $validated['time_taken_ms'],
-                'answered_at' => now(),
-            ]
-        );
-
-        // Update akumulasi skor battle
-        if ($user->id === $battle->player1_id) {
-            $p1Score = BattleAnswer::where('battle_id', $battle->id)->where('user_id', $battle->player1_id)->sum('points_earned');
-            $battle->update(['player1_score' => $p1Score]);
-        } else {
-            $p2Score = BattleAnswer::where('battle_id', $battle->id)->where('user_id', $battle->player2_id)->sum('points_earned');
-            $battle->update(['player2_score' => $p2Score]);
-        }
-
-        // Cek jika seluruh 3 ronde telah dijawab kedua pemain
-        $totalAnswers = BattleAnswer::where('battle_id', $battle->id)->count();
-        if ($totalAnswers >= 6) {
-            $this->finalizeBattle($battle->fresh());
-        }
-
         return response()->json([
             'status' => 'success',
-            'data' => [
-                'is_correct' => $isCorrect,
-                'correct_option' => $question->correct_option,
-                'points_earned' => $pointsEarned,
-                'explanation' => $question->explanation,
-                'battle' => $battle->fresh(['rounds.question', 'answers']),
-            ],
+            'data' => $this->battleArenaService->formatBattlePayload($battle, $user),
         ]);
     }
 
     /**
-     * Finalize battle outcome and distribute XP pool.
+     * Sync live round & server remaining_ms on Mobile/Web reconnect.
      */
-    protected function finalizeBattle(Battle $battle): void
+    public function sync(Request $request, int $id): JsonResponse
     {
-        $p1 = $battle->player1;
-        $p2 = $battle->player2;
-        $pool = $battle->xp_pool;
+        return $this->show($request, $id);
+    }
 
-        $p1Score = $battle->player1_score;
-        $p2Score = $battle->player2_score;
-
-        if ($p1Score > $p2Score) {
-            $winnerId = $p1->id;
-            $result = 'player1';
-            $p1Xp = (int) round($pool * 0.7);
-            $p2Xp = $pool - $p1Xp;
-            $p1Reason = 'battle_win';
-            $p2Reason = 'battle_lose';
-        } elseif ($p2Score > $p1Score) {
-            $winnerId = $p2->id;
-            $result = 'player2';
-            $p2Xp = (int) round($pool * 0.7);
-            $p1Xp = $pool - $p2Xp;
-            $p1Reason = 'battle_lose';
-            $p2Reason = 'battle_win';
-        } else {
-            $winnerId = null;
-            $result = 'draw';
-            $p1Xp = (int) round($pool / 2);
-            $p2Xp = $pool - $p1Xp;
-            $p1Reason = 'battle_draw';
-            $p2Reason = 'battle_draw';
-        }
-
-        $battle->update([
-            'status' => 'finished',
-            'winner_id' => $winnerId,
-            'result' => $result,
-            'player1_xp_gain' => $p1Xp,
-            'player2_xp_gain' => $p2Xp,
-            'finished_at' => now(),
+    /**
+     * Submit round answer with 60s / 60000ms precision and accuracy->speed evaluation.
+     */
+    public function submitAnswer(Request $request, int $battleId): JsonResponse
+    {
+        $validated = $request->validate([
+            'round_no' => 'required|integer|min:1|max:10',
+            'chosen_option' => 'nullable|integer|min:0|max:3',
+            'time_taken_ms' => 'nullable|integer|min:0|max:60000',
+            'response_time_ms' => 'nullable|integer|min:0|max:60000',
+            'is_timeout' => 'nullable|boolean',
         ]);
 
-        $p1->addXp($p1Xp, $p1Reason, 'battle', $battle->id);
-        $p2->addXp($p2Xp, $p2Reason, 'battle', $battle->id);
+        $clientTimeMs = (int) ($validated['response_time_ms'] ?? $validated['time_taken_ms'] ?? 0);
+        $isTimeout = (bool) ($validated['is_timeout'] ?? ($validated['chosen_option'] === null));
+
+        $res = $this->battleArenaService->submitAnswer(
+            user: $request->user(),
+            battleId: $battleId,
+            roundNo: (int) $validated['round_no'],
+            chosenOption: isset($validated['chosen_option']) ? (int) $validated['chosen_option'] : null,
+            clientTimeMs: $clientTimeMs,
+            isTimeout: $isTimeout
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $res,
+        ]);
     }
 
     /**
@@ -325,95 +280,18 @@ class BattleController extends Controller
     {
         $user = $request->user();
 
-        $battles = Battle::where(function ($q) use ($user) {
+        $battles = Battle::where(function ($q) use ($user): void {
             $q->where('player1_id', $user->id)
                 ->orWhere('player2_id', $user->id);
         })
             ->with(['player1', 'player2', 'skill', 'winner'])
-            ->latest()
-            ->limit(10)
+            ->latest('id')
+            ->limit(15)
             ->get();
 
         return response()->json([
             'status' => 'success',
             'data' => $battles,
         ]);
-    }
-
-    /**
-     * Direct challenge parity with Web createChallenge.
-     */
-    public function challenge(Request $request): JsonResponse
-    {
-        $user = $request->user();
-
-        if (! $user->canBattle()) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Level XP belum mencukupi! Minimal XP Tier 50 untuk 1v1 Battle.',
-            ], 403);
-        }
-
-        $validated = $request->validate([
-            'skill_id' => 'required|exists:skills,id',
-            'opponent_id' => 'required|exists:users,id|different:'.$user->id,
-        ]);
-
-        $skillId = $validated['skill_id'];
-        $opponent = User::findOrFail($validated['opponent_id']);
-        $tier = $user->xp_tier ?: 50;
-        $xpPool = 100 + $tier;
-
-        $battle = DB::transaction(function () use ($user, $opponent, $skillId, $tier, $xpPool) {
-            $b = Battle::create([
-                'skill_id' => $skillId,
-                'player1_id' => $user->id,
-                'player2_id' => $opponent->id,
-                'tier' => $tier,
-                'difficulty' => 'medium',
-                'status' => 'active',
-                'player1_score' => 0,
-                'player2_score' => 0,
-                'xp_pool' => $xpPool,
-                'started_at' => now(),
-            ]);
-
-            // Assign 3 questions
-            $questions = BattleQuestion::where('skill_id', $skillId)
-                ->where('status', 'approved')
-                ->inRandomOrder()
-                ->limit(3)
-                ->get();
-
-            if ($questions->count() < 3) {
-                $extra = BattleQuestion::where('status', 'approved')
-                    ->whereNotIn('id', $questions->pluck('id'))
-                    ->inRandomOrder()
-                    ->limit(3 - $questions->count())
-                    ->get();
-                $questions = $questions->merge($extra);
-            }
-
-            foreach ($questions as $index => $q) {
-                BattleRound::create([
-                    'battle_id' => $b->id,
-                    'round_no' => $index + 1,
-                    'question_id' => $q->id,
-                    'time_limit_seconds' => 6,
-                    'started_at' => now(),
-                ]);
-            }
-
-            return $b;
-        });
-
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Tantangan duel berhasil dikirim!',
-            'data' => [
-                'battle_id' => $battle->id,
-                'battle' => $battle->load(['player1', 'player2', 'skill', 'rounds.question']),
-            ],
-        ], 201);
     }
 }

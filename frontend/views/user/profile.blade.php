@@ -350,6 +350,82 @@
         .pill-red { background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.35); color: #f87171; }
         .pill-mint { background: rgba(47, 216, 160, 0.15); border: 1px solid var(--accent-border); color: var(--accent); }
 
+        .streak-pill-lit {
+            background: linear-gradient(135deg, rgba(249, 115, 22, 0.28), rgba(239, 68, 68, 0.24));
+            border: 1px solid rgba(249, 115, 22, 0.7);
+            color: #fdba74;
+            box-shadow: 0 0 16px rgba(249, 115, 22, 0.45);
+            animation: streakFlameGlow 1.6s ease-in-out infinite alternate;
+        }
+        @keyframes streakFlameGlow {
+            from { box-shadow: 0 0 10px rgba(249, 115, 22, 0.35); }
+            to { box-shadow: 0 0 22px rgba(249, 115, 22, 0.72); }
+        }
+        .streak-pill-risk {
+            background: rgba(245, 185, 66, 0.16);
+            border: 1px solid rgba(245, 185, 66, 0.45);
+            color: #fcd34d;
+        }
+        .streak-pill-lost {
+            background: rgba(148, 163, 184, 0.12);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            color: #94a3b8;
+        }
+
+        .avatar-camera-btn {
+            position: absolute;
+            bottom: -4px;
+            left: -4px;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 2px solid #17123d;
+            background: var(--primary);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.72rem;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(124, 92, 255, 0.5);
+        }
+        .avatar-required-banner {
+            background: linear-gradient(135deg, rgba(245, 185, 66, 0.16), rgba(239, 68, 68, 0.16));
+            border: 1px solid rgba(245, 185, 66, 0.5);
+            border-radius: 14px;
+            padding: 0.95rem 1.25rem;
+            margin-bottom: 1.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+        .streak-days-row {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 0.45rem;
+            margin-top: 0.85rem;
+        }
+        .streak-day-cell {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+            padding: 0.5rem 0.25rem;
+            text-align: center;
+            font-size: 0.72rem;
+            color: var(--text-muted);
+        }
+        .streak-day-cell.lit {
+            background: linear-gradient(180deg, rgba(249, 115, 22, 0.24), rgba(239, 68, 68, 0.14));
+            border-color: rgba(249, 115, 22, 0.65);
+            color: #fed7aa;
+            box-shadow: 0 0 12px rgba(249, 115, 22, 0.28);
+        }
+        .streak-day-cell.today {
+            outline: 1.5px solid var(--accent);
+        }
+
         .profile-bio-box {
             margin-top: 1.25rem;
             padding-top: 1.25rem;
@@ -886,9 +962,14 @@
                 </a>
             </li>
             <li class="user-nav-item">
-                <a href="{{ route('user.chat') }}" class="user-nav-link">
-                    <i class="fas fa-comment-dots"></i>
-                    <span>Chat</span>
+                <a href="{{ route('user.chat') }}" class="user-nav-link" style="justify-content: space-between;">
+                    <span style="display: inline-flex; align-items: center; gap: 0.75rem;">
+                        <i class="fas fa-comment-dots"></i>
+                        <span>Chat</span>
+                    </span>
+                    @if(isset($unreadChatCount) && $unreadChatCount > 0)
+                        <span style="background: linear-gradient(135deg, #ec4899, #7c5cff); color: #fff; font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; box-shadow: 0 0 8px rgba(236, 72, 153, 0.5);">{{ $unreadChatCount > 99 ? '99+' : $unreadChatCount }}</span>
+                    @endif
                 </a>
             </li>
             <li class="user-nav-item">
@@ -950,14 +1031,40 @@
                     <span>{{ session('success') }}</span>
                 </div>
             @endif
+            @if(session('error') || $errors->any())
+                <div class="toast-notification" id="toastErr" style="border-color: rgba(255, 92, 122, 0.55);">
+                    <i class="fas fa-exclamation-triangle" style="color: var(--danger); font-size: 1.2rem;"></i>
+                    <span>{{ session('error') ?: $errors->first() }}</span>
+                </div>
+            @endif
+
+            @if($user && ! $user->has_profile_photo)
+                <div class="avatar-required-banner">
+                    <div style="display:flex; align-items:center; gap:0.85rem;">
+                        <div style="width:40px; height:40px; border-radius:12px; background:rgba(245,185,66,0.2); display:flex; align-items:center; justify-content:center; color:#f5b942; font-size:1.1rem;">
+                            <i class="fas fa-camera"></i>
+                        </div>
+                        <div>
+                            <div style="font-weight:800; font-size:0.92rem; color:#fff;">Foto Profil Wajib Ditambahkan!</div>
+                            <div style="font-size:0.78rem; color:#e2dcf7;">Unggah foto profil aslimu agar profil lebih terpercaya sebelum bertukar skill atau berduel.</div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-edit-profile" onclick="openEditProfileModal(true)">
+                        <i class="fas fa-upload"></i> Upload Foto Profil Sekarang
+                    </button>
+                </div>
+            @endif
 
             <!-- Profile Banner Card -->
             <div class="profile-banner-card">
                 <div class="profile-banner-top">
                     <div class="profile-user-left">
                         <div class="profile-large-avatar-box">
-                            <img src="{{ $user->avatar ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&auto=format&fit=crop&q=80' }}" class="profile-large-avatar" alt="Avatar">
-                            @if($user && $user->is_online)
+                            <img src="{{ $user->avatar ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&auto=format&fit=crop&q=80' }}" class="profile-large-avatar" alt="Avatar" style="{{ ($user && ! $user->has_profile_photo) ? 'border-color: #f5b942;' : '' }}">
+                            <button type="button" class="avatar-camera-btn" title="Ganti / Upload Foto Profil" onclick="openEditProfileModal(true)">
+                                <i class="fas fa-camera"></i>
+                            </button>
+                            @if($user && $user->is_online_status)
                                 <span class="profile-online-badge"></span>
                             @endif
                         </div>
@@ -971,10 +1078,20 @@
                                 <span class="profile-meta-item"><i class="fas fa-map-marker-alt" style="color: var(--accent);"></i> {{ $user->location ?? 'Indonesia' }}</span>
                             </div>
 
+                            @php
+                                $streakStatus = $user->streak_status ?? 'lost';
+                                $streakCount = (int) ($user->streak_count ?? 0);
+                                $streakClass = $streakStatus === 'lit' ? 'streak-pill-lit' : ($streakStatus === 'at_risk' ? 'streak-pill-risk' : 'streak-pill-lost');
+                                $streakLabel = $streakStatus === 'lit'
+                                    ? "🔥 Streak {$streakCount} Hari • MENYALA"
+                                    : ($streakStatus === 'at_risk'
+                                        ? "⏳ Streak {$streakCount} Hari (Latihan/Swap Hari Ini)"
+                                        : "💨 Streak 0 Hari (Padam H+1)");
+                            @endphp
                             <div class="profile-pills-row">
                                 <span class="pill-badge pill-purple"><i class="fas fa-star"></i> Level {{ $user->level ?? 1 }}</span>
                                 <span class="pill-badge pill-gold"><i class="fas fa-bolt"></i> Tier {{ $user->xp_tier ?? 0 }}</span>
-                                <span class="pill-badge pill-red"><i class="fas fa-fire"></i> Streak {{ $user->streak_count ?? 1 }} Hari</span>
+                                <span class="pill-badge {{ $streakClass }}">{{ $streakLabel }}</span>
                                 <span class="pill-badge pill-mint"><i class="fas fa-award"></i> Rating {{ number_format($user->rating ?? 5.0, 2) }}</span>
                             </div>
                         </div>
@@ -1114,17 +1231,48 @@
 
                         <div class="level-progress-box">
                             @php
-                                $currentXp = $user->xp ?? 0;
-                                $progressInLevel = $currentXp % 100;
-                                $targetNext = 100;
+                                $currentXp = (int) ($user->xp ?? 0);
+                                $progressInLevel = $currentXp % 300;
+                                $targetNext = 300;
+                                $progressPct = min(100, (int) round(($progressInLevel / $targetNext) * 100));
                             @endphp
                             <div class="progress-header">
                                 <span>Progres Level {{ $user->level ?? 1 }}</span>
-                                <span style="color: var(--accent);">{{ $progressInLevel }} / {{ $targetNext }} XP</span>
+                                <span style="color: var(--accent);">{{ $progressInLevel }} / {{ $targetNext }} XP (+50 XP saat naik level!)</span>
                             </div>
                             <div class="progress-track">
-                                <div class="progress-bar-fill" style="width: {{ min(100, $progressInLevel) }}%;"></div>
+                                <div class="progress-bar-fill" style="width: {{ max(4, $progressPct) }}%;"></div>
                             </div>
+                        </div>
+
+                        <!-- Daily Streak Card (7 Hari Terakhir) -->
+                        <div style="background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 0.95rem 1rem; margin-bottom: 1rem;">
+                            <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
+                                <div style="font-weight:800; font-size:0.86rem; color:#fff; display:flex; align-items:center; gap:0.45rem;">
+                                    <span style="font-size:1.1rem; {{ ($user->is_streak_active_today ?? false) ? 'filter:drop-shadow(0 0 8px #f97316);' : 'opacity:0.45; filter:grayscale(1);' }}">🔥</span>
+                                    <span>Streak Harian: {{ $user->streak_count ?? 0 }} Hari</span>
+                                </div>
+                                <span style="font-size:0.74rem; font-weight:700; color: {{ ($user->is_streak_active_today ?? false) ? '#fdba74' : (($user->streak_status ?? 'lost') === 'at_risk' ? '#fcd34d' : '#94a3b8') }};">
+                                    @if($user->is_streak_active_today ?? false)
+                                        Menyala Hari Ini!
+                                    @elseif(($user->streak_status ?? 'lost') === 'at_risk')
+                                        Lakukan latihan / swap hari ini (H+1 reset besok)
+                                    @else
+                                        Belum aktif / hilang H+1 — ayo latihan atau swap hari ini!
+                                    @endif
+                                </span>
+                            </div>
+                            @if(isset($streakCalendarDays) && count($streakCalendarDays) > 0)
+                                <div class="streak-days-row">
+                                    @foreach($streakCalendarDays as $day)
+                                        <div class="streak-day-cell {{ $day['is_active'] ? 'lit' : '' }} {{ $day['is_today'] ? 'today' : '' }}">
+                                            <div style="font-weight:800;">{{ $day['label'] }}</div>
+                                            <div style="font-size:1rem; margin: 2px 0;">{{ $day['is_active'] ? '🔥' : '•' }}</div>
+                                            <div style="font-size:0.65rem;">{{ $day['day_num'] }}</div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
                         </div>
 
                         <div class="stats-2x2-grid">
@@ -1138,7 +1286,7 @@
                             </div>
                             <div class="stat-mini-card">
                                 <div class="stat-mini-label">Streak Terpanjang</div>
-                                <div class="stat-mini-val" style="color: #f87171;">🔥 {{ $user->longest_streak ?? 1 }} Hari</div>
+                                <div class="stat-mini-val" style="color: #f87171;">🔥 {{ $user->longest_streak ?? 0 }} Hari</div>
                             </div>
                             <div class="stat-mini-card">
                                 <div class="stat-mini-label">Tier Arena Battle</div>
@@ -1237,8 +1385,22 @@
             </h2>
             <p class="modal-desc">Perbarui data diri, lokasi, kontak, dan bio kamu di SkillSwap.</p>
 
-            <form action="{{ route('user.profile.update') }}" method="POST">
+            <form action="{{ route('user.profile.update') }}" method="POST" enctype="multipart/form-data" onsubmit="return validateWebProfileForm()">
                 @csrf
+                <div class="form-group" style="display:flex; align-items:center; gap:1rem; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:0.85rem;">
+                    <img id="editAvatarPreview" src="{{ $user->avatar ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200' }}" style="width:64px; height:64px; border-radius:50%; object-fit:cover; border:2px solid var(--primary);" alt="Preview">
+                    <div style="flex:1;">
+                        <label class="form-label" style="display:block; margin-bottom:0.35rem;">UNGGAH FOTO PROFIL (WAJIB) *</label>
+                        <input type="file" name="avatar_file" id="avatarFileInput" accept="image/png,image/jpeg,image/webp" class="form-input" style="padding:0.45rem;" onchange="previewWebAvatarFile(this)">
+                        <div style="font-size:0.72rem; color:var(--text-muted); margin-top:0.25rem;">Format JPG, PNG, WEBP maksimal 5 MB.</div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">ATAU URL FOTO AVATAR PRIBADI</label>
+                    <input type="url" name="avatar" id="avatarUrlInput" class="form-input" value="{{ ($user && $user->has_profile_photo) ? $user->avatar : '' }}" placeholder="https://...">
+                </div>
+
                 <div class="form-group">
                     <label class="form-label">NAMA LENGKAP</label>
                     <input type="text" name="name" class="form-input" value="{{ $user->name }}" required>
@@ -1252,11 +1414,6 @@
                 <div class="form-group">
                     <label class="form-label">NOMOR TELEPON / WHATSAPP</label>
                     <input type="text" name="phone" class="form-input" value="{{ $user->phone }}" placeholder="Contoh: 08123456789">
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label">URL FOTO AVATAR</label>
-                    <input type="url" name="avatar" class="form-input" value="{{ $user->avatar }}" placeholder="https://images.unsplash.com/...">
                 </div>
 
                 <div class="form-group">
@@ -1353,11 +1510,37 @@
     <script>
         let currentWebCategory = 'Semua';
 
-        function openEditProfileModal() {
+        function openEditProfileModal(focusPhoto = false) {
             document.getElementById('editProfileModal').style.display = 'flex';
+            if (focusPhoto) {
+                const f = document.getElementById('avatarFileInput');
+                if (f) f.focus();
+            }
         }
         function closeEditProfileModal() {
             document.getElementById('editProfileModal').style.display = 'none';
+        }
+        function previewWebAvatarFile(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = document.getElementById('editAvatarPreview');
+                    if (img) img.src = e.target.result;
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+        function validateWebProfileForm() {
+            const hasPhotoAlready = {{ ($user && $user->has_profile_photo) ? 'true' : 'false' }};
+            const fileInput = document.getElementById('avatarFileInput');
+            const urlInput = document.getElementById('avatarUrlInput');
+            const hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
+            const hasUrl = urlInput && urlInput.value.trim().length > 0;
+            if (!hasPhotoAlready && !hasFile && !hasUrl) {
+                alert('Foto profil wajib ditambahkan! Unggah file foto atau isi URL foto profil terlebih dahulu.');
+                return false;
+            }
+            return true;
         }
 
         function openAddSkillModal(type) {
@@ -1460,9 +1643,11 @@
 
         // Auto hide toast
         setTimeout(() => {
-            const toast = document.getElementById('toastMsg');
-            if (toast) toast.style.display = 'none';
-        }, 4000);
+            ['toastMsg', 'toastErr'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.style.display = 'none';
+            });
+        }, 4500);
 
         // Close modal on click outside
         window.addEventListener('click', (e) => {

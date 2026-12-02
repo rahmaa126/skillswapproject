@@ -36,7 +36,7 @@ export function CalendarSyncCard({ payload, conversationId }) {
         hour: '2-digit',
         minute: '2-digit',
       }) + ' WIB';
-    } catch (e) {}
+    } catch (e) { }
   }
 
   const handleSync = async () => {
@@ -153,11 +153,11 @@ export function SummaryAndCompleteCard({ payload, onOpenRating }) {
           takeaways
             .filter((point) => typeof point === 'string' && !point.includes('{"') && !point.includes('action_triggered'))
             .map((point, idx) => (
-            <View key={idx} style={cardStyles.takeawayRow}>
-              <Ionicons name="checkmark-circle" size={15} color="#2fd8a0" style={{ marginRight: 6, marginTop: 1 }} />
-              <Text style={cardStyles.takeawayText}>{point.replace(/^[•\s]+/, '')}</Text>
-            </View>
-          ))
+              <View key={idx} style={cardStyles.takeawayRow}>
+                <Ionicons name="checkmark-circle" size={15} color="#2fd8a0" style={{ marginRight: 6, marginTop: 1 }} />
+                <Text style={cardStyles.takeawayText}>{point.replace(/^[•\s]+/, '')}</Text>
+              </View>
+            ))
         ) : (
           <Text style={cardStyles.cardSubtext}>Diskusi materi berjalan intensif dan konstruktif.</Text>
         )}
@@ -247,6 +247,10 @@ export function BattleChallengeInvitationCard({
   const battleId = payload?.battle_id || 0;
   const status = payload?.status || 'pending';
   const isChallenger = (payload?.challenger_id == currentUserId);
+  const p1Agreed = payload?.player1_agreed !== undefined ? Boolean(payload.player1_agreed) : (status === 'active' || status === 'finished');
+  const p2Agreed = payload?.player2_agreed !== undefined ? Boolean(payload.player2_agreed) : (status === 'active' || status === 'finished');
+  const iAgreed = isChallenger ? p1Agreed : p2Agreed;
+  const timeLimitRound = payload?.time_limit_per_round || 60;
 
   const handleAction = async (action) => {
     if (loading) return;
@@ -268,14 +272,16 @@ export function BattleChallengeInvitationCard({
         <View style={[
           cardStyles.battleStatusBadge,
           status === 'active' && { backgroundColor: 'rgba(47, 216, 160, 0.15)', borderColor: 'rgba(47, 216, 160, 0.35)' },
+          status === 'finished' && { backgroundColor: 'rgba(124, 92, 255, 0.2)', borderColor: 'rgba(124, 92, 255, 0.45)' },
           status === 'cancelled' && { backgroundColor: 'rgba(239, 68, 68, 0.15)', borderColor: 'rgba(239, 68, 68, 0.35)' },
         ]}>
           <Text style={[
             cardStyles.battleStatusBadgeText,
             status === 'active' && { color: '#2fd8a0' },
+            status === 'finished' && { color: '#c4b5fd' },
             status === 'cancelled' && { color: '#f87171' },
           ]}>
-            {status === 'pending' ? 'Menunggu Persetujuan' : status === 'active' ? 'Battle Aktif' : 'Dibatalkan'}
+            {status === 'pending' ? 'Menunggu Persetujuan' : status === 'active' ? 'Battle Aktif' : status === 'finished' ? 'Selesai' : 'Dibatalkan'}
           </Text>
         </View>
       </View>
@@ -284,11 +290,14 @@ export function BattleChallengeInvitationCard({
       <View style={cardStyles.battleVsBanner}>
         <View style={cardStyles.fighterCol}>
           <Image
-            source={{ uri: payload?.challenger_avatar || 'https://i.pravatar.cc/100?img=11' }}
+            source={{ uri: payload?.challenger_avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200' }}
             style={cardStyles.fighterAvatar}
           />
           <Text style={cardStyles.fighterName} numberOfLines={1}>{payload?.challenger_name || 'Player 1'}</Text>
           <Text style={cardStyles.fighterSkill} numberOfLines={1}>{payload?.challenger_skill || 'Skill'}</Text>
+          <Text style={{ fontSize: 10, fontWeight: '700', marginTop: 3, color: p1Agreed ? '#2fd8a0' : '#fbbf24' }}>
+            {p1Agreed ? '✓ Setuju' : '⏳ Belum Setuju'}
+          </Text>
         </View>
 
         <View style={cardStyles.battleVsBadge}>
@@ -297,11 +306,14 @@ export function BattleChallengeInvitationCard({
 
         <View style={cardStyles.fighterCol}>
           <Image
-            source={{ uri: payload?.opponent_avatar || 'https://i.pravatar.cc/100?img=12' }}
+            source={{ uri: payload?.opponent_avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200' }}
             style={cardStyles.fighterAvatar}
           />
           <Text style={cardStyles.fighterName} numberOfLines={1}>{payload?.opponent_name || 'Player 2'}</Text>
           <Text style={cardStyles.fighterSkill} numberOfLines={1}>{payload?.opponent_skill || 'Skill'}</Text>
+          <Text style={{ fontSize: 10, fontWeight: '700', marginTop: 3, color: p2Agreed ? '#2fd8a0' : '#fbbf24' }}>
+            {p2Agreed ? '✓ Setuju' : '⏳ Belum Setuju'}
+          </Text>
         </View>
       </View>
 
@@ -318,14 +330,14 @@ export function BattleChallengeInvitationCard({
           <Ionicons name="stopwatch" size={13} color="#2fd8a0" style={{ marginRight: 5 }} />
           <Text style={cardStyles.battleMetaText}>
             <Text style={{ fontWeight: '700', color: '#fff' }}>Aturan: </Text>
-            6 Detik / Soal • Penilaian XP & Kecepatan
+            {timeLimitRound} Detik / Soal • Penilaian XP &amp; Kecepatan
           </Text>
         </View>
       </View>
 
-      {/* Action Buttons */}
+      {/* Action Buttons depending on mutual consent */}
       {status === 'pending' && (
-        !isChallenger ? (
+        !iAgreed ? (
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
             <TouchableOpacity
               style={[cardStyles.actionBtn, { flex: 1, backgroundColor: '#10b981' }]}
@@ -333,7 +345,7 @@ export function BattleChallengeInvitationCard({
               disabled={loading}
             >
               <Ionicons name="checkmark" size={16} color="#fff" style={{ marginRight: 4 }} />
-              <Text style={[cardStyles.actionBtnText, { color: '#fff' }]}>Terima</Text>
+              <Text style={[cardStyles.actionBtnText, { color: '#fff' }]}>Setuju Battle</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -347,7 +359,9 @@ export function BattleChallengeInvitationCard({
           </View>
         ) : (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
-            <Text style={{ color: '#94a3b8', fontSize: 11 }}>Menunggu persetujuan partner...</Text>
+            <Text style={{ color: '#2fd8a0', fontSize: 11, fontWeight: '700', flex: 1, marginRight: 8 }}>
+              ✓ Kamu sudah setuju! Menunggu partner...
+            </Text>
             <TouchableOpacity
               style={{ backgroundColor: 'rgba(239, 68, 68, 0.2)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}
               onPress={() => handleAction('reject')}
@@ -364,8 +378,16 @@ export function BattleChallengeInvitationCard({
           onPress={() => onLaunchBattle && onLaunchBattle(battleId, payload)}
         >
           <Ionicons name="game-controller" size={16} color="#fff" style={{ marginRight: 5 }} />
-          <Text style={[cardStyles.actionBtnText, { color: '#fff' }]}>MASUK KE ARENA BATTLE 1V1 ⚔️</Text>
+          <Text style={[cardStyles.actionBtnText, { color: '#fff' }]}>KEDUANYA SETUJU • MULAI BATTLE ⚔️</Text>
         </TouchableOpacity>
+      )}
+
+      {status === 'finished' && (
+        <View style={{ marginTop: 8, padding: 8, backgroundColor: 'rgba(47, 216, 160, 0.12)', borderWidth: 1, borderColor: 'rgba(47, 216, 160, 0.35)', borderRadius: 8, alignItems: 'center' }}>
+          <Text style={{ color: '#2fd8a0', fontSize: 11, fontWeight: '700', textAlign: 'center' }}>
+            🏆 Pemenang: {payload?.winner_name || 'Selesai'} ({payload?.player1_score || 0} XP vs {payload?.player2_score || 0} XP)
+          </Text>
+        </View>
       )}
 
       {status === 'cancelled' && (
@@ -443,7 +465,7 @@ export default function SwapBotMessageItem({
   if (!att && typeof rawText === 'string' && rawText.trim().startsWith('{')) {
     try {
       att = JSON.parse(rawText);
-    } catch(e) {
+    } catch (e) {
       att = null;
     }
   }
@@ -457,7 +479,7 @@ export default function SwapBotMessageItem({
       try {
         const parsed = JSON.parse(rawText);
         displayText = parsed.message || parsed.chat_message || '';
-      } catch(e) {
+      } catch (e) {
         displayText = rawText;
       }
     } else {

@@ -863,9 +863,14 @@
                 </a>
             </li>
             <li class="user-nav-item">
-                <a href="{{ route('user.chat') }}" class="user-nav-link">
-                    <i class="fas fa-comment-dots"></i>
-                    <span>Chat</span>
+                <a href="{{ route('user.chat') }}" class="user-nav-link" style="justify-content: space-between;">
+                    <span style="display: inline-flex; align-items: center; gap: 0.75rem;">
+                        <i class="fas fa-comment-dots"></i>
+                        <span>Chat</span>
+                    </span>
+                    @if(isset($unreadChatCount) && $unreadChatCount > 0)
+                        <span style="background: linear-gradient(135deg, #ec4899, #7c5cff); color: #fff; font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; box-shadow: 0 0 8px rgba(236, 72, 153, 0.5);">{{ $unreadChatCount > 99 ? '99+' : $unreadChatCount }}</span>
+                    @endif
                 </a>
             </li>
             <li class="user-nav-item">

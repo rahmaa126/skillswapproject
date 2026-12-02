@@ -26,6 +26,46 @@
 
         <!-- Scrollable Body -->
         <div class="notif-menu-body">
+            <!-- 0. TANTANGAN BATTLE 1V1 MENUNGGU KONFIRMASI -->
+            @if(isset($pendingBattleChallenges) && $pendingBattleChallenges->isNotEmpty())
+                <div class="notif-section-title">
+                    <i class="fas fa-bolt" style="color: var(--warning);"></i>
+                    <span>Tantangan Duel 1v1 ({{ $pendingBattleChallenges->count() }})</span>
+                </div>
+
+                @foreach($pendingBattleChallenges as $ch)
+                    <div class="notif-swap-card" id="battleChalCard-{{ $ch->id }}">
+                        <div class="notif-swap-user">
+                            <img src="{{ $ch->challenger->avatar ?? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80' }}" class="notif-avatar" alt="Avatar">
+                            <div style="flex-grow: 1; min-width: 0;">
+                                <div class="notif-user-name">{{ $ch->challenger->name ?? 'Penantang' }}</div>
+                                <div class="notif-time">{{ $ch->created_at?->diffForHumans() }} • 60s/soal</div>
+                            </div>
+                        </div>
+
+                        <div class="notif-swap-details">
+                            <div class="notif-skill-line">
+                                <span class="skill-label">Skill Duel:</span>
+                                <span class="skill-val text-accent">{{ $ch->skill->name ?? 'SkillSwap' }} ({{ strtoupper($ch->skill_level ?? 'BEGINNER') }})</span>
+                            </div>
+                            <div class="notif-skill-line">
+                                <span class="skill-label">Hadiah:</span>
+                                <span class="skill-val text-primary">+65 XP Pemenang</span>
+                            </div>
+                        </div>
+
+                        <div class="notif-action-row" id="battleChalActionRow-{{ $ch->id }}">
+                            <button type="button" class="btn-swap-approve" onclick="respondBattleChallengeNotif({{ $ch->id }}, 'accept', this)">
+                                <i class="fas fa-bolt"></i> Terima Duel
+                            </button>
+                            <button type="button" class="btn-swap-decline" onclick="respondBattleChallengeNotif({{ $ch->id }}, 'decline', this)">
+                                <i class="fas fa-times"></i> Tolak
+                            </button>
+                        </div>
+                    </div>
+                @endforeach
+            @endif
+
             <!-- 1. AJAKAN SWAP MENUNGGU PERSETUJUAN -->
             @if(isset($pendingSwapRequests) && $pendingSwapRequests->isNotEmpty())
                 <div class="notif-section-title">
@@ -103,7 +143,7 @@
             @endif
 
             <!-- Empty State -->
-            @if((!isset($pendingSwapRequests) || $pendingSwapRequests->isEmpty()) && (!isset($userNotifications) || $userNotifications->isEmpty()))
+            @if((!isset($pendingBattleChallenges) || $pendingBattleChallenges->isEmpty()) && (!isset($pendingSwapRequests) || $pendingSwapRequests->isEmpty()) && (!isset($userNotifications) || $userNotifications->isEmpty()))
                 <div class="notif-empty-state">
                     <div class="notif-empty-icon">
                         <i class="fas fa-bell-slash"></i>
@@ -115,6 +155,8 @@
         </div>
     </div>
 </div>
+
+@include('partials.level-up-celebration')
 
 <style>
 /* ================= NOTIFICATION DROPDOWN STYLES ================= */
@@ -456,6 +498,46 @@ async function respondSwap(swapId, action, btnEl) {
         actionRow.innerHTML = originalHtml;
         console.error(err);
         alert('Terjadi kendala jaringan saat memproses permintaan.');
+    }
+}
+
+// Respond to Incoming Direct Battle Challenge (Bell Notification)
+async function respondBattleChallengeNotif(challengeId, action, btnEl) {
+    const actionRow = document.getElementById(`battleChalActionRow-${challengeId}`);
+    if (!actionRow) return;
+    const originalHtml = actionRow.innerHTML;
+    actionRow.innerHTML = `<div style="text-align:center; width:100%; font-size:0.78rem; color:var(--text-muted); padding:0.4rem;">Memproses...</div>`;
+
+    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
+    try {
+        const res = await fetch(`/battle/challenges/${challengeId}/respond`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': token,
+            },
+            body: JSON.stringify({ action }),
+        });
+        const data = await res.json();
+        if (res.ok && data.status === 'success') {
+            if (action === 'accept' && data.data && data.data.battle) {
+                const bId = data.data.battle.id;
+                window.location.href = `/battle?battle_id=${bId}`;
+                return;
+            }
+            actionRow.innerHTML = `
+                <div style="background: rgba(255, 92, 122, 0.12); border: 1px solid rgba(255, 92, 122, 0.3); border-radius: 8px; padding: 0.45rem; text-align: center; width: 100%; color: #ff5c7a; font-size: 0.78rem; font-weight: 700;">
+                    <i class="fas fa-times-circle"></i> Tantangan Duel Ditolak
+                </div>
+            `;
+        } else {
+            actionRow.innerHTML = originalHtml;
+            alert(data.message || 'Gagal merespons tantangan duel.');
+        }
+    } catch (err) {
+        actionRow.innerHTML = originalHtml;
+        alert('Terjadi kesalahan jaringan.');
     }
 }
 

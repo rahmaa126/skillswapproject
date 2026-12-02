@@ -222,7 +222,9 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        $user = $request->user()->load([
+        $user = $request->user();
+        $user->syncDailyStreakStatus();
+        $user->load([
             'teachSkills',
             'learnSkills',
             'badges',
@@ -276,6 +278,19 @@ class AuthController extends Controller
         }
 
         unset($validated['avatar_file']);
+
+        $finalAvatar = array_key_exists('avatar', $validated) && ! empty($validated['avatar'])
+            ? trim((string) $validated['avatar'])
+            : trim((string) ($user->avatar ?? ''));
+
+        $tempCheckUser = clone $user;
+        $tempCheckUser->avatar = $finalAvatar;
+        if (! $tempCheckUser->has_profile_photo) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Foto profil wajib ditambahkan! Unggah foto profil pribadi terlebih dahulu.',
+            ], 422);
+        }
 
         $user->update($validated);
 

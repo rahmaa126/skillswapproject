@@ -2,7 +2,7 @@
 // Host IP: 192.168.1.10:8000
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export const API_BASE_URL = 'http://192.168.1.6:8000/api/v1';
+export const API_BASE_URL = 'http://192.168.1.7:8000/api/v1';
 
 // Real users directly retrieved from database db_skillswap2.users
 export const REGISTERED_USERS = [
@@ -145,6 +145,7 @@ export let isAuthenticated = initialSession?.isAuthenticated || !!initialSession
 
 const listeners = new Set();
 const authListeners = new Set();
+const levelUpListeners = new Set();
 
 export const subscribeUserChange = (fn) => {
   listeners.add(fn);
@@ -154,6 +155,19 @@ export const subscribeUserChange = (fn) => {
 export const subscribeAuthChange = (fn) => {
   authListeners.add(fn);
   return () => authListeners.delete(fn);
+};
+
+export const subscribeLevelUp = (fn) => {
+  levelUpListeners.add(fn);
+  return () => levelUpListeners.delete(fn);
+};
+
+let lastShownLevelUp = 0;
+export const emitLevelUpEvent = (evt) => {
+  if (!evt || !evt.new_level) return;
+  if (evt.new_level <= lastShownLevelUp && !evt.force) return;
+  lastShownLevelUp = evt.new_level;
+  levelUpListeners.forEach((fn) => fn(evt));
 };
 
 export const setIsAuthenticated = (status) => {
@@ -238,6 +252,7 @@ export const loadStoredSession = async () => {
 };
 
 export const setCurrentUser = (user) => {
+  const prevUser = currentUser;
   if (user) {
     const rawTeach =
       user.teachSkills ||
@@ -264,6 +279,9 @@ export const setCurrentUser = (user) => {
       xp_tier: Number(user.xp_tier ?? 0),
       streak_count: Number(user.streak_count ?? 0),
       longest_streak: Number(user.longest_streak ?? 0),
+      has_profile_photo: Boolean(user.has_profile_photo),
+      is_streak_active_today: Boolean(user.is_streak_active_today),
+      streak_status: user.streak_status || 'lost',
       rating:
         user.rating !== undefined && user.rating !== null
           ? parseFloat(user.rating)
@@ -283,6 +301,15 @@ export const setCurrentUser = (user) => {
     currentUser = formattedUser;
     isAuthenticated = true;
     saveSession(formattedUser, authToken);
+
+    if (prevUser && Number(prevUser.id) === Number(formattedUser.id) && formattedUser.level > Number(prevUser.level || 1)) {
+      emitLevelUpEvent({
+        old_level: Number(prevUser.level || 1),
+        new_level: formattedUser.level,
+        bonus_xp: 50 * (formattedUser.level - Number(prevUser.level || 1)),
+        new_xp: formattedUser.xp,
+      });
+    }
   } else {
     currentUser = null;
     isAuthenticated = false;
@@ -644,13 +671,37 @@ export const apiService = {
     const res = await apiFetch('/notifications/mark-all-read', { method: 'POST' });
     return res;
   },
+  markNotificationRead: async (notifId) => {
+    const res = await apiFetch(`/notifications/${notifId}/read`, { method: 'POST' });
+    return res;
+  },
 
   // Profile & User Skills & Badges
   updateProfile: async (payload) => {
-    const res = await apiFetch('/user/profile', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+    let res;
+    if (payload && payload.avatarFile && payload.avatarFile.uri) {
+      const formData = new FormData();
+      formData.append('name', payload.name || '');
+      if (payload.location !== undefined) formData.append('location', payload.location || '');
+      if (payload.bio !== undefined) formData.append('bio', payload.bio || '');
+      if (payload.phone !== undefined) formData.append('phone', payload.phone || '');
+      if (payload.avatar) formData.append('avatar', payload.avatar);
+      formData.append('avatar_file', {
+        uri: payload.avatarFile.uri,
+        name: payload.avatarFile.name || `avatar_${Date.now()}.jpg`,
+        type: payload.avatarFile.type || 'image/jpeg',
+      });
+      res = await apiFetch('/user/profile', {
+        method: 'POST',
+        body: formData,
+        isFormData: true,
+      });
+    } else {
+      res = await apiFetch('/user/profile', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    }
     if (res && res.ok && res.data && res.data.user) {
       setCurrentUser(res.data.user);
     }
@@ -678,11 +729,46 @@ export const apiService = {
     return res && res.ok ? res.data : [];
   },
 
-  // 1v1 Battle Arena
-  joinBattleQueue: async (skillId) => {
+  // 1v1 Battle Arena (Single Source of Truth + 60s + Server Reconnect Sync)
+  getBattleMySkills: async () => {
+    const res = await apiFetch('/battles/my-skills');
+    return res && res.ok ? res.data : [];
+  },
+  getBattleOpponents: async (skillId, strictLevel = false) => {
+    const url = `/battles/opponents?skill_id=${encodeURIComponent(skillId)}${strictLevel ? '&strict_level=1' : ''}`;
+    const res = await apiFetch(url);
+    return res && res.ok ? res.data : [];
+  },
+  getBattleChallenges: async () => {
+    const res = await apiFetch('/battles/challenges');
+    return res && res.ok ? res.data : { incoming: [], outgoing: [] };
+  },
+  sendBattleChallenge: async (skillId, opponentId) => {
+    const res = await apiFetch('/battles/challenges', {
+      method: 'POST',
+      body: JSON.stringify({
+        skill_id: skillId,
+        opponent_id: opponentId,
+        platform: 'mobile',
+      }),
+    });
+    return res;
+  },
+  respondDirectBattleChallenge: async (challengeId, action = 'accept') => {
+    const res = await apiFetch(`/battles/challenges/${challengeId}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    });
+    return res;
+  },
+  joinBattleQueue: async (skillId, allowBotFallback = false) => {
     const res = await apiFetch('/battles/queue/join', {
       method: 'POST',
-      body: JSON.stringify({ skill_id: skillId }),
+      body: JSON.stringify({
+        skill_id: skillId,
+        platform: 'mobile',
+        allow_bot_fallback: allowBotFallback,
+      }),
     });
     return res;
   },
@@ -694,27 +780,29 @@ export const apiService = {
     const res = await apiFetch('/battles/queue/cancel', { method: 'POST' });
     return res;
   },
+  syncBattleState: async (battleId) => {
+    const res = await apiFetch(`/battles/${battleId}/sync`);
+    return res && res.ok ? res.data : null;
+  },
   getBattleDetails: async (battleId) => {
     const res = await apiFetch(`/battles/${battleId}`);
     return res && res.ok ? res.data : null;
   },
-  submitBattleAnswer: async (battleId, questionId, chosenOption, timeTakenMs = 0) => {
+  submitBattleAnswer: async (battleId, roundNo, chosenOption, responseTimeMs = 0, isTimeout = false) => {
     const res = await apiFetch(`/battles/${battleId}/answer`, {
       method: 'POST',
       body: JSON.stringify({
-        question_id: questionId,
+        round_no: roundNo,
         chosen_option: chosenOption,
-        time_taken_ms: timeTakenMs,
+        response_time_ms: responseTimeMs,
+        time_taken_ms: responseTimeMs,
+        is_timeout: isTimeout,
       }),
     });
     return res;
   },
   challengeBattle: async (skillId, opponentId) => {
-    const res = await apiFetch('/battles/challenge', {
-      method: 'POST',
-      body: JSON.stringify({ skill_id: skillId, opponent_id: opponentId }),
-    });
-    return res;
+    return apiService.sendBattleChallenge(skillId, opponentId);
   },
   getBattleHistory: async () => {
     const res = await apiFetch('/battles/history');
@@ -863,8 +951,15 @@ export const apiService = {
           ...currentUser,
           xp: res.data.new_xp,
           level: res.data.new_level,
-          xp_tier: res.data.xp_in_level,
+          xp_tier: Math.floor(res.data.new_xp / 50) * 50,
+          streak_count: res.data.streak_count ?? currentUser?.streak_count ?? 1,
+          longest_streak: res.data.longest_streak ?? currentUser?.longest_streak ?? 1,
+          is_streak_active_today: res.data.is_streak_active_today ?? true,
+          streak_status: res.data.streak_status ?? 'lit',
         });
+      }
+      if (res.data.level_up) {
+        emitLevelUpEvent(res.data.level_up);
       }
       return res.data;
     }
@@ -899,9 +994,15 @@ export const apiService = {
       body: JSON.stringify({ rating, feedback }),
     });
     if (res && res.xp_awarded && currentUser) {
+      const nextXp = (currentUser.xp || 0) + res.xp_awarded;
+      const nextLvl = Math.floor(nextXp / 300) + 1;
       setCurrentUser({
         ...currentUser,
-        xp: (currentUser.xp || 0) + res.xp_awarded,
+        xp: nextXp,
+        level: nextLvl,
+        xp_tier: Math.floor(nextXp / 50) * 50,
+        is_streak_active_today: true,
+        streak_status: 'lit',
       });
     }
     return res;
@@ -911,6 +1012,10 @@ export const apiService = {
       method: 'POST',
       body: JSON.stringify({ action }),
     });
+    return res;
+  },
+  getBattleStatus: async (conversationId, battleId) => {
+    const res = await apiFetch(`/conversations/${conversationId}/swapbot/battle/${battleId}/status`);
     return res;
   },
   submitBattleScore: async (conversationId, battleId, score, timeTakenMs, correctCount = 0, totalRounds = 4) => {
@@ -924,9 +1029,15 @@ export const apiService = {
       }),
     });
     if (res && res.xp_earned && currentUser) {
+      const nextXp = (currentUser.xp || 0) + res.xp_earned;
+      const nextLvl = Math.floor(nextXp / 300) + 1;
       setCurrentUser({
         ...currentUser,
-        xp: (currentUser.xp || 0) + res.xp_earned,
+        xp: nextXp,
+        level: nextLvl,
+        xp_tier: Math.floor(nextXp / 50) * 50,
+        is_streak_active_today: true,
+        streak_status: 'lit',
         battles_won: (currentUser.battles_won || 0) + (res.is_winner ? 1 : 0),
       });
     }

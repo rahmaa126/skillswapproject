@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -7,6 +7,9 @@ import {
   Platform,
   Alert,
   LogBox,
+  AppState,
+  Modal,
+  Animated,
 } from 'react-native';
 
 LogBox.ignoreLogs([
@@ -18,9 +21,12 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   currentUser,
   subscribeUserChange,
+  subscribeLevelUp,
+  emitLevelUpEvent,
   switchUser,
   REGISTERED_USERS,
   loadStoredSession,
+  apiService,
 } from './src/config/api';
 import HomeScreen from './src/screens/HomeScreen';
 import ExploreScreen from './src/screens/ExploreScreen';
@@ -33,7 +39,7 @@ import VerifyCodeScreen from './src/screens/VerifyCodeScreen';
 import LandingScreen from './src/screens/LandingScreen';
 
 // Professional vector icon component for bottom navigation
-const TabGlyph = ({ type, active }) => {
+const TabGlyph = ({ type, active, badgeCount = 0 }) => {
   const tint = active ? '#a78bfa' : '#64748b';
 
   switch (type) {
@@ -75,6 +81,13 @@ const TabGlyph = ({ type, active }) => {
             size={20}
             color={tint}
           />
+          {badgeCount > 0 ? (
+            <View style={styles.tabUnreadBadge}>
+              <Text style={styles.tabUnreadBadgeText}>
+                {badgeCount > 99 ? '99+' : badgeCount}
+              </Text>
+            </View>
+          ) : null}
         </View>
       );
     case 'profile':
@@ -99,6 +112,80 @@ export default function App() {
   const [verifyEmail, setVerifyEmail] = useState('');
   const [user, setUser] = useState(currentUser);
   const [isInChat, setIsInChat] = useState(false);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [levelUpModalData, setLevelUpModalData] = useState(null);
+  const levelUpScale = useRef(new Animated.Value(0.65)).current;
+  const levelUpOpacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const unsubLvl = subscribeLevelUp((evt) => {
+      if (!evt) return;
+      setLevelUpModalData(evt);
+      levelUpScale.setValue(0.65);
+      levelUpOpacity.setValue(0);
+      Animated.parallel([
+        Animated.spring(levelUpScale, {
+          toValue: 1,
+          friction: 5,
+          tension: 90,
+          useNativeDriver: true,
+        }),
+        Animated.timing(levelUpOpacity, {
+          toValue: 1,
+          duration: 280,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    });
+    return unsubLvl;
+  }, [levelUpScale, levelUpOpacity]);
+
+  useEffect(() => {
+    if (!user || !user.id || authMode) return;
+
+    let isMounted = true;
+    const syncUnreadChats = async () => {
+      try {
+        const [convs, notifRes] = await Promise.all([
+          apiService.getConversations(),
+          apiService.getNotifications(),
+        ]);
+        if (isMounted && Array.isArray(convs)) {
+          const total = convs.reduce((sum, c) => sum + Number(c.unread_count || 0), 0);
+          setUnreadChatCount(total);
+        }
+        if (isMounted && notifRes && Array.isArray(notifRes.data)) {
+          const unreadLvl = notifRes.data.find((n) => n.type === 'level_up' && !n.is_read);
+          if (unreadLvl) {
+            emitLevelUpEvent({
+              notification_id: unreadLvl.id,
+              new_level: Number(unreadLvl.reference_id || user.level || 2),
+              bonus_xp: 50,
+              title: unreadLvl.title,
+              body: unreadLvl.body,
+            });
+          }
+        }
+      } catch (e) {}
+    };
+
+    syncUnreadChats();
+    const timer = setInterval(syncUnreadChats, 4000);
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'background' || nextState === 'inactive') {
+        apiService.sendChatOffline();
+      } else if (nextState === 'active') {
+        syncUnreadChats();
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      clearInterval(timer);
+      appStateSub.remove();
+    };
+  }, [user?.id, authMode]);
 
   useEffect(() => {
     let isMounted = true;
@@ -139,6 +226,7 @@ export default function App() {
           <SwapsScreen
             onNavigate={(tab) => setCurrentTab(tab)}
             onChatStateChange={(active) => setIsInChat(active)}
+            onUnreadChange={(total) => setUnreadChatCount(total)}
           />
         );
       case 'profile':
@@ -303,7 +391,11 @@ export default function App() {
                     }}
                   >
                     {isActive && <View style={styles.activeGlowLine} />}
-                    <TabGlyph type={tab.type} active={isActive} />
+                    <TabGlyph
+                      type={tab.type}
+                      active={isActive}
+                      badgeCount={tab.key === 'swaps' ? unreadChatCount : 0}
+                    />
                     <Text
                       style={[
                         styles.tabLabel,
@@ -319,6 +411,59 @@ export default function App() {
           </View>
         )}
       </View>
+
+      {/* Global Level-Up Celebration Animation Modal */}
+      <Modal
+        transparent
+        visible={Boolean(levelUpModalData)}
+        animationType="fade"
+        onRequestClose={() => setLevelUpModalData(null)}
+      >
+        <View style={styles.lvlUpOverlay}>
+          <Animated.View
+            style={[
+              styles.lvlUpCard,
+              {
+                opacity: levelUpOpacity,
+                transform: [{ scale: levelUpScale }],
+              },
+            ]}
+          >
+            <View style={styles.lvlUpRing}>
+              <Ionicons name="star" size={20} color="#fde047" />
+              <Text style={styles.lvlUpNum}>{levelUpModalData?.new_level || 2}</Text>
+            </View>
+            <View style={styles.lvlUpPill}>
+              <Text style={styles.lvlUpPillText}>LEVEL UP! NAIK TINGKAT</Text>
+            </View>
+            <Text style={styles.lvlUpTitle}>
+              {levelUpModalData?.title || `Selamat Naik ke Level ${levelUpModalData?.new_level || 2}!`}
+            </Text>
+            <Text style={styles.lvlUpDesc}>
+              {levelUpModalData?.body || 'Pencapaianmu luar biasa! Kamu naik level dan memperoleh tambahan bonus XP.'}
+            </Text>
+            <View style={styles.lvlUpBonusPill}>
+              <Ionicons name="flash" size={16} color="#f5b942" style={{ marginRight: 6 }} />
+              <Text style={styles.lvlUpBonusText}>
+                +{levelUpModalData?.bonus_xp || 50} XP Bonus Naik Level
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.lvlUpCtaBtn}
+              activeOpacity={0.85}
+              onPress={async () => {
+                const nid = levelUpModalData?.notification_id;
+                setLevelUpModalData(null);
+                if (nid) {
+                  await apiService.markNotificationRead(nid).catch(() => {});
+                }
+              }}
+            >
+              <Text style={styles.lvlUpCtaText}>Keren! Lanjutkan</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -373,6 +518,26 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 2,
+    position: 'relative',
+  },
+  tabUnreadBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -12,
+    backgroundColor: '#ec4899',
+    borderRadius: 9,
+    minWidth: 17,
+    height: 17,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#0a0d1d',
+  },
+  tabUnreadBadgeText: {
+    color: '#ffffff',
+    fontSize: 9,
+    fontWeight: '900',
   },
   tabLabel: {
     color: '#64748b',
@@ -384,4 +549,65 @@ const styles = StyleSheet.create({
     color: '#c4b5fd',
     fontWeight: '800',
   },
+  lvlUpOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(8, 5, 24, 0.85)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 22,
+  },
+  lvlUpCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#191344',
+    borderWidth: 1.5,
+    borderColor: 'rgba(124, 92, 255, 0.65)',
+    borderRadius: 24,
+    padding: 24,
+    alignItems: 'center',
+  },
+  lvlUpRing: {
+    width: 92,
+    height: 92,
+    borderRadius: 46,
+    backgroundColor: '#7c5cff',
+    borderWidth: 4,
+    borderColor: '#f5b942',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  lvlUpNum: { color: '#ffffff', fontSize: 32, fontWeight: '900', lineHeight: 34 },
+  lvlUpPill: {
+    backgroundColor: 'rgba(47, 216, 160, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(47, 216, 160, 0.45)',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    marginBottom: 10,
+  },
+  lvlUpPillText: { color: '#2fd8a0', fontSize: 10.5, fontWeight: '900', letterSpacing: 0.7 },
+  lvlUpTitle: { color: '#ffffff', fontSize: 20, fontWeight: '900', textAlign: 'center', marginBottom: 6 },
+  lvlUpDesc: { color: '#c4b5fd', fontSize: 12.5, lineHeight: 18, textAlign: 'center', marginBottom: 14 },
+  lvlUpBonusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(245, 185, 66, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 185, 66, 0.45)',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginBottom: 18,
+  },
+  lvlUpBonusText: { color: '#fcd34d', fontWeight: '900', fontSize: 13.5 },
+  lvlUpCtaBtn: {
+    width: '100%',
+    backgroundColor: '#2fd8a0',
+    borderRadius: 14,
+    paddingVertical: 13,
+    alignItems: 'center',
+  },
+  lvlUpCtaText: { color: '#091318', fontWeight: '900', fontSize: 14.5 },
 });

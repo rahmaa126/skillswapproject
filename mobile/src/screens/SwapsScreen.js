@@ -15,6 +15,7 @@ import {
   Keyboard,
   ActivityIndicator,
   AppState,
+  Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -73,7 +74,9 @@ function resolveMediaUrl(url) {
   return url;
 }
 
-export default function SwapsScreen({ onNavigate, onChatStateChange }) {
+const DEFAULT_AVATAR_URI = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200';
+
+export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadChange }) {
   const [user, setUser] = useState(currentUser);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedConversation, setSelectedConversation] = useState(null); // null = Inbox list, object = active chat
@@ -84,9 +87,15 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
   const flatListRef = useRef(null);
   const lastMsgCountRef = useRef(0);
   const lastMsgIdRef = useRef(null);
+  const lastMsgSignatureRef = useRef('');
+  const isFetchingMsgsRef = useRef(false);
+  const isFetchingConvsRef = useRef(false);
 
-  // Keyboard Visibility Watcher for Zero-Overlap Elevation
+  // Keyboard Visibility & Height Watcher for Zero-Overlap Elevation (Android Edge-to-Edge & iOS)
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  const [androidKeyboardHeight, setAndroidKeyboardHeight] = useState(0);
+  const maxChatHeightRef = useRef(0);
+  const currentChatHeightRef = useRef(0);
 
   // Voice Note Recording & Playback State (WhatsApp Style Multi-Bar Waveform)
   const [isRecording, setIsRecording] = useState(false);
@@ -119,14 +128,18 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
   const [activeBattleId, setActiveBattleId] = useState(null);
   const [battleRounds, setBattleRounds] = useState([]);
   const [currentRoundIdx, setCurrentRoundIdx] = useState(0);
-  const [battleTimeLeft, setBattleTimeLeft] = useState(6.0);
+  const [battleTimeLeft, setBattleTimeLeft] = useState(60.0);
+  const [battleRoundLimit, setBattleRoundLimit] = useState(60);
   const [battleMyScore, setBattleMyScore] = useState(0);
+  const [battleCorrectCount, setBattleCorrectCount] = useState(0);
   const [battleSelectedOption, setBattleSelectedOption] = useState(null);
   const [battleFeedback, setBattleFeedback] = useState(null);
   const [battleIsFinished, setBattleIsFinished] = useState(false);
   const [battleOutcome, setBattleOutcome] = useState(null);
   const battleTimerRef = useRef(null);
+  const battleOutcomePollRef = useRef(null);
   const battleStartTimeRef = useRef(0);
+  const battleScoreRef = useRef(0);
 
   const handleOpenSwapBotNotes = async () => {
     if (!selectedConversation) return;
@@ -159,6 +172,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
   });
   const [incomingChatBanner, setIncomingChatBanner] = useState(null);
   const incomingBannerTimerRef = useRef(null);
+  const lastInboxMsgByConvRef = useRef({});
 
   const handlePromptRating = (botMessage) => {
     if (!selectedConversation) return;
@@ -180,7 +194,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
       try {
         const activeSwapId = selectedConversation.swapId || 14;
         await apiService.submitSwapReview(activeSwapId, reviewRating, reviewComment.trim());
-      } catch (e) {}
+      } catch (e) { }
 
       setIsReviewModalOpen(false);
       Alert.alert(
@@ -205,7 +219,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
 
   // Active Partner from DB
   const activePartner =
-    REGISTERED_USERS.find((u) => u.id !== user.id) || REGISTERED_USERS[1];
+    REGISTERED_USERS.find((u) => u.id !== user?.id) || REGISTERED_USERS[1];
 
   useEffect(() => {
     const unsub = subscribeUserChange((newUser) => {
@@ -226,7 +240,8 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
 
   // Fetch real messages from database API with polling
   const fetchRealMessages = async (convId = 7, isSilent = false) => {
-    if (!convId) return;
+    if (!convId || (isSilent && isFetchingMsgsRef.current)) return;
+    isFetchingMsgsRef.current = true;
     try {
       const res = await apiService.getMessages(convId);
       if (res && res.partner) {
@@ -237,9 +252,10 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
         });
       }
       if (res && Array.isArray(res)) {
+        const myId = user?.id;
         const formatted = res.map((m) => {
-          const isMe = m.sender_id === user.id;
-          const senderName = m.sender ? m.sender.name : (isMe ? user.name : (selectedConversation?.name || 'Partner'));
+          const isMe = m.sender_id === myId;
+          const senderName = m.sender ? m.sender.name : (isMe ? (user?.name || 'Saya') : (selectedConversation?.name || 'Partner'));
           let parsedText = m.body || '';
           let imageUri = null;
           let audioUrl = null;
@@ -311,13 +327,20 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
         });
 
         const lastMsg = formatted.length > 0 ? formatted[formatted.length - 1] : null;
+        const msgSignature = formatted
+          .map((m) => {
+            const p = m.attachment?.ui_component?.payload || {};
+            return `${m.id}:${m.read_at ? 1 : 0}:${p.status || ''}:${p.player1_agreed ? 1 : 0}:${p.player2_agreed ? 1 : 0}`;
+          })
+          .join('|');
         const hasNewMessage =
           formatted.length !== lastMsgCountRef.current ||
           (lastMsg && lastMsg.id !== lastMsgIdRef.current);
+        const hasAnyUpdate = hasNewMessage || msgSignature !== lastMsgSignatureRef.current;
 
-        if (hasNewMessage || !isSilent) {
+        if (hasAnyUpdate || !isSilent) {
           // Trigger in-app notification banner for incoming message from partner
-          if (hasNewMessage && lastMsg && lastMsg.senderId !== user.id && lastMsgCountRef.current > 0) {
+          if (hasNewMessage && lastMsg && lastMsg.senderId !== user?.id && lastMsgCountRef.current > 0) {
             setIncomingChatBanner({
               sender: lastMsg.sender || selectedConversation?.name || 'Partner',
               text: lastMsg.text || 'Mengirim pesan baru',
@@ -328,14 +351,17 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
             }, 4500);
           }
 
+          const shouldScroll = hasNewMessage || !isSilent;
           lastMsgCountRef.current = formatted.length;
           lastMsgIdRef.current = lastMsg ? lastMsg.id : null;
+          lastMsgSignatureRef.current = msgSignature;
           setMessages(formatted);
 
-          // Realtime auto-scroll to end on new message
-          setTimeout(() => {
-            flatListRef.current?.scrollToEnd({ animated: true });
-          }, 80);
+          if (shouldScroll) {
+            setTimeout(() => {
+              flatListRef.current?.scrollToEnd({ animated: true });
+            }, 80);
+          }
 
           // Keep conversation snippet in sync in real-time
           if (lastMsg) {
@@ -343,10 +369,10 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
               prev.map((c) =>
                 c.id === convId
                   ? {
-                      ...c,
-                      lastMessage: lastMsg.text,
-                      time: lastMsg.time || 'Baru saja',
-                    }
+                    ...c,
+                    lastMessage: lastMsg.text,
+                    time: lastMsg.time || 'Baru saja',
+                  }
                   : c
               )
             );
@@ -355,11 +381,14 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
       }
     } catch (e) {
       console.warn('[Chat Sync Warning]:', e.message);
+    } finally {
+      isFetchingMsgsRef.current = false;
     }
   };
 
-  // Real-time Chat Heartbeat & Offline Presence Management for Mobile
+  // Real-time Chat Heartbeat Management for Mobile
   useEffect(() => {
+    if (!user?.id) return;
     const partnerId = selectedConversation?.userId || selectedConversation?.partner?.id || null;
     apiService.sendChatHeartbeat(partnerId);
 
@@ -367,39 +396,32 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
       apiService.sendChatHeartbeat(partnerId);
     }, 15000);
 
-    const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') {
-        apiService.sendChatHeartbeat(partnerId);
-      } else if (nextState === 'background' || nextState === 'inactive') {
-        apiService.sendChatOffline();
-      }
-    });
-
     return () => {
       clearInterval(hbTimer);
-      subscription.remove();
-      apiService.sendChatOffline();
     };
   }, [selectedConversation?.id, user?.id]);
 
-  // Real-time bidirectional polling: polls backend every 1.0s while chat room is open
+  // Real-time bidirectional polling: polls backend every 1.5s while chat room is open
   useEffect(() => {
     if (!selectedConversation) return;
 
     lastMsgCountRef.current = 0;
     lastMsgIdRef.current = null;
+    lastMsgSignatureRef.current = '';
     const convId = selectedConversation.id || 7;
     fetchRealMessages(convId, false);
 
     const pollTimer = setInterval(() => {
       fetchRealMessages(convId, true);
-    }, 1000);
+    }, 1500);
 
     return () => clearInterval(pollTimer);
   }, [selectedConversation?.id, user?.id]);
 
   // Real-time Dynamic Conversations & Swaps Loader (Matches Web dashboard/chat logic)
   const fetchConversationsList = async () => {
+    if (!user?.id || isFetchingConvsRef.current) return;
+    isFetchingConvsRef.current = true;
     try {
       const [convsRes, swapsRes] = await Promise.all([
         apiService.getConversations(),
@@ -408,7 +430,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
 
       if (convsRes && Array.isArray(convsRes)) {
         const formatted = convsRes.map((c) => {
-          const partner = c.user_one_id === user.id ? c.user_two : c.user_one;
+          const partner = c.user_one_id === user?.id ? c.user_two : c.user_one;
           const lastMsg = c.latest_message || c.messages?.[0];
           let lastText = 'Mulai obrolan baru';
           if (lastMsg) {
@@ -438,28 +460,60 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
               lastText = lastMsg.display_body || lastMsg.body || 'Mulai obrolan baru';
             }
           }
+          const isOnline = partner?.is_online_status !== undefined
+            ? Boolean(partner.is_online_status)
+            : Boolean(partner?.is_online);
+
+          const prevMsgId = lastInboxMsgByConvRef.current[c.id];
+          const currMsgId = lastMsg?.id;
+          const unreadCount = Number(c.unread_count || 0);
+          if (
+            prevMsgId !== undefined &&
+            currMsgId &&
+            currMsgId !== prevMsgId &&
+            lastMsg?.sender_id !== user?.id &&
+            unreadCount > 0 &&
+            selectedConversation?.id !== c.id
+          ) {
+            setIncomingChatBanner({
+              sender: partner?.name || 'Partner',
+              text: lastText || 'Pesan baru masuk',
+            });
+            if (incomingBannerTimerRef.current) clearTimeout(incomingBannerTimerRef.current);
+            incomingBannerTimerRef.current = setTimeout(() => {
+              setIncomingChatBanner(null);
+            }, 4500);
+          }
+          lastInboxMsgByConvRef.current[c.id] = currMsgId;
+
           return {
             id: c.id,
             partner: partner || activePartner,
             lastMessage: lastText,
             time: formatRealtime(lastMsg?.created_at || c.last_message_at),
-            unread_count: c.unread_count || 0,
-            is_online: partner?.is_online_status || partner?.is_online || false,
+            unread_count: unreadCount,
+            is_online: isOnline,
             last_seen_formatted: partner?.last_seen_formatted || '',
           };
         });
         setRealConversations(formatted);
+        if (onUnreadChange) {
+          const totalUnread = formatted.reduce((acc, item) => acc + (item.unread_count || 0), 0);
+          onUnreadChange(totalUnread);
+        }
       }
 
       if (swapsRes && Array.isArray(swapsRes)) {
         setRealSwaps(swapsRes);
         const incoming = swapsRes.filter(
-          (s) => s.partner_id === user.id && s.status === 'pending'
+          (s) => s.partner_id === user?.id && s.status === 'pending'
         );
         setPendingIncomingSwaps(incoming);
       }
     } catch (e) {
       console.warn('Notice loading conversations:', e);
+    } finally {
+      isFetchingConvsRef.current = false;
     }
   };
 
@@ -519,7 +573,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
             setIncomingCallSession(null);
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     }, 2500);
 
     return () => clearInterval(incomingTimer);
@@ -530,24 +584,55 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
     if (onChatStateChange) {
       onChatStateChange(selectedConversation !== null);
     }
+    if (selectedConversation === null) {
+      setIsKeyboardOpen(false);
+      setAndroidKeyboardHeight(0);
+    }
   }, [selectedConversation]);
 
-  // Auto-scroll to bottom and track keyboard state when keyboard opens/closes
+  // Auto-scroll to bottom and track keyboard height cleanly (handles both adjustResize & Expo Go edge-to-edge)
   useEffect(() => {
     const keyboardShowEvent =
       Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const keyboardHideEvent =
       Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
 
-    const showSub = Keyboard.addListener(keyboardShowEvent, () => {
+    const showSub = Keyboard.addListener(keyboardShowEvent, (e) => {
       setIsKeyboardOpen(true);
-      setTimeout(() => {
-        flatListRef.current?.scrollToEnd({ animated: true });
-      }, 100);
+      if (Platform.OS === 'android') {
+        const screenH = Dimensions.get('screen').height;
+        const kbH = Math.max(0, Math.round(e?.endCoordinates?.height || 0));
+        const kbScreenY = Number(e?.endCoordinates?.screenY || 0);
+        const isEdgeToEdge = maxChatHeightRef.current >= screenH - 80;
+        const neededPadding =
+          isEdgeToEdge && kbScreenY > 0
+            ? Math.max(kbH, Math.round(screenH - kbScreenY)) + 8
+            : kbH + 8;
+
+        const shrunk = maxChatHeightRef.current - currentChatHeightRef.current;
+        if (shrunk < 100 && kbH > 0) {
+          setAndroidKeyboardHeight(neededPadding);
+        } else {
+          setAndroidKeyboardHeight(0);
+        }
+        // Re-check shortly after in case layout resized asynchronously
+        setTimeout(() => {
+          const shrunkAfter = maxChatHeightRef.current - currentChatHeightRef.current;
+          if (shrunkAfter >= 100) {
+            setAndroidKeyboardHeight(0);
+          }
+          flatListRef.current?.scrollToEnd({ animated: true });
+        }, 120);
+      } else {
+        setTimeout(() => {
+          flatListRef.current?.scrollToEnd({ animated: true });
+        }, 100);
+      }
     });
 
     const hideSub = Keyboard.addListener(keyboardHideEvent, () => {
       setIsKeyboardOpen(false);
+      setAndroidKeyboardHeight(0);
     });
 
     return () => {
@@ -601,7 +686,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
               handleEndVideoCall(0, false);
             }
           }
-        } catch (e) {}
+        } catch (e) { }
       }, 1500);
 
       return () => {
@@ -653,7 +738,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
     const callId = incomingCallSession.id;
     try {
       await apiService.respondVideoCall(callId, 'reject');
-    } catch (e) {}
+    } catch (e) { }
     setIncomingCallSession(null);
   };
 
@@ -665,7 +750,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
     if (notifyBackend && activeCallSessionId) {
       try {
         await apiService.respondVideoCall(activeCallSessionId, 'end', durationSec);
-      } catch (e) {}
+      } catch (e) { }
     }
     setActiveCallSessionId(null);
 
@@ -685,8 +770,8 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
 
     const tempMsg = {
       id: Date.now(),
-      senderId: user.id,
-      sender: user.name,
+      senderId: user?.id,
+      sender: user?.name || 'Saya',
       type: 'text',
       text: textToSend,
       time: 'Baru saja',
@@ -762,22 +847,19 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
     if (!selectedConversation) return;
     try {
       const res = await apiService.respondBattleChallenge(selectedConversation.id, battleId, action);
-      if (res && (res.ok || res.status === 'success' || res.battle_status === 'active' || res.battle_status === 'cancelled')) {
+      if (res && (res.ok || res.status === 'success' || res.battle_status)) {
         if (action === 'accept') {
-          const rounds = res.rounds || (res.battle?.rounds?.map(r => ({
-            round_no: r.round_no,
-            question_id: r.question_id,
-            category: r.question?.skill?.name || 'Kuis 1v1',
-            question: r.question?.question || '',
-            options: Array.isArray(r.question?.options) ? r.question.options : JSON.parse(r.question?.options || '[]'),
-            correct_option: r.question?.correct_option || 0,
-            explanation: r.question?.explanation || '',
-            time_limit_seconds: r.time_limit_seconds || 6,
-            points: r.question?.points || 100
-          }))) || [];
-          handleLaunchBattleArena(battleId, { rounds });
+          if (res.both_agreed && res.battle_status === 'active') {
+            const rounds = res.rounds || [];
+            handleLaunchBattleArena(battleId, { rounds });
+          } else {
+            Alert.alert(
+              'Persetujuan Tercatat ✓',
+              res.message || 'Menunggu partner menyetujui agar battle 1v1 dapat dimulai.'
+            );
+          }
         } else {
-          Alert.alert('Tantangan Dibatalkan', 'Kamu telah menolak tantangan duel 1v1.');
+          Alert.alert('Tantangan Dibatalkan', 'Duel 1v1 telah dibatalkan.');
         }
         await fetchRealMessages(selectedConversation.id, false);
       } else {
@@ -790,30 +872,37 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
   };
 
   const handleLaunchBattleArena = (battleId, payload) => {
-    const rounds = payload?.rounds || [];
+    if (battleOutcomePollRef.current) clearInterval(battleOutcomePollRef.current);
+    const rounds = (payload?.rounds || []).map((r) => ({
+      ...r,
+      time_limit_seconds: r.time_limit_seconds || 60,
+    }));
     if (!rounds.length) {
-      if (onNavigate) {
-        onNavigate('battle');
-      }
+      Alert.alert('Arena Belum Siap', 'Soal duel sedang disiapkan, silakan coba beberapa detik lagi.');
       return;
     }
+    const firstLimit = rounds[0]?.time_limit_seconds || 60;
     setActiveBattleId(battleId);
     setBattleRounds(rounds);
     setCurrentRoundIdx(0);
+    setBattleRoundLimit(firstLimit);
     setBattleMyScore(0);
+    battleScoreRef.current = 0;
+    setBattleCorrectCount(0);
     setBattleSelectedOption(null);
     setBattleFeedback(null);
     setBattleIsFinished(false);
     setBattleOutcome(null);
-    setBattleTimeLeft(6.0);
+    setBattleTimeLeft(firstLimit);
     battleStartTimeRef.current = Date.now();
     setIsBattleArenaOpen(true);
-    startMobileArenaTimer();
+    startMobileArenaTimer(firstLimit);
   };
 
-  const startMobileArenaTimer = () => {
+  const startMobileArenaTimer = (limitSec = 60) => {
     if (battleTimerRef.current) clearInterval(battleTimerRef.current);
-    setBattleTimeLeft(6.0);
+    setBattleRoundLimit(limitSec);
+    setBattleTimeLeft(limitSec);
     battleTimerRef.current = setInterval(() => {
       setBattleTimeLeft((prev) => {
         if (prev <= 0.15) {
@@ -832,13 +921,16 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
 
     setBattleSelectedOption(idx);
     const round = battleRounds[currentRoundIdx];
+    const limitSec = Number(round?.time_limit_seconds || battleRoundLimit || 60);
     const isCorrect = (idx === round?.correct_option);
 
     let earnedPoints = 0;
     if (isCorrect) {
-      const ratio = Math.max(0, battleTimeLeft / 6.0);
+      const ratio = Math.max(0, battleTimeLeft / limitSec);
       earnedPoints = 100 + Math.round(100 * ratio); // 100..200 XP
-      setBattleMyScore((prev) => prev + earnedPoints);
+      battleScoreRef.current += earnedPoints;
+      setBattleMyScore(battleScoreRef.current);
+      setBattleCorrectCount((prev) => prev + 1);
     }
 
     setBattleFeedback({
@@ -859,7 +951,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
     setBattleFeedback({
       isCorrect: false,
       earnedPoints: 0,
-      explanation: round?.explanation || 'Waktu 6.0 detik habis!',
+      explanation: round?.explanation || 'Waktu 60 detik habis!',
     });
 
     setTimeout(() => {
@@ -870,9 +962,11 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
   const goToNextMobileRound = () => {
     setBattleSelectedOption(null);
     setBattleFeedback(null);
-    if (currentRoundIdx + 1 < battleRounds.length) {
-      setCurrentRoundIdx((prev) => prev + 1);
-      startMobileArenaTimer();
+    const nextIdx = currentRoundIdx + 1;
+    if (nextIdx < battleRounds.length) {
+      const nextLimit = Number(battleRounds[nextIdx]?.time_limit_seconds || 60);
+      setCurrentRoundIdx(nextIdx);
+      startMobileArenaTimer(nextLimit);
     } else {
       finishMobileBattle();
     }
@@ -881,20 +975,35 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
   const finishMobileBattle = async () => {
     if (battleTimerRef.current) clearInterval(battleTimerRef.current);
     const totalDurationMs = Date.now() - battleStartTimeRef.current;
+    const finalScore = battleScoreRef.current;
     setBattleIsFinished(true);
 
     if (selectedConversation && activeBattleId) {
+      const convId = selectedConversation.id;
+      const bId = activeBattleId;
       try {
         const res = await apiService.submitBattleScore(
-          selectedConversation.id,
-          activeBattleId,
-          battleMyScore,
+          convId,
+          bId,
+          finalScore,
           totalDurationMs,
-          0,
+          battleCorrectCount,
           battleRounds.length
         );
         if (res && res.status === 'success') {
           setBattleOutcome(res);
+          if (res.waiting_opponent) {
+            if (battleOutcomePollRef.current) clearInterval(battleOutcomePollRef.current);
+            battleOutcomePollRef.current = setInterval(async () => {
+              try {
+                const st = await apiService.getBattleStatus(convId, bId);
+                if (st && st.status === 'success' && st.battle_status === 'finished') {
+                  clearInterval(battleOutcomePollRef.current);
+                  setBattleOutcome({ ...st, waiting_opponent: false });
+                }
+              } catch (err) {}
+            }, 2000);
+          }
         }
       } catch (e) {
         console.warn('Error submitting mobile battle score:', e);
@@ -904,6 +1013,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
 
   const closeMobileBattleArena = () => {
     if (battleTimerRef.current) clearInterval(battleTimerRef.current);
+    if (battleOutcomePollRef.current) clearInterval(battleOutcomePollRef.current);
     setIsBattleArenaOpen(false);
     if (selectedConversation) {
       fetchRealMessages(selectedConversation.id, false);
@@ -938,8 +1048,8 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
     const durStr = `00:${String(durSec).padStart(2, '0')}`;
     const tempMsg = {
       id: Date.now(),
-      senderId: user.id,
-      sender: user.name,
+      senderId: user?.id,
+      sender: user?.name || 'Saya',
       type: 'voice',
       duration: durStr,
       durationFormatted: `${durSec} detik`,
@@ -1001,8 +1111,8 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
     const convId = selectedConversation?.id || 7;
     const tempMsg = {
       id: Date.now(),
-      senderId: user.id,
-      sender: user.name,
+      senderId: user?.id,
+      sender: user?.name || 'Saya',
       type: typeName,
       imageUri: typeName === 'image' ? uri : null,
       caption: fileName,
@@ -1112,12 +1222,12 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
   const remainingSec = Math.max(0, MAX_CALL_SECONDS - callDurationSeconds);
 
   // Active Connection & Conversation List (Real from Backend, with fallback only for demo accounts)
-  const isDemoAccount = user.id === 52 || user.id === 83;
+  const isDemoAccount = user?.id === 52 || user?.id === 83;
   const conversations =
     realConversations.length > 0
       ? realConversations
       : isDemoAccount
-      ? [
+        ? [
           {
             id: 7,
             partner: activePartner,
@@ -1131,9 +1241,11 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
                 : 'Baru saja',
           },
         ]
-      : [];
+        : [];
 
-  const activeConnections = conversations.map((c) => c.partner).filter(Boolean);
+  const activeConnections = conversations
+    .map((c) => (c.partner ? { ...c.partner, convId: c.id, is_online: Boolean(c.is_online) } : null))
+    .filter(Boolean);
 
   const filteredConversations = conversations.filter((c) => {
     if (!searchQuery.trim()) return true;
@@ -1190,7 +1302,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
     }
 
     // 3. Regular User Chat Bubbles (Left for partner, Right for me)
-    const isMe = m.senderId === user.id;
+    const isMe = m.senderId === user?.id;
 
     // Calculate voice progress ratio for waveform bars
     let voiceTotalSec = 15;
@@ -1362,11 +1474,11 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
               >
                 <Ionicons name="menu" size={24} color="#ffffff" />
               </TouchableOpacity>
-              <Image source={{ uri: user.avatar }} style={styles.webUserAvatar} />
-              <Text style={styles.webHeaderTitle}>Messages &amp; Exchanges</Text>
+              <Image source={{ uri: user?.avatar || DEFAULT_AVATAR_URI }} style={styles.webUserAvatar} />
+              <Text style={styles.webHeaderTitle} numberOfLines={1} ellipsizeMode="tail">Messages &amp; Exchanges</Text>
               <View style={styles.webLvlBadge}>
                 <Ionicons name="flash" size={10} color="#f5b942" />
-                <Text style={styles.webLvlText}>LVL {user.level || 1}</Text>
+                <Text style={styles.webLvlText}>LVL {user?.level || 1}</Text>
               </View>
             </View>
 
@@ -1431,7 +1543,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
                 style={styles.connItem}
                 activeOpacity={0.8}
                 onPress={() => setSelectedConversation({
-                  id: 7,
+                  id: conn.convId || 7,
                   name: conn.name,
                   avatar: conn.avatar,
                   userId: conn.id,
@@ -1439,10 +1551,10 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
               >
                 <View style={styles.connAvatarWrap}>
                   <Image
-                    source={{ uri: conn.avatar }}
+                    source={{ uri: conn.avatar || DEFAULT_AVATAR_URI }}
                     style={styles.connAvatar}
                   />
-                  <View style={styles.connOnlineDot} />
+                  {conn.is_online ? <View style={styles.connOnlineDot} /> : null}
                 </View>
                 <Text style={styles.connName}>{conn.name}</Text>
               </TouchableOpacity>
@@ -1527,7 +1639,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
               filteredConversations.map((conv) => (
                 <TouchableOpacity
                   key={conv.id}
-                  style={styles.convCard}
+                  style={[styles.convCard, conv.unread_count > 0 && styles.convCardUnread]}
                   activeOpacity={0.85}
                   onPress={() =>
                     setSelectedConversation({
@@ -1540,7 +1652,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
                 >
                   <View style={styles.convAvatarWrap}>
                     <Image
-                      source={{ uri: conv.partner.avatar }}
+                      source={{ uri: conv.partner?.avatar || DEFAULT_AVATAR_URI }}
                       style={styles.convAvatar}
                     />
                     {conv.is_online ? <View style={styles.connOnlineDot} /> : null}
@@ -1548,16 +1660,34 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
 
                   <View style={styles.convInfo}>
                     <View style={styles.convHeaderRow}>
-                      <Text style={styles.convName}>{conv.partner.name}</Text>
-                      <Text style={styles.convTime}>{conv.time}</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 6 }}>
+                        <Text style={styles.convName} numberOfLines={1}>{conv.partner.name}</Text>
+                        {conv.unread_count > 0 ? (
+                          <View style={styles.convNewTag}>
+                            <Text style={styles.convNewTagText}>BARU</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      <Text style={[styles.convTime, conv.unread_count > 0 && { color: '#2fd8a0', fontWeight: '800' }]}>
+                        {conv.time}
+                      </Text>
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Text style={[styles.convSnippet, { flex: 1, marginRight: 8 }]} numberOfLines={1}>
+                      <Text
+                        style={[
+                          styles.convSnippet,
+                          { flex: 1, marginRight: 8 },
+                          conv.unread_count > 0 && { color: '#e2e8f0', fontWeight: '700' },
+                        ]}
+                        numberOfLines={1}
+                      >
                         {conv.lastMessage}
                       </Text>
                       {conv.unread_count > 0 ? (
                         <View style={styles.unreadBadge}>
-                          <Text style={styles.unreadBadgeText}>{conv.unread_count}</Text>
+                          <Text style={styles.unreadBadgeText}>
+                            {conv.unread_count > 99 ? '99+' : conv.unread_count}
+                          </Text>
                         </View>
                       ) : null}
                     </View>
@@ -1625,9 +1755,21 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
             VIEW 2: ACTIVE CHAT ROOM WITH FIXED KEYBOARD DOCK & REALTIME INPUT
            ========================================================================= */
         <KeyboardAvoidingView
-          style={styles.chatRoomContainer}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 80}
+          style={[
+            styles.chatRoomContainer,
+            Platform.OS === 'android' && androidKeyboardHeight > 0
+              ? { paddingBottom: androidKeyboardHeight }
+              : null,
+          ]}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={0}
+          onLayout={(e) => {
+            const h = e.nativeEvent.layout.height || 0;
+            currentChatHeightRef.current = h;
+            if (!isKeyboardOpen && h > maxChatHeightRef.current) {
+              maxChatHeightRef.current = h;
+            }
+          }}
         >
           {/* Active Chat Header - WhatsApp Style */}
           <View style={styles.chatActiveHeader}>
@@ -1642,7 +1784,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
             <View style={styles.partnerInfoRow}>
               <View style={styles.avatarWrap}>
                 <Image
-                  source={{ uri: selectedConversation.avatar }}
+                  source={{ uri: selectedConversation.avatar || DEFAULT_AVATAR_URI }}
                   style={styles.partnerAvatar}
                 />
                 {partnerPresence.is_online ? <View style={styles.connOnlineDot} /> : null}
@@ -1716,12 +1858,6 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
-            onContentSizeChange={() => {
-              flatListRef.current?.scrollToEnd({ animated: true });
-            }}
-            onLayout={() => {
-              flatListRef.current?.scrollToEnd({ animated: false });
-            }}
           />
 
           {/* Uploading indicator */}
@@ -1735,7 +1871,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
           {/* WhatsApp-Grade Input Bar or Live Voice Recording Dock */}
           {isRecording ? (
             /* Live Recording Active Dock */
-            <View style={styles.recordingDock}>
+            <View style={[styles.recordingDock, isKeyboardOpen && Platform.OS === 'android' ? { paddingBottom: 10 } : null]}>
               <View style={styles.recordingLeft}>
                 <View style={styles.pulsingRedDot} />
                 <Text style={styles.recordingDurationText}>
@@ -1773,7 +1909,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
           ) : (
             <>
               {/* Normal Typing Input Bar */}
-              <View style={styles.inputBar}>
+              <View style={[styles.inputBar, isKeyboardOpen && Platform.OS === 'android' ? { paddingBottom: 10 } : null]}>
                 {/* 3-Line Filter/Options AI Menu Button */}
                 <TouchableOpacity
                   style={styles.btnAiFilterMenu}
@@ -1792,45 +1928,46 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
                   <Ionicons name="add" size={24} color="#8696a0" />
                 </TouchableOpacity>
 
-              {/* TextInput Capsule */}
-              <TextInput
-                ref={inputRef}
-                style={styles.inputCapsule}
-                placeholder="Ketik pesan..."
-                placeholderTextColor="#8696a0"
-                value={inputMessage}
-                onChangeText={setInputMessage}
-                onFocus={() => {
-                  setTimeout(() => {
-                    flatListRef.current?.scrollToEnd({ animated: true });
-                  }, 100);
-                }}
-                multiline={false}
-                returnKeyType="send"
-                onSubmitEditing={handleSendMessage}
-              />
+                {/* TextInput Capsule */}
+                <TextInput
+                  ref={inputRef}
+                  style={styles.inputCapsule}
+                  placeholder="Ketik pesan..."
+                  placeholderTextColor="#8696a0"
+                  value={inputMessage}
+                  onChangeText={setInputMessage}
+                  onFocus={() => {
+                    setTimeout(() => {
+                      flatListRef.current?.scrollToEnd({ animated: true });
+                    }, 100);
+                  }}
+                  multiline={false}
+                  blurOnSubmit={false}
+                  returnKeyType="send"
+                  onSubmitEditing={handleSendMessage}
+                />
 
-              {/* Mic (start recording) or Send Arrow button */}
-              {!inputMessage.trim() ? (
-                <TouchableOpacity
-                  style={styles.btnActionCircle}
-                  onPress={handleStartRecording}
-                  activeOpacity={0.75}
-                >
-                  <Ionicons name="mic" size={22} color="#ffffff" />
-                </TouchableOpacity>
-              ) : (
-                <TouchableOpacity
-                  style={[styles.btnActionCircle, styles.btnSendCircleActive]}
-                  onPress={handleSendMessage}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="arrow-up" size={22} color="#ffffff" />
-                </TouchableOpacity>
-              )}
-            </View>
-          </>
-        )}
+                {/* Mic (start recording) or Send Arrow button */}
+                {!inputMessage.trim() ? (
+                  <TouchableOpacity
+                    style={styles.btnActionCircle}
+                    onPress={handleStartRecording}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="mic" size={22} color="#ffffff" />
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    style={[styles.btnActionCircle, styles.btnSendCircleActive]}
+                    onPress={handleSendMessage}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="arrow-up" size={22} color="#ffffff" />
+                  </TouchableOpacity>
+                )}
+              </View>
+            </>
+          )}
         </KeyboardAvoidingView>
       )}
 
@@ -2127,7 +2264,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
                       </Text>
                     </View>
                     <View style={styles.presenterTagBadge}>
-                      <Text style={styles.presenterTagText}>{user.name} (Presenter)</Text>
+                      <Text style={styles.presenterTagText}>{user?.name || 'Saya'} (Presenter)</Text>
                     </View>
                   </View>
 
@@ -2471,14 +2608,19 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
             </View>
           </View>
 
-          {/* 6-Second Timer Bar */}
+          {/* 60-Second Timer Bar */}
           <View style={styles.arenaTimerTrack}>
             <View
               style={[
                 styles.arenaTimerFill,
                 {
-                  width: `${Math.max(0, (battleTimeLeft / 6.0) * 100)}%`,
-                  backgroundColor: battleTimeLeft < 2.0 ? '#ef4444' : battleTimeLeft < 4.0 ? '#f59e0b' : '#2fd8a0',
+                  width: `${Math.max(0, (battleTimeLeft / (battleRoundLimit || 60)) * 100)}%`,
+                  backgroundColor:
+                    battleTimeLeft < 12.0
+                      ? '#ef4444'
+                      : battleTimeLeft < 30.0
+                        ? '#f59e0b'
+                        : '#2fd8a0',
                 },
               ]}
             />
@@ -2566,12 +2708,18 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
                 <Ionicons name="trophy" size={36} color="#fbbf24" />
               </View>
               <Text style={styles.arenaOutcomeTitle}>
-                {battleOutcome?.is_winner ? 'KAMU MENANG! 🎉' : 'DUEL SELESAI! ⚡'}
+                {battleOutcome?.waiting_opponent
+                  ? 'MENUNGGU PARTNER... ⏳'
+                  : battleOutcome?.is_winner
+                    ? 'KAMU MENANG! 🎉'
+                    : 'DUEL SELESAI! ⚡'}
               </Text>
               <Text style={styles.arenaOutcomeSub}>
-                {battleOutcome?.is_winner
-                  ? 'Skor XP tertinggi & waktu respon tercepat!'
-                  : `Skor kamu: ${battleMyScore} XP • Lawan: ${battleOutcome?.opponent_score || 0} XP`}
+                {battleOutcome?.waiting_opponent
+                  ? `Skor kamu (${battleMyScore} XP) tersimpan! Menunggu partner menyelesaikan soal...`
+                  : battleOutcome?.is_winner
+                    ? `Skor kamu: ${battleOutcome?.my_score ?? battleMyScore} XP vs Lawan: ${battleOutcome?.opponent_score ?? 0} XP!`
+                    : `Skor kamu: ${battleOutcome?.my_score ?? battleMyScore} XP • Lawan: ${battleOutcome?.opponent_score ?? 0} XP`}
               </Text>
 
               <View style={styles.arenaOutcomeCardsRow}>
@@ -2582,7 +2730,9 @@ export default function SwapsScreen({ onNavigate, onChatStateChange }) {
                 <View style={styles.arenaOutcomeCard}>
                   <Text style={styles.arenaOutcomeCardLabel}>BONUS XP</Text>
                   <Text style={[styles.arenaOutcomeCardVal, { color: '#fbbf24' }]}>
-                    +{battleOutcome?.xp_earned || 150} XP
+                    {battleOutcome?.waiting_opponent
+                      ? 'Menunggu'
+                      : `+${battleOutcome?.xp_earned || 50} XP`}
                   </Text>
                 </View>
               </View>
@@ -2627,6 +2777,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flex: 1,
+    marginRight: 8,
+    minWidth: 0,
   },
   hamburgerBtn: {
     padding: 4,
@@ -2640,9 +2793,10 @@ const styles = StyleSheet.create({
   },
   webHeaderTitle: {
     color: '#ffffff',
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '800',
     letterSpacing: -0.2,
+    flexShrink: 1,
   },
   webLvlBadge: {
     flexDirection: 'row',
@@ -2770,6 +2924,24 @@ const styles = StyleSheet.create({
     padding: 12,
     marginBottom: 8,
   },
+  convCardUnread: {
+    backgroundColor: 'rgba(47, 216, 160, 0.09)',
+    borderColor: 'rgba(47, 216, 160, 0.45)',
+  },
+  convNewTag: {
+    backgroundColor: 'rgba(236, 72, 153, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(236, 72, 153, 0.45)',
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    marginLeft: 6,
+  },
+  convNewTagText: {
+    color: '#f472b6',
+    fontSize: 9,
+    fontWeight: '800',
+  },
   convAvatarWrap: {
     position: 'relative',
     marginRight: 12,
@@ -2803,18 +2975,18 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   unreadBadge: {
-    backgroundColor: '#7c5cff',
-    paddingHorizontal: 6,
-    paddingVertical: 1,
+    backgroundColor: '#2fd8a0',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
     borderRadius: 10,
-    minWidth: 18,
+    minWidth: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
   unreadBadgeText: {
-    color: '#ffffff',
+    color: '#0b0622',
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '900',
   },
   incomingChatToastBanner: {
     position: 'absolute',
@@ -3365,7 +3537,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 10,
     paddingTop: 8,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 14,
+    paddingBottom: Platform.OS === 'ios' ? 24 : 20,
     backgroundColor: '#100b2c',
     borderTopWidth: 1,
     borderTopColor: 'rgba(124, 92, 255, 0.18)',

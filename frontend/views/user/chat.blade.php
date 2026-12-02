@@ -493,6 +493,55 @@
             border-color: var(--primary-border);
             box-shadow: 0 4px 14px rgba(124, 92, 255, 0.15);
         }
+        .conv-item.has-unread {
+            background: rgba(47, 216, 160, 0.08);
+            border-color: rgba(47, 216, 160, 0.35);
+            box-shadow: 0 4px 14px rgba(47, 216, 160, 0.1);
+        }
+        .conv-item.has-unread .conv-name {
+            color: #ffffff;
+        }
+        .conv-item.has-unread .conv-snippet {
+            color: #e2e8f0;
+            font-weight: 600;
+        }
+        .conv-item.has-unread .conv-time {
+            color: #2fd8a0;
+            font-weight: 700;
+        }
+        .conv-unread-pill {
+            background: linear-gradient(135deg, #2fd8a0, #10b981);
+            color: #0b0622;
+            font-size: 0.68rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 999px;
+            min-width: 19px;
+            text-align: center;
+            flex-shrink: 0;
+            box-shadow: 0 0 10px rgba(47, 216, 160, 0.45);
+        }
+        .conv-new-tag {
+            background: rgba(236, 72, 153, 0.22);
+            color: #f472b6;
+            border: 1px solid rgba(236, 72, 153, 0.4);
+            font-size: 0.6rem;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 6px;
+            letter-spacing: 0.4px;
+            margin-left: 6px;
+            flex-shrink: 0;
+        }
+        .nav-chat-unread-badge {
+            background: linear-gradient(135deg, #ec4899, #7c5cff);
+            color: #ffffff;
+            font-size: 0.68rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 999px;
+            box-shadow: 0 0 8px rgba(236, 72, 153, 0.5);
+        }
         .conv-avatar-box {
             position: relative;
             width: 44px;
@@ -1916,9 +1965,12 @@
                 </a>
             </li>
             <li class="user-nav-item">
-                <a href="{{ route('user.chat') }}" class="user-nav-link active">
-                    <i class="fas fa-comment-dots"></i>
-                    <span>Chat</span>
+                <a href="{{ route('user.chat') }}" class="user-nav-link active" style="justify-content: space-between;">
+                    <span style="display: inline-flex; align-items: center; gap: 0.75rem;">
+                        <i class="fas fa-comment-dots"></i>
+                        <span>Chat</span>
+                    </span>
+                    <span id="navChatUnreadBadge" class="nav-chat-unread-badge" style="{{ ($unreadChatCount ?? 0) > 0 ? '' : 'display: none;' }}">{{ ($unreadChatCount ?? 0) > 99 ? '99+' : ($unreadChatCount ?? 0) }}</span>
                 </a>
             </li>
             <li class="user-nav-item">
@@ -1994,14 +2046,12 @@
                         Belum ada koneksi aktif. Buat pertukaran di <a href="{{ route('user.discover') }}">Discover</a>.
                     </p>
                 @else
-                    <div class="connections-carousel">
+                    <div class="connections-carousel" id="activeConnectionsRow">
                         @foreach($activeConnections as $conn)
-                            <a href="{{ route('user.chat.start', $conn->id) }}" class="connection-avatar-item" title="{{ $conn->name }}">
+                            <a href="{{ route('user.chat.start', $conn->id) }}" class="connection-avatar-item" data-conn-user-id="{{ $conn->id }}" title="{{ $conn->name }}">
                                 <div class="conn-avatar-box">
                                     <img src="{{ $conn->avatar ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100' }}" class="conn-avatar" alt="{{ $conn->name }}">
-                                    @if($conn->is_online)
-                                        <span class="conn-online-dot"></span>
-                                    @endif
+                                    <span class="conn-online-dot" style="{{ $conn->is_online_status ? '' : 'display: none;' }}"></span>
                                 </div>
                                 <span class="conn-name">{{ explode(' ', $conn->name)[0] }}</span>
                             </a>
@@ -2012,7 +2062,7 @@
                 <!-- Section: ALL DISCUSSIONS -->
                 <div class="discussions-wrapper">
                     <div class="section-header-row">
-                        <span class="section-title">ALL DISCUSSIONS ({{ $conversations->count() }})</span>
+                        <span class="section-title" id="allDiscussionsTitle">ALL DISCUSSIONS ({{ $conversations->count() }})</span>
                     </div>
 
                     @if($conversations->isEmpty())
@@ -2038,26 +2088,26 @@
                                     $partner = ($user && $conv->user_one_id === $user->id) ? $conv->userTwo : $conv->userOne;
                                     $lastMsg = $conv->latestMessage ?: $conv->messages->first();
                                     $isActive = $selectedConversation && $selectedConversation->id === $conv->id;
+                                    $unreadCount = (int) ($conv->unread_count ?? 0);
                                 @endphp
-                                <a href="{{ route('user.chat', ['conversation_id' => $conv->id]) }}" class="conv-item {{ $isActive ? 'active' : '' }}" data-name="{{ strtolower($partner->name ?? '') }}">
+                                <a href="{{ route('user.chat', ['conversation_id' => $conv->id]) }}" class="conv-item {{ $isActive ? 'active' : '' }} {{ $unreadCount > 0 ? 'has-unread' : '' }}" data-conv-id="{{ $conv->id }}" data-name="{{ strtolower($partner->name ?? '') }}">
                                     <div class="conv-avatar-box">
                                         <img src="{{ $partner->avatar ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100' }}" class="conv-avatar" alt="Avatar">
-                                        @if($partner && $partner->is_online_status)
-                                            <span class="conn-online-dot"></span>
-                                        @endif
+                                        <span class="conn-online-dot" style="{{ ($partner && $partner->is_online_status) ? '' : 'display: none;' }}"></span>
                                     </div>
                                     <div class="conv-info">
                                         <div class="conv-header-row">
-                                            <span class="conv-name">{{ $partner->name ?? 'Pengguna SkillSwap' }}</span>
+                                            <span style="display: inline-flex; align-items: center; min-width: 0; flex: 1; margin-right: 6px;">
+                                                <span class="conv-name">{{ $partner->name ?? 'Pengguna SkillSwap' }}</span>
+                                                <span class="conv-new-tag" style="{{ $unreadCount > 0 ? '' : 'display: none;' }}">BARU</span>
+                                            </span>
                                             <span class="conv-time">{{ $conv->last_message_at ? $conv->last_message_at->setTimezone('Asia/Jakarta')->format('H.i') : '' }}</span>
                                         </div>
                                         <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
                                             <div class="conv-snippet" style="flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                                 {{ $lastMsg ? $lastMsg->snippet : 'Belum ada pesan terkirim.' }}
                                             </div>
-                                            @if(isset($conv->unread_count) && $conv->unread_count > 0)
-                                                <span class="conv-unread-pill" style="background: #7c5cff; color: #fff; font-size: 0.68rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; min-width: 18px; text-align: center; flex-shrink: 0;">{{ $conv->unread_count }}</span>
-                                            @endif
+                                            <span class="conv-unread-pill" style="{{ $unreadCount > 0 ? '' : 'display: none;' }}">{{ $unreadCount }}</span>
                                         </div>
                                     </div>
                                 </a>
@@ -2388,35 +2438,48 @@
                                                 $battleStatus = $payload['status'] ?? 'pending';
                                                 $battleId = $payload['battle_id'] ?? 0;
                                                 $isChallenger = ($payload['challenger_id'] ?? 0) === $user->id;
+                                                $p1Agreed = (bool) ($payload['player1_agreed'] ?? ($battleStatus === 'active' || $battleStatus === 'finished'));
+                                                $p2Agreed = (bool) ($payload['player2_agreed'] ?? ($battleStatus === 'active' || $battleStatus === 'finished'));
+                                                $iAgreed = $isChallenger ? $p1Agreed : $p2Agreed;
+                                                $timeLimitRound = (int) ($payload['time_limit_per_round'] ?? 60);
                                             @endphp
                                             <div class="swapbot-card swapbot-battle-card" id="battleCard_{{ $battleId }}">
                                                 <div class="swapbot-card-title" style="display: flex; align-items: center; justify-content: space-between;">
                                                     <span><i class="fas fa-bolt text-yellow mr-2"></i> Arena Duel 1v1 Tantangan AI</span>
                                                     <span class="battle-status-badge {{ $battleStatus }}" id="battleStatusBadge_{{ $battleId }}">
                                                         @if($battleStatus === 'pending')
-                                                            <i class="fas fa-clock mr-1"></i> Menunggu Konfirmasi
+                                                            <i class="fas fa-clock mr-1"></i> Menunggu Persetujuan
                                                         @elseif($battleStatus === 'active')
                                                             <i class="fas fa-fire mr-1"></i> Battle Aktif
                                                         @elseif($battleStatus === 'cancelled')
                                                             <i class="fas fa-times-circle mr-1"></i> Dibatalkan
                                                         @else
-                                                            <i class="fas fa-check mr-1"></i> Selesai
+                                                            <i class="fas fa-trophy mr-1"></i> Selesai
                                                         @endif
                                                     </span>
                                                 </div>
 
                                                 <!-- VS Banner -->
+                                                @php
+                                                    $defaultBattleAvatar = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='32' fill='%232e2466'/%3E%3Ccircle cx='32' cy='24' r='11' fill='%23a78bfa'/%3E%3Cpath d='M14 54c0-10 8-16 18-16s18 6 18 16' fill='%23a78bfa'/%3E%3C/svg%3E";
+                                                @endphp
                                                 <div class="battle-vs-banner">
                                                     <div class="battle-fighter">
-                                                        <img src="{{ $payload['challenger_avatar'] ?? asset('images/default-avatar.png') }}" class="fighter-avatar" onerror="this.src='/images/default-avatar.png'">
+                                                        <img src="{{ $payload['challenger_avatar'] ?: $defaultBattleAvatar }}" class="fighter-avatar" onerror="this.onerror=null;this.src='{{ $defaultBattleAvatar }}'">
                                                         <div class="fighter-name">{{ $payload['challenger_name'] ?? 'Pemain 1' }}</div>
                                                         <div class="fighter-skill">{{ $payload['challenger_skill'] ?? 'Skill A' }}</div>
+                                                        <div style="margin-top: 4px; font-size: 0.68rem; font-weight: 700; color: {{ $p1Agreed ? '#2fd8a0' : '#fbbf24' }};">
+                                                            {{ $p1Agreed ? '✓ Setuju' : '⏳ Belum Setuju' }}
+                                                        </div>
                                                     </div>
                                                     <div class="battle-vs-badge">VS</div>
                                                     <div class="battle-fighter">
-                                                        <img src="{{ $payload['opponent_avatar'] ?? asset('images/default-avatar.png') }}" class="fighter-avatar" onerror="this.src='/images/default-avatar.png'">
+                                                        <img src="{{ $payload['opponent_avatar'] ?: $defaultBattleAvatar }}" class="fighter-avatar" onerror="this.onerror=null;this.src='{{ $defaultBattleAvatar }}'">
                                                         <div class="fighter-name">{{ $payload['opponent_name'] ?? 'Pemain 2' }}</div>
                                                         <div class="fighter-skill">{{ $payload['opponent_skill'] ?? 'Skill B' }}</div>
+                                                        <div style="margin-top: 4px; font-size: 0.68rem; font-weight: 700; color: {{ $p2Agreed ? '#2fd8a0' : '#fbbf24' }};">
+                                                            {{ $p2Agreed ? '✓ Setuju' : '⏳ Belum Setuju' }}
+                                                        </div>
                                                     </div>
                                                 </div>
 
@@ -2428,17 +2491,17 @@
                                                     </div>
                                                     <div class="battle-meta-item" style="margin-top: 4px;">
                                                         <i class="fas fa-stopwatch text-mint mr-1"></i>
-                                                        <span><strong>Aturan:</strong> 6 Detik / Soal • Penilaian: XP Terbanyak &amp; Waktu Tercepat</span>
+                                                        <span><strong>Aturan:</strong> {{ $timeLimitRound }} Detik / Soal • Penilaian: XP Terbanyak &amp; Waktu Tercepat</span>
                                                     </div>
                                                 </div>
 
-                                                <!-- Action Buttons depending on status & user role -->
+                                                <!-- Action Buttons depending on mutual consent & status -->
                                                 <div class="battle-actions-row" id="battleActionsRow_{{ $battleId }}" style="margin-top: 12px;">
                                                     @if($battleStatus === 'pending')
-                                                        @if(!$isChallenger)
+                                                        @if(!$iAgreed)
                                                             <div style="display: flex; gap: 8px; width: 100%;">
                                                                 <button type="button" class="btn-swapbot-card btn-swapbot-primary" style="flex: 1; background: linear-gradient(135deg, #10b981, #059669);" onclick="respondToBattleChallenge({{ $selectedConversation->id }}, {{ $battleId }}, 'accept')">
-                                                                    <i class="fas fa-check mr-1"></i> Terima Tantangan
+                                                                    <i class="fas fa-check mr-1"></i> Setuju Battle
                                                                 </button>
                                                                 <button type="button" class="btn-swapbot-card btn-swapbot-danger" style="flex: 1; background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171;" onclick="respondToBattleChallenge({{ $selectedConversation->id }}, {{ $battleId }}, 'reject')">
                                                                     <i class="fas fa-times mr-1"></i> Tolak
@@ -2446,7 +2509,7 @@
                                                             </div>
                                                         @else
                                                             <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 10px;">
-                                                                <span style="font-size: 0.78rem; color: #cbd5e1;">Menunggu persetujuan partner...</span>
+                                                                <span style="font-size: 0.78rem; color: #2fd8a0; font-weight: 600;">✓ Kamu sudah setuju! Menunggu persetujuan partner...</span>
                                                                 <button type="button" class="btn-swapbot-card btn-swapbot-danger" style="padding: 6px 14px; font-size: 0.76rem; background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171;" onclick="respondToBattleChallenge({{ $selectedConversation->id }}, {{ $battleId }}, 'reject')">
                                                                     <i class="fas fa-ban mr-1"></i> Batal
                                                                 </button>
@@ -2454,8 +2517,12 @@
                                                         @endif
                                                     @elseif($battleStatus === 'active')
                                                         <button type="button" class="btn-swapbot-card btn-swapbot-primary" style="width: 100%; background: linear-gradient(135deg, #7c5cff, #ec4899); font-weight: 800;" onclick="launchWebBattleArena({{ $battleId }}, {{ json_encode($payload['rounds'] ?? []) }})">
-                                                            <i class="fas fa-gamepad mr-1"></i> MASUK KE ARENA BATTLE 1V1 ⚔️
+                                                            <i class="fas fa-gamepad mr-1"></i> KEDUANYA SETUJU • MULAI BATTLE 1V1 ⚔️
                                                         </button>
+                                                    @elseif($battleStatus === 'finished')
+                                                        <div style="font-size: 0.82rem; color: #2fd8a0; text-align: center; width: 100%; padding: 8px; background: rgba(47, 216, 160, 0.12); border: 1px solid rgba(47, 216, 160, 0.35); border-radius: 8px; font-weight: 700;">
+                                                            🏆 Pemenang: {{ $payload['winner_name'] ?? 'Selesai' }} ({{ $payload['player1_score'] ?? 0 }} XP vs {{ $payload['player2_score'] ?? 0 }} XP)
+                                                        </div>
                                                     @elseif($battleStatus === 'cancelled')
                                                         <div style="font-size: 0.8rem; color: #f87171; text-align: center; width: 100%; padding: 6px; background: rgba(239, 68, 68, 0.1); border-radius: 8px;">
                                                             <i class="fas fa-times-circle mr-1"></i> Tantangan dibatalkan (salah satu pengguna menolak duel).
@@ -2502,7 +2569,7 @@
                     </div>
 
                     <!-- Input Bar -->
-                    <form id="chatSendForm" action="{{ route('user.chat.send') }}" method="POST" enctype="multipart/form-data" class="chat-input-bar">
+                    <form id="chatSendForm" action="{{ route('user.chat.send', [], false) }}" method="POST" enctype="multipart/form-data" class="chat-input-bar">
                         @csrf
                         <input type="hidden" name="conversation_id" id="chatConvId" value="{{ $selectedConversation->id }}">
                         
@@ -2830,7 +2897,7 @@
                 </div>
             </div>
 
-            <!-- Live 6-second countdown track -->
+            <!-- Live 60-second countdown track -->
             <div class="arena-timer-track">
                 <div id="arenaTimerBar" class="arena-timer-fill"></div>
             </div>
@@ -2839,7 +2906,7 @@
             <div id="arenaQuestionScreen" style="padding: 24px 20px; display: flex; flex-direction: column;">
                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
                     <span id="arenaTimerText" style="font-size: 0.82rem; font-weight: 800; color: #2fd8a0; display: inline-flex; align-items: center; gap: 5px;">
-                        <i class="fas fa-stopwatch"></i> 6.0 detik tersisa
+                        <i class="fas fa-stopwatch"></i> 60.0 detik tersisa
                     </span>
                     <span style="font-size: 0.72rem; color: #94a3b8;">Jawab lebih cepat = Bonus XP lebih tinggi!</span>
                 </div>
@@ -2887,6 +2954,9 @@
 
     <script>
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
+        const activeUserId = {{ $user ? $user->id : 0 }};
+        const activeConversationId = {{ $selectedConversation ? $selectedConversation->id : 'null' }};
+        const DEFAULT_AVATAR_URI = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='32' fill='%232e2466'/%3E%3Ccircle cx='32' cy='24' r='11' fill='%23a78bfa'/%3E%3Cpath d='M14 54c0-10 8-16 18-16s18 6 18 16' fill='%23a78bfa'/%3E%3C/svg%3E";
 
         // Search Filter for Discussions
         function filterConversations(val) {
@@ -3034,7 +3104,7 @@
                 formData.append('type', 'audio');
 
                 try {
-                    const res = await fetch('{{ route('user.chat.send') }}', {
+                    const res = await fetch('{{ route('user.chat.send', [], false) }}', {
                         method: 'POST',
                         headers: {
                             'X-CSRF-TOKEN': token,
@@ -3553,19 +3623,25 @@
         }
 
         // Receiver: Background polling for incoming call notifications
+        let isPollingIncomingCall = false;
         function startIncomingCallPolling() {
             if (incomingPollInterval) clearInterval(incomingPollInterval);
 
             incomingPollInterval = setInterval(async () => {
+                if (isPollingIncomingCall) return;
                 // If user is already on a call, don't poll for incoming
                 const videoModal = document.getElementById('videoCallModal');
                 const incomingModal = document.getElementById('incomingCallModal');
                 if (videoModal && videoModal.style.display === 'flex') return;
                 if (incomingModal && incomingModal.style.display === 'flex') return;
 
+                isPollingIncomingCall = true;
+                const ctrl = new AbortController();
+                const tId = setTimeout(() => ctrl.abort(), 5000);
                 try {
-                    const res = await fetch('{{ route('user.chat.videoCallIncoming') }}', {
-                        headers: { 'Accept': 'application/json' }
+                    const res = await fetch('{{ route('user.chat.videoCallIncoming', [], false) }}', {
+                        headers: { 'Accept': 'application/json' },
+                        signal: ctrl.signal
                     });
                     const data = await res.json();
 
@@ -3588,8 +3664,11 @@
                     }
                 } catch (e) {
                     // silent background fail
+                } finally {
+                    clearTimeout(tId);
+                    isPollingIncomingCall = false;
                 }
-            }, 2500);
+            }, 3000);
         }
 
         // Receiver: Handle Accept or Reject
@@ -4007,6 +4086,7 @@
         // Auto join & background polling bootstrapper
         document.addEventListener('DOMContentLoaded', function() {
             startIncomingCallPolling();
+            startSidebarSyncPolling();
 
             // Start real-time message polling if a conversation is open
             const activeConvId = '{{ $selectedConversation ? $selectedConversation->id : '' }}';
@@ -4201,44 +4281,175 @@
             }
         });
 
+        let isPollingChatMessages = false;
+        let lastMessagesSignature = '';
+        async function fetchNewMessages(convId = activeConversationId) {
+            const targetConvId = convId || document.getElementById('chatConvId')?.value;
+            if (!targetConvId || isPollingChatMessages) return;
+            isPollingChatMessages = true;
+            const ctrl = new AbortController();
+            const tId = setTimeout(() => ctrl.abort(), 5000);
+            try {
+                const res = await fetch(`/chat/messages/${targetConvId}`, {
+                    headers: { 'Accept': 'application/json' },
+                    signal: ctrl.signal
+                });
+                const result = await res.json();
+                if (result.status === 'success') {
+                    if (result.partner) {
+                        updatePartnerPresenceUI(result.partner);
+                    }
+
+                    if (Array.isArray(result.data)) {
+                        const messages = result.data;
+                        const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
+                        const msgSignature = messages.map(m => {
+                            const p = m.attachment?.ui_component?.payload || {};
+                            return `${m.id}:${m.read_at ? 1 : 0}:${p.status || ''}:${p.player1_agreed ? 1 : 0}:${p.player2_agreed ? 1 : 0}`;
+                        }).join('|');
+                        const hasNewMessage = messages.length !== lastMessageCount || (lastMsg && lastMsg.id !== lastMessageId);
+                        const hasChanges = hasNewMessage || (msgSignature !== lastMessagesSignature);
+                        if (hasChanges) {
+                            if (hasNewMessage && lastMsg && lastMsg.sender_id !== currentAuthUserId && lastMessageCount > 0) {
+                                playNotificationTone();
+                                const isBot = lastMsg.type === 'swapbot' || (typeof lastMsg.body === 'string' && (lastMsg.body.includes('"action_triggered"') || lastMsg.body.includes('"phase"')));
+                                const sender = isBot ? 'SwapBot AI' : (result.partner?.name || 'Partner');
+                                const preview = getMessagePreviewText(lastMsg);
+                                showChatToastNotification(sender, preview, isBot);
+                                flashDocumentTitle(sender);
+                            }
+                            renderAllMessages(messages);
+                            lastMessageCount = messages.length;
+                            lastMessageId = lastMsg ? lastMsg.id : null;
+                            lastMessagesSignature = msgSignature;
+                        }
+                    }
+                }
+            } catch (e) {
+                if (e.name !== 'AbortError') {
+                    console.warn('Chat poll error:', e);
+                }
+            } finally {
+                clearTimeout(tId);
+                isPollingChatMessages = false;
+            }
+        }
+
+        let sidebarSyncInterval = null;
+        let isSyncingSidebar = false;
+        const lastSidebarMsgIdByConv = {};
+
+        async function syncChatSidebar() {
+            if (isSyncingSidebar) return;
+            isSyncingSidebar = true;
+            const ctrl = new AbortController();
+            const tId = setTimeout(() => ctrl.abort(), 5000);
+            try {
+                const res = await fetch('/chat/sidebar-sync', {
+                    headers: { 'Accept': 'application/json' },
+                    signal: ctrl.signal
+                });
+                const data = await res.json();
+                if (data.status !== 'success') return;
+
+                // 1. Update Chat Nav Unread Badge
+                const navBadge = document.getElementById('navChatUnreadBadge');
+                if (navBadge) {
+                    const total = parseInt(data.total_unread || 0, 10);
+                    if (total > 0) {
+                        navBadge.textContent = total > 99 ? '99+' : String(total);
+                        navBadge.style.display = 'inline-block';
+                    } else {
+                        navBadge.style.display = 'none';
+                    }
+                }
+
+                // 2. Update Active Connections green online dots strictly by real-time online status
+                if (Array.isArray(data.active_connections)) {
+                    data.active_connections.forEach(conn => {
+                        const item = document.querySelector(`.connection-avatar-item[data-conn-user-id="${conn.id}"]`);
+                        if (item) {
+                            const dot = item.querySelector('.conn-online-dot');
+                            if (dot) {
+                                dot.style.display = conn.is_online ? 'block' : 'none';
+                            }
+                        }
+                    });
+                }
+
+                // 3. Update All Discussions (online dots, snippets, timestamps, unread badges & incoming alert)
+                if (Array.isArray(data.conversations)) {
+                    const container = document.getElementById('conversationsContainer');
+                    data.conversations.forEach(conv => {
+                        const prevMsgId = lastSidebarMsgIdByConv[conv.id];
+                        const isNewIncoming = (
+                            prevMsgId !== undefined &&
+                            conv.last_message_id &&
+                            conv.last_message_id !== prevMsgId &&
+                            conv.last_sender_id !== currentAuthUserId &&
+                            Number(conv.id) !== Number(activeConversationId) &&
+                            conv.unread_count > 0
+                        );
+                        lastSidebarMsgIdByConv[conv.id] = conv.last_message_id;
+
+                        if (isNewIncoming) {
+                            playNotificationTone();
+                            showChatToastNotification(conv.partner?.name || 'Partner', conv.snippet || 'Pesan baru masuk', false);
+                            flashDocumentTitle('Chat Baru Masuk');
+                        }
+
+                        if (!container) return;
+                        const row = container.querySelector(`.conv-item[data-conv-id="${conv.id}"]`);
+                        if (!row) return;
+
+                        const dot = row.querySelector('.conn-online-dot');
+                        if (dot) {
+                            dot.style.display = conv.partner?.is_online ? 'block' : 'none';
+                        }
+
+                        const snippetEl = row.querySelector('.conv-snippet');
+                        if (snippetEl) snippetEl.textContent = conv.snippet || '';
+
+                        const timeEl = row.querySelector('.conv-time');
+                        if (timeEl) timeEl.textContent = conv.time_formatted || '';
+
+                        const unreadPill = row.querySelector('.conv-unread-pill');
+                        const newTag = row.querySelector('.conv-new-tag');
+                        if (conv.unread_count > 0) {
+                            row.classList.add('has-unread');
+                            if (unreadPill) {
+                                unreadPill.textContent = conv.unread_count > 99 ? '99+' : String(conv.unread_count);
+                                unreadPill.style.display = 'inline-block';
+                            }
+                            if (newTag) newTag.style.display = 'inline-block';
+                        } else {
+                            row.classList.remove('has-unread');
+                            if (unreadPill) unreadPill.style.display = 'none';
+                            if (newTag) newTag.style.display = 'none';
+                        }
+                    });
+                }
+            } catch (e) {
+                // silent
+            } finally {
+                clearTimeout(tId);
+                isSyncingSidebar = false;
+            }
+        }
+
+        function startSidebarSyncPolling() {
+            if (sidebarSyncInterval) clearInterval(sidebarSyncInterval);
+            syncChatSidebar();
+            sidebarSyncInterval = setInterval(syncChatSidebar, 2500);
+        }
+
         function startChatMessagePolling(convId) {
             if (!convId) return;
             if (chatMessagePollInterval) clearInterval(chatMessagePollInterval);
 
-            chatMessagePollInterval = setInterval(async () => {
-                try {
-                    const res = await fetch(`/chat/messages/${convId}`, {
-                        headers: { 'Accept': 'application/json' }
-                    });
-                    const result = await res.json();
-                    if (result.status === 'success') {
-                        if (result.partner) {
-                            updatePartnerPresenceUI(result.partner);
-                        }
-
-                        if (Array.isArray(result.data)) {
-                            const messages = result.data;
-                            const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
-                            const hasChanges = messages.length !== lastMessageCount || (lastMsg && lastMsg.id !== lastMessageId);
-                            if (hasChanges) {
-                                if (lastMsg && lastMsg.sender_id !== currentAuthUserId && lastMessageCount > 0) {
-                                    playNotificationTone();
-                                    const isBot = lastMsg.type === 'swapbot' || (typeof lastMsg.body === 'string' && (lastMsg.body.includes('"action_triggered"') || lastMsg.body.includes('"phase"')));
-                                    const sender = isBot ? 'SwapBot AI' : (result.partner?.name || 'Partner');
-                                    const preview = getMessagePreviewText(lastMsg);
-                                    showChatToastNotification(sender, preview, isBot);
-                                    flashDocumentTitle(sender);
-                                }
-                                renderAllMessages(messages);
-                                lastMessageCount = messages.length;
-                                lastMessageId = lastMsg ? lastMsg.id : null;
-                            }
-                        }
-                    }
-                } catch (e) {
-                    console.warn('Chat poll error:', e);
-                }
-            }, 1000);
+            chatMessagePollInterval = setInterval(() => {
+                fetchNewMessages(convId);
+            }, 1500);
         }
 
         function renderAllMessages(messages) {
@@ -4465,18 +4676,22 @@
                 const bStatus = payload.status || 'pending';
                 const bId = payload.battle_id || 0;
                 const isChallenger = (payload.challenger_id == activeUserId);
+                const p1Agreed = Boolean(payload.player1_agreed ?? (bStatus === 'active' || bStatus === 'finished'));
+                const p2Agreed = Boolean(payload.player2_agreed ?? (bStatus === 'active' || bStatus === 'finished'));
+                const iAgreed = isChallenger ? p1Agreed : p2Agreed;
+                const timeLimitRound = payload.time_limit_per_round || 60;
                 let badgeClass = bStatus;
-                let badgeLabel = bStatus === 'pending' ? '<i class="fas fa-clock mr-1"></i> Menunggu Konfirmasi'
+                let badgeLabel = bStatus === 'pending' ? '<i class="fas fa-clock mr-1"></i> Menunggu Persetujuan'
                     : (bStatus === 'active' ? '<i class="fas fa-fire mr-1"></i> Battle Aktif'
-                    : (bStatus === 'cancelled' ? '<i class="fas fa-times-circle mr-1"></i> Dibatalkan' : '<i class="fas fa-check mr-1"></i> Selesai'));
+                    : (bStatus === 'cancelled' ? '<i class="fas fa-times-circle mr-1"></i> Dibatalkan' : '<i class="fas fa-trophy mr-1"></i> Selesai'));
 
                 let actionHtml = '';
                 if (bStatus === 'pending') {
-                    if (!isChallenger) {
+                    if (!iAgreed) {
                         actionHtml = `
                             <div style="display: flex; gap: 8px; width: 100%;">
                                 <button type="button" class="btn-swapbot-card btn-swapbot-primary" style="flex: 1; background: linear-gradient(135deg, #10b981, #059669);" onclick="respondToBattleChallenge(${activeConversationId}, ${bId}, 'accept')">
-                                    <i class="fas fa-check mr-1"></i> Terima Tantangan
+                                    <i class="fas fa-check mr-1"></i> Setuju Battle
                                 </button>
                                 <button type="button" class="btn-swapbot-card btn-swapbot-danger" style="flex: 1; background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171;" onclick="respondToBattleChallenge(${activeConversationId}, ${bId}, 'reject')">
                                     <i class="fas fa-times mr-1"></i> Tolak
@@ -4485,7 +4700,7 @@
                     } else {
                         actionHtml = `
                             <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 10px;">
-                                <span style="font-size: 0.78rem; color: #cbd5e1;">Menunggu persetujuan partner...</span>
+                                <span style="font-size: 0.78rem; color: #2fd8a0; font-weight: 600;">✓ Kamu sudah setuju! Menunggu persetujuan partner...</span>
                                 <button type="button" class="btn-swapbot-card btn-swapbot-danger" style="padding: 6px 14px; font-size: 0.76rem; background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171;" onclick="respondToBattleChallenge(${activeConversationId}, ${bId}, 'reject')">
                                     <i class="fas fa-ban mr-1"></i> Batal
                                 </button>
@@ -4495,8 +4710,13 @@
                     const roundsJsonStr = JSON.stringify(payload.rounds || []).replace(/"/g, '&quot;');
                     actionHtml = `
                         <button type="button" class="btn-swapbot-card btn-swapbot-primary" style="width: 100%; background: linear-gradient(135deg, #7c5cff, #ec4899); font-weight: 800;" onclick="launchWebBattleArena(${bId}, ${roundsJsonStr})">
-                            <i class="fas fa-gamepad mr-1"></i> MASUK KE ARENA BATTLE 1V1 ⚔️
+                            <i class="fas fa-gamepad mr-1"></i> KEDUANYA SETUJU • MULAI BATTLE 1V1 ⚔️
                         </button>`;
+                } else if (bStatus === 'finished') {
+                    actionHtml = `
+                        <div style="font-size: 0.82rem; color: #2fd8a0; text-align: center; width: 100%; padding: 8px; background: rgba(47, 216, 160, 0.12); border: 1px solid rgba(47, 216, 160, 0.35); border-radius: 8px; font-weight: 700;">
+                            🏆 Pemenang: ${escapeHtml(payload.winner_name || 'Selesai')} (${payload.player1_score || 0} XP vs ${payload.player2_score || 0} XP)
+                        </div>`;
                 } else if (bStatus === 'cancelled') {
                     actionHtml = `
                         <div style="font-size: 0.8rem; color: #f87171; text-align: center; width: 100%; padding: 6px; background: rgba(239, 68, 68, 0.1); border-radius: 8px;">
@@ -4512,15 +4732,21 @@
                         </div>
                         <div class="battle-vs-banner">
                             <div class="battle-fighter">
-                                <img src="${escapeHtml(payload.challenger_avatar || '/images/default-avatar.png')}" class="fighter-avatar" onerror="this.src='/images/default-avatar.png'">
+                                <img src="${escapeHtml(payload.challenger_avatar || DEFAULT_AVATAR_URI)}" class="fighter-avatar" onerror="this.onerror=null;this.src=DEFAULT_AVATAR_URI">
                                 <div class="fighter-name">${escapeHtml(payload.challenger_name || 'Pemain 1')}</div>
                                 <div class="fighter-skill">${escapeHtml(payload.challenger_skill || 'Skill A')}</div>
+                                <div style="margin-top: 4px; font-size: 0.68rem; font-weight: 700; color: ${p1Agreed ? '#2fd8a0' : '#fbbf24'};">
+                                    ${p1Agreed ? '✓ Setuju' : '⏳ Belum Setuju'}
+                                </div>
                             </div>
                             <div class="battle-vs-badge">VS</div>
                             <div class="battle-fighter">
-                                <img src="${escapeHtml(payload.opponent_avatar || '/images/default-avatar.png')}" class="fighter-avatar" onerror="this.src='/images/default-avatar.png'">
+                                <img src="${escapeHtml(payload.opponent_avatar || DEFAULT_AVATAR_URI)}" class="fighter-avatar" onerror="this.onerror=null;this.src=DEFAULT_AVATAR_URI">
                                 <div class="fighter-name">${escapeHtml(payload.opponent_name || 'Pemain 2')}</div>
                                 <div class="fighter-skill">${escapeHtml(payload.opponent_skill || 'Skill B')}</div>
+                                <div style="margin-top: 4px; font-size: 0.68rem; font-weight: 700; color: ${p2Agreed ? '#2fd8a0' : '#fbbf24'};">
+                                    ${p2Agreed ? '✓ Setuju' : '⏳ Belum Setuju'}
+                                </div>
                             </div>
                         </div>
                         <div class="battle-meta-info">
@@ -4530,7 +4756,7 @@
                             </div>
                             <div class="battle-meta-item" style="margin-top: 4px;">
                                 <i class="fas fa-stopwatch text-mint mr-1"></i>
-                                <span><strong>Aturan:</strong> 6 Detik / Soal • Penilaian: XP Terbanyak &amp; Waktu Tercepat</span>
+                                <span><strong>Aturan:</strong> ${timeLimitRound} Detik / Soal • Penilaian: XP Terbanyak &amp; Waktu Tercepat</span>
                             </div>
                         </div>
                         <div class="battle-actions-row" id="battleActionsRow_${bId}" style="margin-top: 12px;">
@@ -4649,8 +4875,9 @@
         let currentBattleId = null;
         let currentBattleRounds = [];
         let currentRoundIndex = 0;
-        let currentRoundTimeLeft = 6.0;
+        let currentRoundTimeLeft = 60.0;
         let arenaTimerInterval = null;
+        let arenaOutcomePollInterval = null;
         let arenaSelectedOption = null;
         let arenaMyTotalScore = 0;
         let arenaStartTime = 0;
@@ -4672,11 +4899,16 @@
                 const data = await res.json().catch(() => ({}));
                 if (data.status === 'success') {
                     if (action === 'accept') {
-                        // Immediately launch the live 1v1 Battle Arena!
-                        const rounds = data.rounds || [];
-                        launchWebBattleArena(battleId, rounds);
+                        if (data.both_agreed && data.battle_status === 'active') {
+                            const rounds = data.rounds || [];
+                            launchWebBattleArena(battleId, rounds);
+                        } else {
+                            // Only one player agreed so far - refresh card & show waiting state
+                            if (typeof showChatToastNotification === 'function') {
+                                showChatToastNotification('Arena Duel 1v1', data.message || 'Menunggu persetujuan partner agar battle dimulai.', true);
+                            }
+                        }
                     } else {
-                        // Update card to cancelled
                         const badge = document.getElementById(`battleStatusBadge_${battleId}`);
                         if (badge) {
                             badge.className = 'battle-status-badge cancelled';
@@ -4698,6 +4930,7 @@
         }
 
         function launchWebBattleArena(battleId, rounds) {
+            if (arenaOutcomePollInterval) clearInterval(arenaOutcomePollInterval);
             currentBattleId = battleId;
             currentBattleRounds = rounds || [];
             currentRoundIndex = 0;
@@ -4718,6 +4951,7 @@
 
         function closeWebBattleArena() {
             if (arenaTimerInterval) clearInterval(arenaTimerInterval);
+            if (arenaOutcomePollInterval) clearInterval(arenaOutcomePollInterval);
             const modal = document.getElementById('webBattleArenaModal');
             if (modal) modal.style.display = 'none';
             fetchNewMessages();
@@ -4731,9 +4965,10 @@
 
             currentRoundIndex = idx;
             arenaSelectedOption = null;
-            currentRoundTimeLeft = 6.0;
-
             const round = currentBattleRounds[idx];
+            const limitSec = Number(round.time_limit_seconds || 60);
+            currentRoundTimeLeft = limitSec;
+
             document.getElementById('arenaRoundTitle').innerText = `Ronde ${idx + 1} dari ${currentBattleRounds.length}`;
             document.getElementById('arenaCategoryPill').innerText = round.category || 'Kuis 1v1';
             document.getElementById('arenaQuestionText').innerText = round.question || '';
@@ -4749,11 +4984,12 @@
                 </button>
             `).join('');
 
-            // Start 6.0 second timer (100ms interval)
+            // Start 60-second timer (100ms interval)
             const timerFill = document.getElementById('arenaTimerBar');
             const timerText = document.getElementById('arenaTimerText');
             timerFill.style.width = '100%';
             timerFill.style.backgroundColor = '#2fd8a0';
+            timerText.innerHTML = `<i class="fas fa-stopwatch"></i> ${limitSec.toFixed(1)} detik tersisa`;
 
             if (arenaTimerInterval) clearInterval(arenaTimerInterval);
             arenaTimerInterval = setInterval(() => {
@@ -4762,11 +4998,11 @@
                     clearInterval(arenaTimerInterval);
                     handleArenaTimeout();
                 } else {
-                    const ratio = Math.max(0, currentRoundTimeLeft / 6.0);
+                    const ratio = Math.max(0, currentRoundTimeLeft / limitSec);
                     timerFill.style.width = `${ratio * 100}%`;
-                    if (ratio < 0.3) {
+                    if (ratio < 0.25) {
                         timerFill.style.backgroundColor = '#ef4444';
-                    } else if (ratio < 0.6) {
+                    } else if (ratio < 0.55) {
                         timerFill.style.backgroundColor = '#f59e0b';
                     }
                     timerText.innerHTML = `<i class="fas fa-stopwatch"></i> ${currentRoundTimeLeft.toFixed(1)} detik tersisa`;
@@ -4780,12 +5016,13 @@
 
             arenaSelectedOption = chosenIdx;
             const round = currentBattleRounds[currentRoundIndex];
+            const limitSec = Number(round.time_limit_seconds || 60);
             const isCorrect = (chosenIdx === round.correct_option);
 
-            // Scoring formula: "penilaian dilihat dari xp terbanyak dan waktu tercepat"
+            // Scoring formula: highest XP + fastest speed
             let earnedXp = 0;
             if (isCorrect) {
-                const speedBonusRatio = Math.max(0, currentRoundTimeLeft / 6.0);
+                const speedBonusRatio = Math.max(0, currentRoundTimeLeft / limitSec);
                 earnedXp = 100 + Math.round(100 * speedBonusRatio); // Range 100..200 XP
                 arenaMyTotalScore += earnedXp;
                 arenaCorrectCount++;
@@ -4820,7 +5057,7 @@
             if (isCorrect) {
                 banner.style.borderColor = 'rgba(16, 185, 129, 0.4)';
                 title.style.color = '#34d399';
-                title.innerHTML = `✓ BENAR! (+${earnedXp} XP • Kecepatan: ${(6.0 - currentRoundTimeLeft).toFixed(1)}s)`;
+                title.innerHTML = `✓ BENAR! (+${earnedXp} XP • Kecepatan: ${(limitSec - currentRoundTimeLeft).toFixed(1)}s)`;
             } else {
                 banner.style.borderColor = 'rgba(239, 68, 68, 0.4)';
                 title.style.color = '#f87171';
@@ -4828,7 +5065,6 @@
             }
             text.innerText = round.explanation || '';
 
-            // Transition to next round after 1.8s
             setTimeout(() => {
                 loadArenaRound(currentRoundIndex + 1);
             }, 1800);
@@ -4853,12 +5089,31 @@
             banner.style.display = 'block';
             banner.style.borderColor = 'rgba(239, 68, 68, 0.4)';
             title.style.color = '#f87171';
-            title.innerHTML = `⏱️ WAKTU HABIS! (+0 XP)`;
+            title.innerHTML = `⏱️ WAKTU 60 DETIK HABIS! (+0 XP)`;
             text.innerText = round.explanation || '';
 
             setTimeout(() => {
                 loadArenaRound(currentRoundIndex + 1);
             }, 1800);
+        }
+
+        function applyWebBattleOutcomeUI(data) {
+            if (data.waiting_opponent) {
+                document.getElementById('arenaOutcomeTitle').innerText = 'MENUNGGU PARTNER... ⏳';
+                document.getElementById('arenaOutcomeSubtitle').innerText = `Skor kamu (${arenaMyTotalScore} XP) tersimpan! Menunggu partner menyelesaikan soal...`;
+                document.getElementById('arenaFinalBonusXp').innerText = 'Menunggu';
+                return false;
+            }
+            if (data.is_winner) {
+                document.getElementById('arenaOutcomeTitle').innerText = 'KAMU MENANG! 🎉';
+                document.getElementById('arenaOutcomeSubtitle').innerText = `Skor kamu: ${data.my_score} XP vs Lawan: ${data.opponent_score} XP (Waktu & XP Unggul!).`;
+                document.getElementById('arenaFinalBonusXp').innerText = `+${data.xp_earned || 150} XP`;
+            } else {
+                document.getElementById('arenaOutcomeTitle').innerText = 'PERTANDINGAN SELESAI! ⚡';
+                document.getElementById('arenaOutcomeSubtitle').innerText = `Skor kamu: ${data.my_score} XP vs Lawan: ${data.opponent_score} XP. Pemenang: ${data.winner_name || 'Partner'}.`;
+                document.getElementById('arenaFinalBonusXp').innerText = `+${data.xp_earned || 50} XP`;
+            }
+            return true;
         }
 
         async function finishWebBattle() {
@@ -4867,6 +5122,8 @@
             document.getElementById('arenaQuestionScreen').style.display = 'none';
             document.getElementById('arenaOutcomeScreen').style.display = 'flex';
             document.getElementById('arenaFinalMyScore').innerText = `${arenaMyTotalScore} XP`;
+            document.getElementById('arenaOutcomeTitle').innerText = 'MENGHITUNG HASIL... ⏳';
+            document.getElementById('arenaOutcomeSubtitle').innerText = 'Mengirim skor & memverifikasi jawaban...';
 
             try {
                 const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || (typeof csrfToken !== 'undefined' ? csrfToken : '');
@@ -4886,14 +5143,21 @@
                 });
                 const data = await res.json();
                 if (data.status === 'success') {
-                    if (data.is_winner) {
-                        document.getElementById('arenaOutcomeTitle').innerText = 'KAMU MENANG! 🎉';
-                        document.getElementById('arenaOutcomeSubtitle').innerText = `Skor tertinggi (${arenaMyTotalScore} XP) dengan waktu respon kilat!`;
-                        document.getElementById('arenaFinalBonusXp').innerText = `+${data.xp_earned || 150} XP`;
-                    } else {
-                        document.getElementById('arenaOutcomeTitle').innerText = 'PERMAINAN SELESAI! ⚡';
-                        document.getElementById('arenaOutcomeSubtitle').innerText = `Skor kamu: ${arenaMyTotalScore} XP. Lawan: ${data.opponent_score} XP.`;
-                        document.getElementById('arenaFinalBonusXp').innerText = `+${data.xp_earned || 50} XP`;
+                    const resolved = applyWebBattleOutcomeUI(data);
+                    if (!resolved) {
+                        if (arenaOutcomePollInterval) clearInterval(arenaOutcomePollInterval);
+                        arenaOutcomePollInterval = setInterval(async () => {
+                            try {
+                                const stRes = await fetch(`/chat/${activeConversationId}/swapbot/battle/${currentBattleId}/status`, {
+                                    headers: { 'Accept': 'application/json' }
+                                });
+                                const stData = await stRes.json();
+                                if (stData.status === 'success' && stData.battle_status === 'finished') {
+                                    clearInterval(arenaOutcomePollInterval);
+                                    applyWebBattleOutcomeUI({ ...stData, waiting_opponent: false });
+                                }
+                            } catch (err) {}
+                        }, 2000);
                     }
                 }
             } catch (e) {
@@ -4986,9 +5250,11 @@
 
         // ================= FORM SUBMISSION (AJAX REAL-TIME) =================
         const chatSendForm = document.getElementById('chatSendForm');
+        let isSendingChat = false;
         if (chatSendForm) {
             chatSendForm.addEventListener('submit', async function(e) {
                 e.preventDefault();
+                if (isSendingChat) return;
 
                 const fileInput = document.getElementById('chatFileInput');
                 const hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
@@ -4999,6 +5265,7 @@
                     return;
                 }
 
+                isSendingChat = true;
                 const sendBtn = document.getElementById('btnSendText');
                 if (sendBtn) {
                     sendBtn.disabled = true;
@@ -5006,37 +5273,61 @@
                 }
 
                 const formData = new FormData(chatSendForm);
+                const sendCtrl = new AbortController();
+                const sendTimer = setTimeout(() => sendCtrl.abort(), 12000);
 
                 try {
-                    const res = await fetch(chatSendForm.action, {
+                    const res = await fetch(chatSendForm.getAttribute('action') || '/chat/send', {
                         method: 'POST',
                         body: formData,
                         headers: {
                             'X-Requested-With': 'XMLHttpRequest',
                             'Accept': 'application/json'
-                        }
+                        },
+                        signal: sendCtrl.signal
                     });
+                    clearTimeout(sendTimer);
+
+                    if (!res.ok) {
+                        const errData = await res.json().catch(() => ({}));
+                        alert(errData.message || errData.error || 'Gagal mengirim pesan. Silakan coba lagi.');
+                        return;
+                    }
 
                     if (textInput) textInput.value = '';
                     if (fileInput) fileInput.value = '';
                     const preview = document.getElementById('attachmentPreviewBar');
                     if (preview) preview.style.display = 'none';
 
-                    // Re-poll immediately to render the sent message
+                    // Re-poll immediately (with short timeout) to render the sent message & any AI reply
                     const convId = document.getElementById('chatConvId')?.value;
                     if (convId) {
-                        const refreshRes = await fetch(`/chat/messages/${convId}`, {
-                            headers: { 'Accept': 'application/json' }
-                        });
-                        const refreshData = await refreshRes.json();
-                        if (refreshData.status === 'success' && Array.isArray(refreshData.data)) {
-                            renderAllMessages(refreshData.data);
-                            lastMessageCount = refreshData.data.length;
+                        const msgCtrl = new AbortController();
+                        const msgTimer = setTimeout(() => msgCtrl.abort(), 5000);
+                        try {
+                            const refreshRes = await fetch(`/chat/messages/${convId}`, {
+                                headers: { 'Accept': 'application/json' },
+                                signal: msgCtrl.signal
+                            });
+                            const refreshData = await refreshRes.json();
+                            if (refreshData.status === 'success' && Array.isArray(refreshData.data)) {
+                                renderAllMessages(refreshData.data);
+                                lastMessageCount = refreshData.data.length;
+                                const lastMsg = refreshData.data.length > 0 ? refreshData.data[refreshData.data.length - 1] : null;
+                                lastMessageId = lastMsg ? lastMsg.id : null;
+                            }
+                        } finally {
+                            clearTimeout(msgTimer);
                         }
                     }
                 } catch (err) {
                     console.error('Error sending message:', err);
+                    if (err.name === 'AbortError') {
+                        alert('Koneksi ke server terlalu lambat. Silakan cek jaringan dan coba lagi.');
+                    }
                 } finally {
+                    clearTimeout(sendTimer);
+                    isSendingChat = false;
                     if (sendBtn) {
                         sendBtn.disabled = false;
                         sendBtn.innerHTML = '<i class="fas fa-paper-plane"></i>';

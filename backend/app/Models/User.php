@@ -16,6 +16,8 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
 
+    public ?array $lastLevelUpEvent = null;
+
     protected $guarded = ['id', 'xp_tier', 'created_at', 'updated_at'];
 
     protected $hidden = [
@@ -26,7 +28,75 @@ class User extends Authenticatable
     protected $appends = [
         'is_online_status',
         'last_seen_formatted',
+        'has_profile_photo',
+        'is_streak_active_today',
+        'streak_status',
     ];
+
+    /**
+     * Determine whether the user has uploaded or set a custom profile photo (not empty or stock placeholder).
+     */
+    public function getHasProfilePhotoAttribute(): bool
+    {
+        $avatar = trim((string) ($this->avatar ?? ''));
+        if ($avatar === '') {
+            return false;
+        }
+
+        $stockDefaults = [
+            'photo-1535713875002-d1d0cf377fde',
+            'photo-1534528741775-53994a69daeb',
+            'default-avatar',
+            'ui-avatars.com',
+        ];
+
+        foreach ($stockDefaults as $needle) {
+            if (str_contains($avatar, $needle)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Check if the user's daily streak is currently lit today (Asia/Jakarta).
+     */
+    public function getIsStreakActiveTodayAttribute(): bool
+    {
+        if (! $this->last_activity_date || (int) ($this->streak_count ?? 0) <= 0) {
+            return false;
+        }
+
+        $todayWib = Carbon::now('Asia/Jakarta')->startOfDay();
+        $lastDate = Carbon::parse($this->last_activity_date)->startOfDay();
+
+        return (int) $lastDate->diffInDays($todayWib, false) === 0;
+    }
+
+    /**
+     * Daily streak state: 'lit' (active today), 'at_risk' (did yesterday, waiting today), or 'lost' (missed H+1).
+     */
+    public function getStreakStatusAttribute(): string
+    {
+        if (! $this->last_activity_date || (int) ($this->streak_count ?? 0) <= 0) {
+            return 'lost';
+        }
+
+        $todayWib = Carbon::now('Asia/Jakarta')->startOfDay();
+        $lastDate = Carbon::parse($this->last_activity_date)->startOfDay();
+        $diffDays = (int) $lastDate->diffInDays($todayWib, false);
+
+        if ($diffDays === 0) {
+            return 'lit';
+        }
+
+        if ($diffDays === 1) {
+            return 'at_risk';
+        }
+
+        return 'lost';
+    }
 
     /**
      * Determine if user is actively online in realtime (within last 45 seconds).
@@ -94,17 +164,22 @@ class User extends Authenticatable
     public function skills(): BelongsToMany
     {
         return $this->belongsToMany(Skill::class, 'user_skills')
-            ->withPivot(['id', 'type', 'level', 'is_verified', 'created_at']);
+            ->withPivot(['id', 'type', 'level', 'is_active', 'is_verified', 'created_at']);
+    }
+
+    public function activeSkills(): BelongsToMany
+    {
+        return $this->skills()->wherePivot('is_active', 1);
     }
 
     public function teachSkills(): BelongsToMany
     {
-        return $this->skills()->wherePivot('type', 'teach');
+        return $this->skills()->wherePivot('type', 'teach')->wherePivot('is_active', 1);
     }
 
     public function learnSkills(): BelongsToMany
     {
-        return $this->skills()->wherePivot('type', 'learn');
+        return $this->skills()->wherePivot('type', 'learn')->wherePivot('is_active', 1);
     }
 
     public function badges(): BelongsToMany
@@ -150,7 +225,32 @@ class User extends Authenticatable
     }
 
     /**
-     * Record swap activity for streaks based on Asia/Jakarta timezone.
+     * Reset streak_count to 0 at H+1 if user skipped yesterday without practice or swap (Asia/Jakarta).
+     */
+    public function syncDailyStreakStatus(): void
+    {
+        if ((int) ($this->streak_count ?? 0) <= 0) {
+            return;
+        }
+
+        if (! $this->last_activity_date) {
+            $this->update(['streak_count' => 0]);
+
+            return;
+        }
+
+        $todayWib = Carbon::now('Asia/Jakarta')->startOfDay();
+        $lastDate = Carbon::parse($this->last_activity_date)->startOfDay();
+        $diffDays = (int) $lastDate->diffInDays($todayWib, false);
+
+        // If user missed an entire calendar day (yesterday -> diffDays >= 2), streak is lost on H+1!
+        if ($diffDays >= 2) {
+            $this->update(['streak_count' => 0]);
+        }
+    }
+
+    /**
+     * Record daily learning/swap activity and ignite/increment streak (resets on H+1 miss).
      */
     public function recordSwapActivity(): void
     {
@@ -166,15 +266,14 @@ class User extends Authenticatable
         } else {
             $lastDate = Carbon::parse($this->last_activity_date)->startOfDay();
             $currentDate = Carbon::parse($todayWib)->startOfDay();
-            $diffDays = $lastDate->diffInDays($currentDate);
+            $diffDays = (int) $lastDate->diffInDays($currentDate, false);
 
             if ($diffDays === 0) {
-                // Same day, streak already counted
-            } elseif ($diffDays <= 3) {
-                // Streak continued
-                $this->streak_count++;
+                $this->streak_count = max(1, (int) $this->streak_count);
+            } elseif ($diffDays === 1) {
+                $this->streak_count = max(0, (int) $this->streak_count) + 1;
             } else {
-                // 3 full consecutive empty days (diff >= 4), reset to 1
+                // Missed H+1 -> previous streak was lost; today starts fresh at 1
                 $this->streak_count = 1;
             }
         }
@@ -202,7 +301,7 @@ class User extends Authenticatable
     }
 
     /**
-     * Award XP and create an audit transaction.
+     * Award XP, create an audit transaction, and reward +50 XP bonus + notification on every level-up.
      */
     public function addXp(int $amount, string $reason, ?string $refType = null, ?int $refId = null): void
     {
@@ -211,7 +310,7 @@ class User extends Authenticatable
         }
 
         // Avoid duplicate transaction for one-time events (badges, specific battle match IDs, etc.)
-        if ($refType && $refId && ! in_array($refType, ['practice', 'skill_practice'])) {
+        if ($refType && $refId && ! in_array($refType, ['practice', 'skill_practice'], true)) {
             $exists = XpTransaction::where('user_id', $this->id)
                 ->where('reason', $reason)
                 ->where('ref_type', $refType)
@@ -221,6 +320,8 @@ class User extends Authenticatable
                 return;
             }
         }
+
+        $oldLevel = max(1, (int) ($this->level ?: ((int) floor(((int) $this->xp) / 300) + 1)));
 
         XpTransaction::create([
             'user_id' => $this->id,
@@ -233,9 +334,54 @@ class User extends Authenticatable
         $this->increment('xp', $amount);
         $this->refresh();
 
-        // Level formula: level = floor(xp / 300) + 1 (300 XP per level sesuai UI & gamifikasi)
-        $newLevel = (int) floor($this->xp / 300) + 1;
-        if ($newLevel !== $this->level) {
+        // Level formula: level = floor(xp / 300) + 1 (300 XP per level across Web & Mobile)
+        $newLevel = (int) floor(((int) $this->xp) / 300) + 1;
+
+        if ($newLevel > $oldLevel) {
+            $levelsGained = $newLevel - $oldLevel;
+            $bonusXp = 50 * $levelsGained;
+
+            XpTransaction::create([
+                'user_id' => $this->id,
+                'amount' => $bonusXp,
+                'reason' => "Bonus Naik Level {$newLevel}",
+                'ref_type' => 'level_up',
+                'ref_id' => $newLevel,
+            ]);
+
+            $this->increment('xp', $bonusXp);
+            $this->refresh();
+
+            $finalLevel = (int) floor(((int) $this->xp) / 300) + 1;
+            $this->update(['level' => $finalLevel]);
+
+            $notif = Notification::create([
+                'user_id' => $this->id,
+                'type' => 'level_up',
+                'title' => "Naik ke Level {$finalLevel}! 🎉",
+                'body' => "Selamat! Kamu naik dari Level {$oldLevel} ke Level {$finalLevel} dan mendapatkan bonus +{$bonusXp} XP!",
+                'reference_type' => 'level_up',
+                'reference_id' => $finalLevel,
+                'action_url' => route('user.profile', [], false),
+                'is_read' => 0,
+            ]);
+
+            $eventData = [
+                'notification_id' => $notif->id,
+                'old_level' => $oldLevel,
+                'new_level' => $finalLevel,
+                'bonus_xp' => $bonusXp,
+                'new_xp' => (int) $this->xp,
+            ];
+            $this->lastLevelUpEvent = $eventData;
+
+            try {
+                if (app()->bound('session.store') && request()->hasSession()) {
+                    session()->flash('level_up_event', $eventData);
+                }
+            } catch (\Throwable $e) {
+            }
+        } elseif ($newLevel !== (int) $this->level) {
             $this->update(['level' => $newLevel]);
         }
     }

@@ -15,6 +15,7 @@ class UserSkill extends Model
     protected $guarded = ['id', 'created_at'];
 
     protected $casts = [
+        'is_active' => 'boolean',
         'is_verified' => 'boolean',
     ];
 

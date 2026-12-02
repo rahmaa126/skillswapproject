@@ -75,6 +75,7 @@ class SkillController extends Controller
             ],
             [
                 'level' => $validated['level'] ?? 'beginner',
+                'is_active' => true,
             ]
         );
 

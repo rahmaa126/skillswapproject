@@ -15,10 +15,13 @@ class BattleAnswer extends Model
     protected $guarded = ['id'];
 
     protected $casts = [
+        'round_no' => 'integer',
         'chosen_option' => 'integer',
         'is_correct' => 'boolean',
+        'is_timeout' => 'boolean',
         'points_earned' => 'integer',
         'time_taken_ms' => 'integer',
+        'response_time_ms' => 'integer',
         'answered_at' => 'datetime',
     ];
 

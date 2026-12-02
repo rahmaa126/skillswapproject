@@ -15,8 +15,16 @@ class Battle extends Model
 
     protected $casts = [
         'tier' => 'integer',
+        'is_bot_match' => 'boolean',
+        'is_draw' => 'boolean',
+        'current_round_no' => 'integer',
+        'total_rounds' => 'integer',
         'player1_score' => 'integer',
         'player2_score' => 'integer',
+        'player1_correct' => 'integer',
+        'player2_correct' => 'integer',
+        'player1_total_time_ms' => 'integer',
+        'player2_total_time_ms' => 'integer',
         'xp_pool' => 'integer',
         'player1_xp_gain' => 'integer',
         'player2_xp_gain' => 'integer',

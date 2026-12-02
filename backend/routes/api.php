@@ -59,12 +59,18 @@ Route::prefix('v1')->group(function () {
         Route::post('/swaps/meetings/{meetingId}/finish', [SwapController::class, 'finishMeeting']);
         Route::post('/swaps/{id}/review', [SwapController::class, 'storeReview']);
 
-        // 1v1 Battle Arena
+        // 1v1 Battle Arena (Single Source of Truth + 60s + Accuracy/Speed Tie-Breaker)
+        Route::get('/battles/my-skills', [BattleController::class, 'mySkills']);
+        Route::get('/battles/opponents', [BattleController::class, 'opponents']);
+        Route::get('/battles/challenges', [BattleController::class, 'challenges']);
+        Route::post('/battles/challenges', [BattleController::class, 'challenge']);
+        Route::post('/battles/challenges/{id}/respond', [BattleController::class, 'respondChallenge']);
         Route::get('/battles/history', [BattleController::class, 'history']);
         Route::post('/battles/challenge', [BattleController::class, 'challenge']);
         Route::post('/battles/queue/join', [BattleController::class, 'joinQueue']);
         Route::get('/battles/queue/status', [BattleController::class, 'queueStatus']);
         Route::post('/battles/queue/cancel', [BattleController::class, 'cancelQueue']);
+        Route::get('/battles/{id}/sync', [BattleController::class, 'sync']);
         Route::get('/battles/{id}', [BattleController::class, 'show']);
         Route::post('/battles/{id}/answer', [BattleController::class, 'submitAnswer']);
 

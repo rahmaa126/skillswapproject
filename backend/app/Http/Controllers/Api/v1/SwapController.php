@@ -24,6 +24,8 @@ class SwapController extends Controller
     public function dashboard(Request $request): JsonResponse
     {
         $user = $request->user();
+        $user->syncDailyStreakStatus();
+        $user->refresh();
 
         $user->load([
             'teachSkills.category',
@@ -68,6 +70,8 @@ class SwapController extends Controller
     public function matches(Request $request): JsonResponse
     {
         $user = $request->user();
+        $user->syncDailyStreakStatus();
+        $user->refresh();
 
         // Cari rekomendasi partner yang mengajarkan apa yang ingin dipelajari user
         // dan ingin mempelajari apa yang diajarkan user
@@ -221,6 +225,8 @@ class SwapController extends Controller
     public function requestSwap(Request $request): JsonResponse
     {
         $user = $request->user();
+        $user->syncDailyStreakStatus();
+        $user->refresh();
 
         $validated = $request->validate([
             'partner_id' => 'required|exists:users,id|different:'.$user->id,
@@ -281,6 +287,8 @@ class SwapController extends Controller
     public function acceptSwap(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
+        $user->syncDailyStreakStatus();
+        $user->refresh();
         $swap = SwapSession::where('id', $id)
             ->where('partner_id', $user->id)
             ->where('status', 'pending')
@@ -346,6 +354,8 @@ class SwapController extends Controller
     public function rejectSwap(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
+        $user->syncDailyStreakStatus();
+        $user->refresh();
         $swap = SwapSession::where('id', $id)
             ->where('partner_id', $user->id)
             ->where('status', 'pending')
@@ -370,6 +380,8 @@ class SwapController extends Controller
     public function finishMeeting(Request $request, int $meetingId): JsonResponse
     {
         $user = $request->user();
+        $user->syncDailyStreakStatus();
+        $user->refresh();
         $meeting = SwapMeeting::with('swap')->findOrFail($meetingId);
 
         if ($meeting->teacher_id !== $user->id && $meeting->learner_id !== $user->id) {
@@ -425,6 +437,8 @@ class SwapController extends Controller
     public function storeReview(Request $request, int $swapId): JsonResponse
     {
         $user = $request->user();
+        $user->syncDailyStreakStatus();
+        $user->refresh();
         $swap = SwapSession::findOrFail($swapId);
 
         if ($swap->requester_id !== $user->id && $swap->partner_id !== $user->id) {

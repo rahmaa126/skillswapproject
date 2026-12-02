@@ -657,7 +657,7 @@ export default function ExploreScreen() {
                       source={{ uri: p.avatar }}
                       style={styles.partnerAvatar}
                     />
-                    <View style={styles.onlineDot} />
+                    {p.is_online_status ? <View style={styles.onlineDot} /> : null}
                   </View>
 
                   <View style={styles.partnerMetaCol}>

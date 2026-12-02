@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Mail\EmailVerificationMail;
 use App\Models\Badge;
 use App\Models\Battle;
+use App\Models\BattleChallenge;
 use App\Models\CallSession;
 use App\Models\Conversation;
 use App\Models\EmailVerificationCode;
@@ -15,6 +16,7 @@ use App\Models\SwapMeeting;
 use App\Models\SwapSession;
 use App\Models\User;
 use App\Models\UserSkill;
+use App\Services\BattleArenaService;
 use App\Services\SwapBotService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -498,22 +500,45 @@ class WebAuthController extends Controller
     {
         /** @var User|null $currentUser */
         $currentUser = Auth::user();
+        $arenaService = app(BattleArenaService::class);
 
         if ($currentUser) {
-            $currentUser->load(['teachSkills.category', 'learnSkills', 'badges']);
-            $userSkills = $currentUser->teachSkills;
+            $currentUser->load(['teachSkills.category', 'learnSkills.category', 'badges']);
+            $userSkills = $arenaService->getUserArenaSkills($currentUser);
 
-            $recentBattles = Battle::where(function ($q) use ($currentUser) {
+            $recentBattles = Battle::where(function ($q) use ($currentUser): void {
                 $q->where('player1_id', $currentUser->id)
                     ->orWhere('player2_id', $currentUser->id);
             })
                 ->with(['player1', 'player2', 'skill', 'winner'])
-                ->latest()
-                ->limit(10)
+                ->latest('id')
+                ->limit(15)
                 ->get();
+
+            $incomingChallenges = BattleChallenge::with(['challenger', 'skill'])
+                ->where('opponent_id', $currentUser->id)
+                ->where('status', 'pending')
+                ->where('expires_at', '>', now())
+                ->latest('id')
+                ->get();
+
+            $activeBattleId = $request->integer('battle_id');
+            $activeBattle = $activeBattleId
+                ? Battle::where('id', $activeBattleId)
+                    ->where(fn ($q) => $q->where('player1_id', $currentUser->id)->orWhere('player2_id', $currentUser->id))
+                    ->whereIn('status', ['ongoing', 'active'])
+                    ->first()
+                : Battle::where(fn ($q) => $q->where('player1_id', $currentUser->id)->orWhere('player2_id', $currentUser->id))
+                    ->whereIn('status', ['ongoing', 'active'])
+                    ->latest('id')
+                    ->first();
+
+            $activeBattlePayload = $activeBattle ? $arenaService->formatBattlePayload($activeBattle, $currentUser) : null;
         } else {
             $userSkills = collect();
             $recentBattles = collect();
+            $incomingChallenges = collect();
+            $activeBattlePayload = null;
         }
 
         $allSkills = Skill::where('is_active', 1)
@@ -521,52 +546,67 @@ class WebAuthController extends Controller
             ->orderBy('name')
             ->get();
 
-        $potentialOpponents = User::where('is_active', 1)
-            ->where('role', 'user')
-            ->when($currentUser, fn ($q) => $q->where('id', '!=', $currentUser->id))
-            ->with(['teachSkills'])
-            ->get();
-
         return view('user.battle', [
             'user' => $currentUser,
             'userSkills' => $userSkills,
             'allSkills' => $allSkills,
-            'potentialOpponents' => $potentialOpponents,
             'recentBattles' => $recentBattles,
+            'incomingChallenges' => $incomingChallenges,
+            'activeBattlePayload' => $activeBattlePayload,
         ]);
     }
 
-    public function quickAddSkill(Request $request): RedirectResponse
+    public function quickAddSkill(Request $request): RedirectResponse|JsonResponse
     {
         /** @var User|null $user */
         $user = Auth::user();
         if (! $user) {
+            if ($request->expectsJson()) {
+                return response()->json(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
+            }
+
             return redirect()->route('login')->with('info', 'Silakan login terlebih dahulu untuk menambahkan skill.');
         }
 
         $validated = $request->validate([
             'skill_id' => 'required|exists:skills,id',
+            'type' => 'nullable|in:teach,learn',
             'level' => 'nullable|in:beginner,intermediate,advanced',
         ]);
 
-        UserSkill::firstOrCreate([
+        UserSkill::updateOrCreate([
             'user_id' => $user->id,
             'skill_id' => $validated['skill_id'],
-            'type' => 'teach',
+            'type' => $validated['type'] ?? 'teach',
         ], [
             'level' => $validated['level'] ?? 'beginner',
+            'is_active' => 1,
             'is_verified' => 0,
         ]);
+
+        if ($request->expectsJson()) {
+            $skills = app(BattleArenaService::class)->getUserArenaSkills($user);
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Keahlian berhasil ditambahkan ke profilmu!',
+                'data' => $skills,
+            ]);
+        }
 
         return redirect()->route('user.battle')
             ->with('success', 'Keahlian berhasil ditambahkan ke profilmu! Sekarang kamu siap berduel.');
     }
 
-    public function createChallenge(Request $request): RedirectResponse
+    public function createChallenge(Request $request): RedirectResponse|JsonResponse
     {
         /** @var User|null $user */
         $user = Auth::user();
         if (! $user) {
+            if ($request->expectsJson()) {
+                return response()->json(['status' => 'error', 'message' => 'Unauthenticated'], 401);
+            }
+
             return redirect()->route('login')->with('info', 'Silakan login terlebih dahulu untuk menantang lawan.');
         }
 
@@ -575,25 +615,221 @@ class WebAuthController extends Controller
             'opponent_id' => 'required|exists:users,id',
         ]);
 
-        $opponent = User::findOrFail($validated['opponent_id']);
-        $tier = $user->xp_tier ?? 50;
-        $xpPool = 100 + $tier;
+        try {
+            $challenge = app(BattleArenaService::class)->sendDirectChallenge(
+                challenger: $user,
+                opponentId: (int) $validated['opponent_id'],
+                skillId: (int) $validated['skill_id'],
+                platform: 'web'
+            );
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $msg = collect($e->errors())->flatten()->first() ?: 'Gagal mengirim tantangan duel.';
+            if ($request->expectsJson()) {
+                return response()->json(['status' => 'error', 'message' => $msg], 422);
+            }
 
-        Battle::create([
-            'skill_id' => $validated['skill_id'],
-            'player1_id' => $user->id,
-            'player2_id' => $opponent->id,
-            'tier' => $tier,
-            'difficulty' => 'medium',
-            'status' => 'pending',
-            'player1_score' => 0,
-            'player2_score' => 0,
-            'xp_pool' => $xpPool,
-            'started_at' => now(),
+            return redirect()->route('user.battle')->with('error', $msg);
+        }
+
+        $msg = 'Tantangan duel berhasil dikirim ke '.$challenge->opponent->name.'! Menunggu konfirmasi (berlaku 5 menit).';
+        if ($request->expectsJson()) {
+            return response()->json([
+                'status' => 'success',
+                'message' => $msg,
+                'data' => $challenge,
+            ], 201);
+        }
+
+        return redirect()->route('user.battle')->with('success', $msg);
+    }
+
+    public function battleMySkills(Request $request): JsonResponse
+    {
+        $user = $this->currentUser($request);
+        if (! $user) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthenticated'], 401);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => app(BattleArenaService::class)->getUserArenaSkills($user),
+        ]);
+    }
+
+    public function battleOpponents(Request $request): JsonResponse
+    {
+        $user = $this->currentUser($request);
+        if (! $user) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthenticated'], 401);
+        }
+
+        $validated = $request->validate([
+            'skill_id' => 'required|integer|exists:skills,id',
+            'strict_level' => 'nullable|boolean',
         ]);
 
-        return redirect()->route('user.battle')
-            ->with('success', 'Tantangan duel berhasil dikirim ke '.$opponent->name.'! Menunggu konfirmasi.');
+        $opponents = app(BattleArenaService::class)->getEligibleOpponents(
+            user: $user,
+            skillId: (int) $validated['skill_id'],
+            strictLevel: (bool) ($validated['strict_level'] ?? false)
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $opponents,
+        ]);
+    }
+
+    public function battleQueueJoin(Request $request): JsonResponse
+    {
+        $user = $this->currentUser($request);
+        if (! $user) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthenticated'], 401);
+        }
+
+        $validated = $request->validate([
+            'skill_id' => 'required|integer|exists:skills,id',
+            'allow_bot_fallback' => 'nullable|boolean',
+        ]);
+
+        $res = app(BattleArenaService::class)->joinMatchmaking(
+            user: $user,
+            skillId: (int) $validated['skill_id'],
+            platform: 'web',
+            allowBotFallback: (bool) ($validated['allow_bot_fallback'] ?? false)
+        );
+
+        return response()->json([
+            'status' => $res['status'],
+            'message' => $res['message'],
+            'is_bot_match' => $res['is_bot_match'] ?? false,
+            'data' => [
+                'battle_id' => $res['battle']['id'] ?? null,
+                'battle' => $res['battle'] ?? null,
+                'queue' => $res['queue'] ?? null,
+            ],
+        ]);
+    }
+
+    public function battleQueueStatus(Request $request): JsonResponse
+    {
+        $user = $this->currentUser($request);
+        if (! $user) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthenticated'], 401);
+        }
+
+        $arenaService = app(BattleArenaService::class);
+
+        $activeBattle = Battle::where(function ($q) use ($user): void {
+            $q->where('player1_id', $user->id)->orWhere('player2_id', $user->id);
+        })
+            ->whereIn('status', ['ongoing', 'active'])
+            ->latest('id')
+            ->first();
+
+        if ($activeBattle) {
+            return response()->json([
+                'status' => 'matched',
+                'battle' => $arenaService->formatBattlePayload($activeBattle, $user),
+            ]);
+        }
+
+        $queued = \App\Models\BattleQueue::where('user_id', $user->id)
+            ->where('status', 'waiting')
+            ->where('expires_at', '>', now())
+            ->latest('id')
+            ->first();
+
+        return response()->json([
+            'status' => $queued ? 'queued' : 'idle',
+            'queue' => $queued,
+        ]);
+    }
+
+    public function battleQueueCancel(Request $request): JsonResponse
+    {
+        $user = $this->currentUser($request);
+        if (! $user) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthenticated'], 401);
+        }
+
+        \App\Models\BattleQueue::where('user_id', $user->id)
+            ->where('status', 'waiting')
+            ->update(['status' => 'cancelled']);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Antrean battle dibatalkan.',
+        ]);
+    }
+
+    public function battleChallengeRespond(Request $request, int $id): JsonResponse
+    {
+        $user = $this->currentUser($request);
+        if (! $user) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthenticated'], 401);
+        }
+
+        $validated = $request->validate([
+            'action' => 'required|in:accept,decline',
+        ]);
+
+        $res = app(BattleArenaService::class)->respondDirectChallenge($user, $id, $validated['action']);
+
+        return response()->json([
+            'status' => 'success',
+            'challenge_status' => $res['status'],
+            'message' => $res['message'],
+            'data' => $res,
+        ]);
+    }
+
+    public function battleSync(Request $request, int $id): JsonResponse
+    {
+        $user = $this->currentUser($request);
+        if (! $user) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthenticated'], 401);
+        }
+
+        $battle = Battle::findOrFail($id);
+        if ((int) $battle->player1_id !== (int) $user->id && (int) $battle->player2_id !== (int) $user->id) {
+            return response()->json(['status' => 'error', 'message' => 'Bukan peserta battle ini.'], 403);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => app(BattleArenaService::class)->formatBattlePayload($battle, $user),
+        ]);
+    }
+
+    public function battleSubmitAnswer(Request $request, int $id): JsonResponse
+    {
+        $user = $this->currentUser($request);
+        if (! $user) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthenticated'], 401);
+        }
+
+        $validated = $request->validate([
+            'round_no' => 'required|integer|min:1|max:10',
+            'chosen_option' => 'nullable|integer|min:0|max:3',
+            'time_taken_ms' => 'nullable|integer|min:0|max:60000',
+            'response_time_ms' => 'nullable|integer|min:0|max:60000',
+            'is_timeout' => 'nullable|boolean',
+        ]);
+
+        $res = app(BattleArenaService::class)->submitAnswer(
+            user: $user,
+            battleId: $id,
+            roundNo: (int) $validated['round_no'],
+            chosenOption: isset($validated['chosen_option']) ? (int) $validated['chosen_option'] : null,
+            clientTimeMs: (int) ($validated['response_time_ms'] ?? $validated['time_taken_ms'] ?? 0),
+            isTimeout: (bool) ($validated['is_timeout'] ?? ($validated['chosen_option'] === null))
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $res,
+        ]);
     }
 
     public function chat(Request $request): View
@@ -766,6 +1002,81 @@ class WebAuthController extends Controller
                 'last_seen_at' => $partner->last_seen_at?->toIso8601String(),
                 'last_seen_formatted' => $partner->last_seen_formatted,
             ],
+        ]);
+    }
+
+    /**
+     * Real-time sync for Web Chat sidebar (Active Connections online dots, Discussions, Unread counts).
+     */
+    public function sidebarSync(Request $request): JsonResponse
+    {
+        /** @var User|null $currentUser */
+        $currentUser = $this->currentUser($request);
+        if (! $currentUser) {
+            return response()->json(['error' => 'Unauthenticated'], 401);
+        }
+
+        $currentUser->update(['last_seen_at' => now(), 'is_online' => true]);
+        $userId = $currentUser->id;
+
+        $conversations = Conversation::where('user_one_id', $userId)
+            ->orWhere('user_two_id', $userId)
+            ->with(['userOne', 'userTwo', 'latestMessage'])
+            ->withCount([
+                'messages as unread_count' => fn ($q) => $q->where('sender_id', '!=', $userId)->whereNull('read_at'),
+            ])
+            ->orderBy('last_message_at', 'desc')
+            ->get();
+
+        $activeSwaps = SwapSession::where(function ($q) use ($userId) {
+            $q->where('requester_id', $userId)
+                ->orWhere('partner_id', $userId);
+        })
+            ->whereIn('status', ['accepted', 'ongoing'])
+            ->with(['requester', 'partner'])
+            ->get();
+
+        $activeConnections = $activeSwaps->map(function ($swap) use ($userId) {
+            return $swap->requester_id === $userId ? $swap->partner : $swap->requester;
+        })->filter()->unique('id')->values()->map(function ($conn) {
+            return [
+                'id' => $conn->id,
+                'name' => $conn->name,
+                'short_name' => explode(' ', (string) $conn->name)[0],
+                'avatar' => $conn->avatar ?: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100',
+                'is_online' => (bool) $conn->is_online_status,
+            ];
+        });
+
+        $totalUnread = 0;
+        $convData = $conversations->map(function ($conv) use ($userId, &$totalUnread) {
+            $partner = ($conv->user_one_id === $userId) ? $conv->userTwo : $conv->userOne;
+            $lastMsg = $conv->latestMessage;
+            $unread = (int) ($conv->unread_count ?? 0);
+            $totalUnread += $unread;
+
+            return [
+                'id' => $conv->id,
+                'partner' => [
+                    'id' => $partner?->id,
+                    'name' => $partner?->name ?? 'Pengguna SkillSwap',
+                    'avatar' => $partner?->avatar ?: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100',
+                    'is_online' => (bool) ($partner?->is_online_status ?? false),
+                    'last_seen_formatted' => $partner?->last_seen_formatted ?? 'Offline',
+                ],
+                'snippet' => $lastMsg ? $lastMsg->snippet : 'Belum ada pesan terkirim.',
+                'time_formatted' => $conv->last_message_at ? $conv->last_message_at->setTimezone('Asia/Jakarta')->format('H.i') : '',
+                'unread_count' => $unread,
+                'last_message_id' => $lastMsg?->id,
+                'last_sender_id' => $lastMsg?->sender_id,
+            ];
+        });
+
+        return response()->json([
+            'status' => 'success',
+            'total_unread' => $totalUnread,
+            'active_connections' => $activeConnections,
+            'conversations' => $convData,
         ]);
     }
 
@@ -1290,15 +1601,38 @@ class WebAuthController extends Controller
             $currentUser = User::where('role', 'user')->first() ?? User::first();
         }
 
+        $streakCalendarDays = [];
         if ($currentUser) {
+            $currentUser->syncDailyStreakStatus();
+            $currentUser->refresh();
             $currentUser->load([
                 'teachSkills.category',
                 'learnSkills.category',
                 'badges',
                 'xpTransactions' => fn ($q) => $q->latest()->limit(8),
                 'reviewsReceived.reviewer',
-                'activityDays' => fn ($q) => $q->latest('activity_date')->limit(7),
+                'activityDays' => fn ($q) => $q->latest('activity_date')->limit(14),
             ]);
+
+            $activeDates = $currentUser->activityDays
+                ->pluck('activity_date')
+                ->map(fn ($d) => \Carbon\Carbon::parse($d)->toDateString())
+                ->flip()
+                ->all();
+
+            $todayWib = \Carbon\Carbon::now('Asia/Jakarta')->startOfDay();
+            $dayMap = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+            for ($offset = 6; $offset >= 0; $offset--) {
+                $d = $todayWib->copy()->subDays($offset);
+                $dateKey = $d->toDateString();
+                $streakCalendarDays[] = [
+                    'date' => $dateKey,
+                    'label' => $dayMap[$d->dayOfWeek] ?? $d->format('D'),
+                    'day_num' => $d->format('d'),
+                    'is_today' => $offset === 0,
+                    'is_active' => isset($activeDates[$dateKey]),
+                ];
+            }
         }
 
         $allSkills = Skill::where('is_active', 1)->with('category')->orderBy('name')->get();
@@ -1308,6 +1642,7 @@ class WebAuthController extends Controller
             'user' => $currentUser,
             'allSkills' => $allSkills,
             'allBadges' => $allBadges,
+            'streakCalendarDays' => $streakCalendarDays,
         ]);
     }
 
@@ -1324,13 +1659,44 @@ class WebAuthController extends Controller
             'location' => 'nullable|string|max:150',
             'bio' => 'nullable|string|max:1000',
             'phone' => 'nullable|string|max:50',
-            'avatar' => 'nullable|url|max:500',
+            'avatar' => 'nullable|string|max:500',
+            'avatar_file' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
+        ], [
+            'avatar_file.image' => 'File foto profil harus berupa gambar (JPG, PNG, atau WEBP).',
+            'avatar_file.max' => 'Ukuran foto profil maksimal 5 MB.',
         ]);
+
+        if ($request->hasFile('avatar_file')) {
+            $file = $request->file('avatar_file');
+            $uploadDir = public_path('uploads/avatars');
+            if (! is_dir($uploadDir)) {
+                mkdir($uploadDir, 0755, true);
+            }
+            $filename = 'avatar_'.$currentUser->id.'_'.time().'.'.$file->getClientOriginalExtension();
+            $file->move($uploadDir, $filename);
+            $validated['avatar'] = asset('uploads/avatars/'.$filename);
+        }
+
+        unset($validated['avatar_file']);
+
+        $finalAvatar = trim((string) ($validated['avatar'] ?? ''));
+        if ($finalAvatar === '') {
+            $finalAvatar = trim((string) ($currentUser->avatar ?? ''));
+            $validated['avatar'] = $finalAvatar;
+        }
+
+        $tempCheck = clone $currentUser;
+        $tempCheck->avatar = $finalAvatar;
+        if (! $tempCheck->has_profile_photo) {
+            return redirect()->route('user.profile')
+                ->withErrors(['avatar_file' => 'Foto profil wajib ditambahkan! Unggah foto pribadi atau masukkan URL foto yang valid.'])
+                ->with('error', 'Foto profil wajib ditambahkan! Silakan unggah foto profilmu terlebih dahulu.');
+        }
 
         $currentUser->update($validated);
 
         return redirect()->route('user.profile')
-            ->with('success', 'Profil berhasil diperbarui!');
+            ->with('success', 'Profil & foto profil berhasil diperbarui!');
     }
 
     public function addUserSkill(Request $request): RedirectResponse
@@ -1353,6 +1719,7 @@ class WebAuthController extends Controller
             'type' => $validated['type'],
         ], [
             'level' => $validated['level'] ?? 'beginner',
+            'is_active' => 1,
             'is_verified' => 0,
         ]);
 
@@ -1580,6 +1947,19 @@ class WebAuthController extends Controller
         }
 
         return back();
+    }
+
+    public function markNotificationRead(Request $request, int $id): JsonResponse
+    {
+        /** @var User|null $user */
+        $user = $this->currentUser($request);
+        if ($user) {
+            Notification::where('user_id', $user->id)
+                ->where('id', $id)
+                ->update(['is_read' => 1]);
+        }
+
+        return response()->json(['status' => 'success']);
     }
 
     public function logout(Request $request): RedirectResponse

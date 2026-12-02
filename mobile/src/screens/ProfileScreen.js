@@ -14,6 +14,7 @@ import {
   Share,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import {
   currentUser,
   setCurrentUser,
@@ -47,6 +48,18 @@ const getInitials = (name) => {
   return name.slice(0, 2).toUpperCase();
 };
 
+const isCustomAvatarUrl = (url) => {
+  const val = String(url || '').trim();
+  if (!val) return false;
+  const stockNeedles = [
+    'photo-1535713875002-d1d0cf377fde',
+    'photo-1534528741775-53994a69daeb',
+    'default-avatar',
+    'ui-avatars.com',
+  ];
+  return !stockNeedles.some((n) => val.includes(n));
+};
+
 export default function ProfileScreen({ onOpenAuth }) {
   const [user, setUser] = useState(currentUser);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -54,6 +67,7 @@ export default function ProfileScreen({ onOpenAuth }) {
   const [editLocation, setEditLocation] = useState(currentUser?.location || '');
   const [editBio, setEditBio] = useState(currentUser?.bio || '');
   const [editAvatar, setEditAvatar] = useState(currentUser?.avatar || '');
+  const [pickedAvatarFile, setPickedAvatarFile] = useState(null);
 
   const [isAddSkillModalOpen, setIsAddSkillModalOpen] = useState(false);
   const [addSkillType, setAddSkillType] = useState('teach'); // 'teach' | 'learn'
@@ -158,11 +172,49 @@ export default function ProfileScreen({ onOpenAuth }) {
     loadProfileData();
   }, []);
 
+  const handlePickProfilePhoto = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Izin Galeri Dibutuhkan', 'Izinkan akses galeri foto agar dapat mengunggah foto profil.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.85,
+      });
+      if (!result.canceled && result.assets && result.assets[0]) {
+        const asset = result.assets[0];
+        const ext = (asset.uri.split('.').pop() || 'jpg').toLowerCase();
+        setPickedAvatarFile({
+          uri: asset.uri,
+          name: asset.fileName || `avatar_${Date.now()}.${ext}`,
+          type: asset.mimeType || `image/${ext === 'png' ? 'png' : 'jpeg'}`,
+        });
+        setEditAvatar(asset.uri);
+      }
+    } catch (err) {
+      Alert.alert('Gagal', 'Tidak dapat membuka galeri foto.');
+    }
+  };
+
   const handleSaveProfile = async () => {
     if (!editName.trim()) {
       Alert.alert('Validasi', 'Nama lengkap wajib diisi.');
       return;
     }
+
+    const hasPhoto = Boolean(pickedAvatarFile) || Boolean(user?.has_profile_photo) || isCustomAvatarUrl(editAvatar);
+    if (!hasPhoto) {
+      Alert.alert(
+        'Foto Profil Wajib',
+        'Kamu wajib menambahkan foto profil pribadi! Pilih foto dari galeri atau masukkan URL foto profil terlebih dahulu.'
+      );
+      return;
+    }
+
     setIsSaving(true);
     try {
       const payload = {
@@ -170,13 +222,18 @@ export default function ProfileScreen({ onOpenAuth }) {
         location: editLocation.trim(),
         bio: editBio.trim(),
         avatar: editAvatar.trim() || undefined,
+        avatarFile: pickedAvatarFile || undefined,
       };
-      await apiService.updateProfile(payload);
-      setIsEditModalOpen(false);
-      Alert.alert('Sukses 🎉', 'Profil kamu berhasil diperbarui!');
+      const res = await apiService.updateProfile(payload);
+      if (res && res.ok) {
+        setPickedAvatarFile(null);
+        setIsEditModalOpen(false);
+        Alert.alert('Sukses 🎉', 'Profil & foto profil kamu berhasil diperbarui!');
+      } else {
+        Alert.alert('Gagal', res?.message || 'Foto profil wajib ditambahkan dan valid.');
+      }
     } catch (e) {
-      Alert.alert('Info', 'Profil berhasil disimpan secara lokal.');
-      setIsEditModalOpen(false);
+      Alert.alert('Error', 'Gagal terhubung ke server saat menyimpan profil.');
     } finally {
       setIsSaving(false);
     }
@@ -307,12 +364,35 @@ export default function ProfileScreen({ onOpenAuth }) {
     );
   };
 
-  // Calculations for XP & Level
+  // Calculations for XP, Level, Photo & Daily Streak
   const userXp = Number(user?.xp ?? 0);
   const xpInCurrentLevel = userXp % 300;
   const currentLevel = user?.level || 1;
   const percentInLevel = Math.min(100, Math.round((xpInCurrentLevel / 300) * 100));
   const xpRemaining = 300 - xpInCurrentLevel;
+  const hasProfilePhoto = Boolean(user?.has_profile_photo) || isCustomAvatarUrl(user?.avatar);
+  const streakCount = Number(user?.streak_count ?? 0);
+  const streakStatus = user?.streak_status || (streakCount > 0 ? 'at_risk' : 'lost');
+  const isStreakLit = streakStatus === 'lit';
+
+  const streakDaysStrip = useMemo(() => {
+    const rawDays = Array.isArray(user?.activity_days) ? user.activity_days : [];
+    const activeSet = new Set(rawDays.map((d) => String(d.activity_date || d).slice(0, 10)));
+    const dayLabels = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+    const result = [];
+    for (let offset = 6; offset >= 0; offset--) {
+      const dt = new Date(Date.now() - offset * 86400000);
+      const key = dt.toISOString().slice(0, 10);
+      result.push({
+        key,
+        label: dayLabels[dt.getDay()],
+        num: dt.getDate(),
+        lit: activeSet.has(key) || (offset === 0 && isStreakLit),
+        isToday: offset === 0,
+      });
+    }
+    return result;
+  }, [user?.activity_days, isStreakLit]);
 
   const teachSkillsList = useMemo(() => {
     const raw = user?.teachSkills || user?.teach_skills || [];
@@ -360,9 +440,13 @@ export default function ProfileScreen({ onOpenAuth }) {
 
         {/* Profile Identity Body */}
         <View style={styles.heroBody}>
-          {/* Overlapping Avatar with Ring and Verified Badge */}
-          <View style={styles.avatarContainer}>
-            <View style={styles.avatarRing}>
+          {/* Overlapping Avatar with Camera Upload Trigger */}
+          <TouchableOpacity
+            style={styles.avatarContainer}
+            activeOpacity={0.85}
+            onPress={() => setIsEditModalOpen(true)}
+          >
+            <View style={[styles.avatarRing, !hasProfilePhoto && { borderColor: '#f5b942' }]}>
               <Image
                 source={{
                   uri:
@@ -372,10 +456,25 @@ export default function ProfileScreen({ onOpenAuth }) {
                 style={styles.avatarImg}
               />
             </View>
-            <View style={styles.verifiedDot}>
-              <Ionicons name="checkmark-circle" size={20} color="#2fd8a0" />
+            <View style={styles.cameraDot}>
+              <Ionicons name="camera" size={14} color="#ffffff" />
             </View>
-          </View>
+          </TouchableOpacity>
+
+          {!hasProfilePhoto && (
+            <TouchableOpacity
+              style={styles.avatarWarningBanner}
+              activeOpacity={0.85}
+              onPress={() => setIsEditModalOpen(true)}
+            >
+              <Ionicons name="camera" size={18} color="#f5b942" style={{ marginRight: 8 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.avatarWarningTitle}>Foto Profil Wajib Ditambahkan!</Text>
+                <Text style={styles.avatarWarningSub}>Ketuk di sini untuk mengunggah foto profil aslimu.</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color="#f5b942" />
+            </TouchableOpacity>
+          )}
 
           {/* Name & Handles */}
           <Text style={styles.userNameText}>{user?.name || 'Pengguna SkillSwap'}</Text>
@@ -404,9 +503,30 @@ export default function ProfileScreen({ onOpenAuth }) {
               <Ionicons name="flash" size={11} color="#f5b942" style={{ marginRight: 3 }} />
               <Text style={styles.pillTierText}>TIER {user?.xp_tier ?? 0}</Text>
             </View>
-            <View style={styles.pillStreak}>
-              <Ionicons name="flame" size={11} color="#ef4444" style={{ marginRight: 3 }} />
-              <Text style={styles.pillStreakText}>{user?.streak_count ?? 0} Hari</Text>
+            <View
+              style={[
+                styles.pillStreak,
+                isStreakLit ? styles.pillStreakLit : streakStatus === 'at_risk' ? styles.pillStreakRisk : styles.pillStreakLost,
+              ]}
+            >
+              <Ionicons
+                name="flame"
+                size={11}
+                color={isStreakLit ? '#fb923c' : streakStatus === 'at_risk' ? '#f5b942' : '#94a3b8'}
+                style={{ marginRight: 3 }}
+              />
+              <Text
+                style={[
+                  styles.pillStreakText,
+                  { color: isStreakLit ? '#fdba74' : streakStatus === 'at_risk' ? '#fcd34d' : '#94a3b8' },
+                ]}
+              >
+                {isStreakLit
+                  ? `${streakCount} Hari • MENYALA`
+                  : streakStatus === 'at_risk'
+                  ? `${streakCount} Hari (Latihan Hari Ini)`
+                  : '0 Hari (Padam H+1)'}
+              </Text>
             </View>
             <View style={styles.pillRating}>
               <Ionicons name="ribbon" size={11} color="#2fd8a0" style={{ marginRight: 3 }} />
@@ -468,8 +588,34 @@ export default function ProfileScreen({ onOpenAuth }) {
           <View style={[styles.progressFill, { width: `${Math.max(8, percentInLevel)}%` }]} />
         </View>
         <View style={styles.progressStatsRow}>
-          <Text style={styles.progressSubText}>{percentInLevel}% menuju Level {currentLevel + 1}</Text>
+          <Text style={styles.progressSubText}>{percentInLevel}% menuju Level {currentLevel + 1} (+50 XP bonus)</Text>
           <Text style={styles.progressSubText}>{xpRemaining} XP tersisa</Text>
+        </View>
+
+        {/* Daily Streak 7-Hari Menyala / Padam H+1 */}
+        <View style={styles.streakStripBox}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <Text style={styles.streakStripTitle}>
+              {isStreakLit ? '🔥 Streak Menyala Hari Ini!' : streakStatus === 'at_risk' ? '⏳ Segera Latihan / Swap Hari Ini' : '💨 Streak Padam (H+1)'}
+            </Text>
+            <Text style={styles.streakStripCount}>{streakCount} Hari</Text>
+          </View>
+          <View style={styles.streakDaysRow}>
+            {streakDaysStrip.map((d) => (
+              <View
+                key={d.key}
+                style={[
+                  styles.streakDayCell,
+                  d.lit && styles.streakDayCellLit,
+                  d.isToday && styles.streakDayCellToday,
+                ]}
+              >
+                <Text style={styles.streakDayLabel}>{d.label}</Text>
+                <Text style={{ fontSize: 13, marginVertical: 2 }}>{d.lit ? '🔥' : '•'}</Text>
+                <Text style={styles.streakDayNum}>{d.num}</Text>
+              </View>
+            ))}
+          </View>
         </View>
 
         {/* 4-Box Micro Metrics Grid */}
@@ -931,6 +1077,22 @@ export default function ProfileScreen({ onOpenAuth }) {
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+              <View style={styles.editPhotoCard}>
+                <Image
+                  source={{ uri: editAvatar || user?.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200' }}
+                  style={styles.editPhotoPreview}
+                />
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={styles.formLabel}>FOTO PROFIL (WAJIB) *</Text>
+                  <TouchableOpacity style={styles.btnPickGallery} onPress={handlePickProfilePhoto} activeOpacity={0.85}>
+                    <Ionicons name="images-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+                    <Text style={styles.btnPickGalleryText}>
+                      {pickedAvatarFile ? 'Ganti Foto Terpilih' : 'Pilih dari Galeri'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
               <View style={styles.formGroup}>
                 <Text style={styles.formLabel}>NAMA LENGKAP</Text>
                 <TextInput
@@ -2239,4 +2401,101 @@ const styles = StyleSheet.create({
     color: '#2fd8a0',
     fontWeight: '800',
   },
+  cameraDot: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#7c5cff',
+    borderWidth: 2,
+    borderColor: '#17123d',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarWarningBanner: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(245, 185, 66, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 185, 66, 0.45)',
+    borderRadius: 12,
+    padding: 10,
+    marginTop: 10,
+    marginBottom: 4,
+  },
+  avatarWarningTitle: { color: '#fcd34d', fontSize: 12.5, fontWeight: '800' },
+  avatarWarningSub: { color: '#e2dcf7', fontSize: 11, marginTop: 1 },
+  pillStreakLit: {
+    backgroundColor: 'rgba(249, 115, 22, 0.25)',
+    borderColor: 'rgba(249, 115, 22, 0.7)',
+  },
+  pillStreakRisk: {
+    backgroundColor: 'rgba(245, 185, 66, 0.16)',
+    borderColor: 'rgba(245, 185, 66, 0.45)',
+  },
+  pillStreakLost: {
+    backgroundColor: 'rgba(148, 163, 184, 0.12)',
+    borderColor: 'rgba(148, 163, 184, 0.3)',
+  },
+  streakStripBox: {
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 14,
+    padding: 12,
+    marginTop: 12,
+    marginBottom: 4,
+  },
+  streakStripTitle: { color: '#ffffff', fontSize: 12, fontWeight: '800' },
+  streakStripCount: { color: '#fdba74', fontSize: 12, fontWeight: '900' },
+  streakDaysRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 5 },
+  streakDayCell: {
+    flex: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 10,
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
+  streakDayCellLit: {
+    backgroundColor: 'rgba(249, 115, 22, 0.22)',
+    borderColor: 'rgba(249, 115, 22, 0.65)',
+  },
+  streakDayCellToday: {
+    borderColor: '#2fd8a0',
+  },
+  streakDayLabel: { color: '#94a3b8', fontSize: 9.5, fontWeight: '700' },
+  streakDayNum: { color: '#cbd5e1', fontSize: 9.5, fontWeight: '700' },
+  editPhotoCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(124, 92, 255, 0.25)',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
+  },
+  editPhotoPreview: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 2,
+    borderColor: '#7c5cff',
+  },
+  btnPickGallery: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#7c5cff',
+    borderRadius: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    marginTop: 4,
+  },
+  btnPickGalleryText: { color: '#ffffff', fontSize: 12, fontWeight: '800' },
 });

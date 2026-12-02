@@ -756,12 +756,12 @@ class SwapBotService
                     'battle_id' => $battle->id,
                     'round_no' => $r['round_no'],
                     'question_id' => $r['question_id'],
-                    'time_limit_seconds' => 6,
+                    'time_limit_seconds' => 60,
                     'started_at' => now(),
                 ]);
             }
 
-            $invitationMsg = "⚔️ Tantangan Duel 1v1 diajukan oleh {$challenger->name}! Soal kuis diracik otomatis oleh AI mencakup ({$challengerSkill}) & ({$opponentSkill}). Battle baru dapat dimulai jika kedua user telah menyetujui!";
+            $invitationMsg = "⚔️ Tantangan Duel 1v1 disiapkan oleh SwapBot AI! Soal kuis mencakup campuran ({$challengerSkill}) & ({$opponentSkill}) dengan batas waktu 60 detik/soal. Kedua user harus menyetujui agar battle dapat dimulai!";
 
             return [
                 'phase' => 'PHASE_2_DURING',
@@ -785,11 +785,13 @@ class SwapBotService
                         'opponent_name' => $opponent->name,
                         'opponent_avatar' => $opponent->avatar_url ?: $opponent->avatar,
                         'opponent_skill' => $opponentSkill,
+                        'player1_agreed' => false,
+                        'player2_agreed' => false,
                         'status' => 'pending',
                         'mixed_categories' => [$challengerSkill, $opponentSkill],
                         'rounds_count' => count($rounds),
                         'rounds' => $rounds,
-                        'time_limit_per_round' => 6,
+                        'time_limit_per_round' => 60,
                         'xp_pool' => 200,
                     ],
                 ],
@@ -967,7 +969,7 @@ class SwapBotService
                 'options' => $item['options'],
                 'correct_option' => $item['correct_option'],
                 'explanation' => $item['explanation'],
-                'time_limit_seconds' => 6,
+                'time_limit_seconds' => 60,
                 'points' => 100,
             ];
         }

@@ -824,6 +824,134 @@
             .user-topbar { padding: 0 1.25rem; }
             .form-row-grid { grid-template-columns: 1fr; }
         }
+
+        /* Live Battle Arena Modal & Incoming Challenge Banner */
+        .incoming-challenge-banner {
+            background: linear-gradient(135deg, rgba(124, 92, 255, 0.16), rgba(236, 72, 153, 0.14));
+            border: 1px solid rgba(124, 92, 255, 0.42);
+            border-radius: 16px;
+            padding: 1rem 1.35rem;
+            margin-bottom: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+        .incoming-challenge-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+        .arena-hud {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border-card);
+            border-radius: 14px;
+            padding: 0.9rem 1.1rem;
+            margin-bottom: 0.85rem;
+        }
+        .arena-player {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            min-width: 0;
+        }
+        .arena-avatar {
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid var(--primary);
+        }
+        .arena-timer-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.35rem 0.85rem;
+            border-radius: 999px;
+            font-weight: 800;
+            font-size: 0.9rem;
+            background: rgba(47, 216, 160, 0.15);
+            border: 1px solid var(--accent-border);
+            color: var(--accent);
+        }
+        .arena-timer-pill.danger {
+            background: rgba(255, 92, 122, 0.16);
+            border-color: rgba(255, 92, 122, 0.45);
+            color: var(--danger);
+        }
+        .arena-progress-track {
+            width: 100%;
+            height: 7px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.08);
+            overflow: hidden;
+            margin-bottom: 1.15rem;
+        }
+        .arena-progress-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: var(--accent);
+            transition: width 0.15s linear;
+        }
+        .arena-question-box {
+            background: rgba(12, 8, 34, 0.6);
+            border: 1px solid rgba(124, 92, 255, 0.28);
+            border-radius: 14px;
+            padding: 1.15rem;
+            margin-bottom: 1rem;
+        }
+        .arena-options-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 0.65rem;
+        }
+        .arena-opt-btn {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            width: 100%;
+            text-align: left;
+            padding: 0.85rem 1rem;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #fff;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.18s;
+        }
+        .arena-opt-btn:hover:not(:disabled) {
+            background: rgba(124, 92, 255, 0.15);
+            border-color: var(--primary);
+        }
+        .arena-opt-btn.correct {
+            background: rgba(47, 216, 160, 0.16);
+            border-color: var(--accent);
+            color: #d9fff0;
+        }
+        .arena-opt-btn.wrong {
+            background: rgba(255, 92, 122, 0.16);
+            border-color: var(--danger);
+            color: #ffdce3;
+        }
+        .arena-opt-letter {
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.08);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 0.8rem;
+            flex-shrink: 0;
+        }
     </style>
 </head>
 <body>
@@ -855,9 +983,14 @@
                 </a>
             </li>
             <li class="user-nav-item">
-                <a href="{{ route('user.chat') }}" class="user-nav-link">
-                    <i class="fas fa-comment-dots"></i>
-                    <span>Chat</span>
+                <a href="{{ route('user.chat') }}" class="user-nav-link" style="justify-content: space-between;">
+                    <span style="display: inline-flex; align-items: center; gap: 0.75rem;">
+                        <i class="fas fa-comment-dots"></i>
+                        <span>Chat</span>
+                    </span>
+                    @if(isset($unreadChatCount) && $unreadChatCount > 0)
+                        <span style="background: linear-gradient(135deg, #ec4899, #7c5cff); color: #fff; font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; box-shadow: 0 0 8px rgba(236, 72, 153, 0.5);">{{ $unreadChatCount > 99 ? '99+' : $unreadChatCount }}</span>
+                    @endif
                 </a>
             </li>
             <li class="user-nav-item">
@@ -919,6 +1052,44 @@
                     <span>{{ session('success') }}</span>
                 </div>
             @endif
+            @if(session('error'))
+                <div class="toast-notification" id="toastErr" style="border-color: rgba(255, 92, 122, 0.55);">
+                    <i class="fas fa-exclamation-triangle" style="color: var(--danger); font-size: 1.2rem;"></i>
+                    <span>{{ session('error') }}</span>
+                </div>
+            @endif
+
+            @if(isset($incomingChallenges) && $incomingChallenges->isNotEmpty())
+                <div class="incoming-challenge-banner">
+                    <div style="display:flex; align-items:center; gap:0.5rem; font-weight:800; font-size:0.9rem; color:#fff;">
+                        <i class="fas fa-bolt" style="color: var(--warning);"></i>
+                        <span>Tantangan Duel 1v1 Menunggu Konfirmasi ({{ $incomingChallenges->count() }})</span>
+                    </div>
+                    @foreach($incomingChallenges as $ch)
+                        <div class="incoming-challenge-row" id="bannerChallenge-{{ $ch->id }}">
+                            <div style="display:flex; align-items:center; gap:0.75rem;">
+                                <img src="{{ $ch->challenger->avatar ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100' }}" style="width:40px; height:40px; border-radius:50%; object-fit:cover; border:2px solid var(--primary);" alt="Challenger">
+                                <div>
+                                    <div style="font-weight:800; font-size:0.92rem; color:#fff;">
+                                        {{ $ch->challenger->name ?? 'Penantang' }} menantangmu berduel!
+                                    </div>
+                                    <div style="font-size:0.78rem; color: var(--text-muted);">
+                                        Skill: <strong style="color: var(--accent);">{{ $ch->skill->name ?? 'SkillSwap' }}</strong> ({{ strtoupper($ch->skill_level ?? 'BEGINNER') }}) • 60 Detik/Soal • Hadiah +65 XP
+                                    </div>
+                                </div>
+                            </div>
+                            <div style="display:flex; gap:0.5rem;">
+                                <button type="button" class="btn-quick-challenge" style="background: var(--accent); color:#0c0822; font-weight:800;" onclick="respondChallengeBanner({{ $ch->id }}, 'accept')">
+                                    <i class="fas fa-check"></i> Terima &amp; Mulai
+                                </button>
+                                <button type="button" class="btn-history-pill" onclick="respondChallengeBanner({{ $ch->id }}, 'decline')">
+                                    <i class="fas fa-times"></i> Tolak
+                                </button>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
 
             <!-- Hero Section -->
             <div class="battle-hero">
@@ -929,10 +1100,10 @@
                     <div>
                         <div class="hero-title-row">
                             <h1 class="hero-title">Duel Soal 1v1</h1>
-                            <span class="hero-badge-smart">SMART MATCHING</span>
+                            <span class="hero-badge-smart">SMART MATCHING • 60 DETIK/SOAL</span>
                         </div>
                         <p class="hero-desc">
-                            Uji keahlianmu dalam duel soal pilihan ganda berbasis AI melawan pengguna lain pada skill yang sama. Raih +100 XP untuk setiap kemenangan!
+                            Uji keahlianmu dalam duel pilihan ganda AI melawan rekan dengan skill profil yang sama. Penilaian berdasarkan akurasi benar terbanyak dan kecepatan milidetik. Raih <strong>+65 XP</strong> untuk pemenang (33 XP jika imbang)!
                         </p>
                     </div>
                 </div>
@@ -980,13 +1151,13 @@
                             </button>
                         </div>
                     @else
-                        <!-- Populated State: User has skills -->
+                        <!-- Populated State: User has skills (Single Source of Truth with Profile) -->
                         <div class="skills-list-container">
                             @foreach($userSkills as $skill)
-                                <div class="skill-select-card {{ $loop->first ? 'active' : '' }}" onclick="selectSkillForMatch(this, {{ $skill->id }}, '{{ $skill->name }}')">
+                                <div class="skill-select-card {{ $loop->first ? 'active' : '' }}" data-skill-id="{{ $skill['skill_id'] }}" data-skill-name="{{ $skill['skill_name'] }}" onclick="selectSkillForMatch(this, {{ $skill['skill_id'] }}, @js($skill['skill_name']))">
                                     <div>
-                                        <div class="skill-card-name">{{ $skill->name }}</div>
-                                        <div class="skill-card-cat">{{ $skill->category->name ?? 'SkillSwap' }} • Level {{ strtoupper($skill->pivot->level ?? 'INTERMEDIATE') }}</div>
+                                        <div class="skill-card-name">{{ $skill['skill_name'] }}</div>
+                                        <div class="skill-card-cat">{{ $skill['category_name'] }} • Level {{ strtoupper($skill['skill_level']) }}</div>
                                     </div>
                                     <i class="fas {{ $loop->first ? 'fa-check-circle text-primary' : 'fa-circle text-muted' }}" style="font-size: 1.1rem;"></i>
                                 </div>
@@ -1014,18 +1185,18 @@
                         <span class="card-header-subtext">Pilih Lawan & Kirim Duel</span>
                     </div>
                     <p class="card-desc">
-                        Tantang rekan komunitas yang memiliki skill yang sama dan sudah mencapai batas minimum XP.
+                        Pilih skill dari profilmu untuk memfilter rekan komunitas yang menguasai skill yang sama dan memenuhi minimal 50 XP.
                     </p>
 
                     <form id="challengeForm" action="{{ route('user.battle.challenge') }}" method="POST">
                         @csrf
                         <div class="form-row-grid">
                             <div class="field-group">
-                                <label for="skillSelect" class="field-label">PILIH SKILL DUEL</label>
+                                <label for="skillSelect" class="field-label">PILIH SKILL DUEL (DARI PROFILMU)</label>
                                 <select id="skillSelect" name="skill_id" class="select-dark" onchange="handleSkillChange(this.value)">
-                                    <option value="">-- Pilih Skill --</option>
-                                    @foreach($allSkills as $s)
-                                        <option value="{{ $s->id }}">{{ $s->name }}</option>
+                                    <option value="">-- Pilih Skill Profil --</option>
+                                    @foreach($userSkills as $s)
+                                        <option value="{{ $s['skill_id'] }}">{{ $s['display_label'] }}</option>
                                     @endforeach
                                 </select>
                             </div>
@@ -1098,7 +1269,7 @@
 
             <form action="{{ route('user.battle.quickAddSkill') }}" method="POST">
                 @csrf
-                <div class="field-group" style="margin-bottom: 1.25rem;">
+                <div class="field-group" style="margin-bottom: 1rem;">
                     <label class="field-label">PILIH KEAHLIAN / SKILL</label>
                     <select name="skill_id" class="select-dark" required>
                         <option value="">-- Pilih Skill --</option>
@@ -1108,7 +1279,23 @@
                     </select>
                 </div>
 
-                <input type="hidden" name="level" value="beginner">
+                <div class="form-row-grid" style="margin-bottom: 0.75rem;">
+                    <div class="field-group">
+                        <label class="field-label">TIPE KEAHLIAN DI PROFIL</label>
+                        <select name="type" class="select-dark">
+                            <option value="teach">Keahlian Ajar (Teach)</option>
+                            <option value="learn">Target Belajar (Learn)</option>
+                        </select>
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label">LEVEL KEMAHIRAN</label>
+                        <select name="level" class="select-dark">
+                            <option value="beginner">Beginner</option>
+                            <option value="intermediate">Intermediate</option>
+                            <option value="advanced">Advanced</option>
+                        </select>
+                    </div>
+                </div>
 
                 <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.5rem;">
                     <button type="button" class="btn-history-pill" onclick="closeAddSkillModal()">Batal</button>
@@ -1134,25 +1321,36 @@
 
             <div style="max-height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem;">
                 @forelse($recentBattles as $b)
+                    @php
+                        $oppDisplay = $b->is_bot_match ? 'SwapBot AI Rival' : ($b->player2->name ?? 'Player 2');
+                        $isDone = in_array($b->status, ['finished', 'completed'], true);
+                    @endphp
                     <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 0.85rem 1rem; display: flex; align-items: center; justify-content: space-between;">
                         <div>
                             <div style="font-weight: 700; font-size: 0.9rem; color: #fff;">
                                 {{ $b->skill->name ?? 'Duel Skill' }}
+                                <span style="font-size: 0.72rem; color: var(--text-muted); font-weight: 600;">({{ strtoupper($b->skill_level ?? 'BEGINNER') }})</span>
                             </div>
                             <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 2px;">
-                                {{ $b->player1->name ?? 'Player 1' }} ({{ $b->player1_score }}) vs {{ $b->player2->name ?? 'Player 2' }} ({{ $b->player2_score }})
+                                {{ $b->player1->name ?? 'Player 1' }} ({{ $b->player1_correct ?? 0 }} benar • {{ number_format(($b->player1_total_time_ms ?? 0) / 1000, 1) }}s)
+                                vs
+                                {{ $oppDisplay }} ({{ $b->player2_correct ?? 0 }} benar • {{ number_format(($b->player2_total_time_ms ?? 0) / 1000, 1) }}s)
                             </div>
                         </div>
 
                         <div>
-                            @if($b->status === 'finished')
-                                @if($user && $b->winner_id === $user->id)
+                            @if($isDone)
+                                @if($b->is_draw || $b->result === 'draw')
+                                    <span style="background: rgba(245, 185, 66, 0.15); border: 1px solid rgba(245, 185, 66, 0.35); color: var(--warning); padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.75rem; font-weight: 800;">
+                                        Imbang +33 XP
+                                    </span>
+                                @elseif($user && (int) $b->winner_id === (int) $user->id)
                                     <span style="background: rgba(47, 216, 160, 0.15); border: 1px solid var(--accent-border); color: var(--accent); padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.75rem; font-weight: 800;">
-                                        Menang +100 XP
+                                        Menang +65 XP
                                     </span>
                                 @else
                                     <span style="background: rgba(255, 92, 122, 0.15); border: 1px solid rgba(255, 92, 122, 0.35); color: var(--danger); padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.75rem; font-weight: 800;">
-                                        Selesai
+                                        Kalah • 0 XP
                                     </span>
                                 @endif
                             @else
@@ -1193,45 +1391,155 @@
             </div>
 
             <div style="font-size: 0.95rem; font-weight: 800; color: #fff; margin-bottom: 0.5rem;" id="matchTimer">
-                Menghubungkan ke lawan... (00:03)
+                Mencari lawan seimbang di antrean... (00:08)
             </div>
-            <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1.5rem;">
-                Pool Hadiah: <span style="color: var(--accent); font-weight: 800;">+100 XP Kemenangan</span>
+            <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1.25rem;">
+                Hadiah Pemenang: <span style="color: var(--accent); font-weight: 800;">+65 XP</span> • Imbang: <span style="color: var(--warning); font-weight: 800;">+33 XP</span> • 60 Detik/Soal
             </div>
 
-            <button type="button" class="btn-history-pill" onclick="cancelMatchmaking()">
-                Batalkan Antrean
-            </button>
+            <div style="display:flex; gap:0.75rem; justify-content:center; flex-wrap:wrap;">
+                <button type="button" id="btnBotFallback" class="btn-blue-pill" style="display:none;" onclick="startWithBotFallback()">
+                    <i class="fas fa-robot"></i> Lawan AI Master Bot
+                </button>
+                <button type="button" class="btn-history-pill" onclick="cancelMatchmaking()">
+                    Batalkan Antrean
+                </button>
+            </div>
         </div>
     </div>
 
-    <!-- Data Opponents JSON for Dynamic Filtering -->
-    <script>
-        const potentialOpponents = @json($potentialOpponents);
-        let selectedSkillId = null;
-        let selectedSkillName = '';
-        let matchInterval = null;
+    <!-- ================= MODAL: LIVE 1V1 BATTLE ARENA (60 DETIK/SOAL) ================= -->
+    <div class="modal-overlay" id="battleArenaModal">
+        <div class="modal-card" style="max-width: 660px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.85rem;">
+                <div style="display:flex; align-items:center; gap:0.5rem;">
+                    <i class="fas fa-bolt" style="color: var(--warning);"></i>
+                    <span id="arenaSkillTitle" style="font-weight:800; color:#fff; font-size:0.95rem;">Battle Arena 1v1</span>
+                </div>
+                <span id="arenaRoundBadge" style="background: rgba(124,92,255,0.2); border: 1px solid var(--primary-border); color: #c4b5fd; font-size:0.75rem; font-weight:800; padding:0.25rem 0.65rem; border-radius:999px;">RONDE 1/3</span>
+            </div>
 
-        // Skill Selection for Left Card
+            <div id="arenaActiveBody">
+                <div class="arena-hud">
+                    <div class="arena-player">
+                        <img id="arenaP1Avatar" src="{{ $user->avatar ?? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100' }}" class="arena-avatar" alt="P1">
+                        <div>
+                            <div id="arenaP1Name" style="font-weight:800; font-size:0.86rem; color:#fff;">Kamu</div>
+                            <div id="arenaP1Stats" style="font-size:0.75rem; color: var(--accent); font-weight:700;">0 Benar • 0.0s</div>
+                        </div>
+                    </div>
+
+                    <div id="arenaTimerPill" class="arena-timer-pill">
+                        <i class="fas fa-clock"></i>
+                        <span id="arenaTimerValue">60.0s</span>
+                    </div>
+
+                    <div class="arena-player" style="flex-direction: row-reverse; text-align:right;">
+                        <img id="arenaP2Avatar" src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100" class="arena-avatar" style="border-color:#ec4899;" alt="P2">
+                        <div>
+                            <div id="arenaP2Name" style="font-weight:800; font-size:0.86rem; color:#fff;">Lawan</div>
+                            <div id="arenaP2Stats" style="font-size:0.75rem; color: #f472b6; font-weight:700;">0 Benar • 0.0s</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="arena-progress-track">
+                    <div id="arenaProgressFill" class="arena-progress-fill" style="width: 100%;"></div>
+                </div>
+
+                <div class="arena-question-box">
+                    <div id="arenaQuestionText" style="font-size: 1rem; font-weight: 700; color: #fff; line-height: 1.55;">Memuat soal...</div>
+                </div>
+
+                <div id="arenaOptionsGrid" class="arena-options-grid"></div>
+
+                <div id="arenaFeedbackBox" style="display:none; margin-top: 1rem; padding: 0.9rem 1rem; border-radius: 12px;">
+                    <div id="arenaFeedbackTitle" style="font-weight:800; font-size:0.9rem; margin-bottom:0.35rem;"></div>
+                    <div id="arenaFeedbackExp" style="font-size:0.82rem; color: var(--text-muted); line-height:1.45;"></div>
+                    <div style="margin-top:0.85rem; display:flex; justify-content:flex-end;">
+                        <button type="button" id="btnNextArenaRound" class="btn-blue-pill" onclick="nextArenaRound()">
+                            Lanjut Soal Berikutnya <i class="fas fa-arrow-right"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="arenaWaitingBody" style="display:none; text-align:center; padding: 2rem 1rem;">
+                <i class="fas fa-hourglass-half fa-spin" style="font-size:2.4rem; color: var(--warning); margin-bottom: 1rem;"></i>
+                <h3 style="font-size:1.15rem; font-weight:800; color:#fff; margin-bottom:0.4rem;">Semua Soal Sudah Dijawab!</h3>
+                <p style="font-size:0.86rem; color: var(--text-muted);">Menunggu lawan menyelesaikan kuis untuk menghitung akurasi &amp; waktu tercepat...</p>
+            </div>
+
+            <div id="arenaResultBody" style="display:none; text-align:center; padding: 1.25rem 0.5rem;">
+                <div id="arenaResultIcon" style="font-size:3rem; margin-bottom: 0.65rem;">🏆</div>
+                <h2 id="arenaResultTitle" style="font-size:1.35rem; font-weight:900; color:#fff; margin-bottom:0.35rem;">Hasil Duel</h2>
+                <p id="arenaResultSubtitle" style="font-size:0.86rem; color: var(--text-muted); margin-bottom: 1.25rem;"></p>
+
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 0.85rem; margin-bottom: 1.25rem;">
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-card); border-radius: 12px; padding: 0.9rem;">
+                        <div id="resP1Label" style="font-weight:800; color:#fff; font-size:0.88rem;">Player 1</div>
+                        <div id="resP1Detail" style="font-size:0.8rem; color: var(--accent); margin-top:0.3rem;">0 Benar • 0.00s</div>
+                    </div>
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-card); border-radius: 12px; padding: 0.9rem;">
+                        <div id="resP2Label" style="font-weight:800; color:#fff; font-size:0.88rem;">Player 2</div>
+                        <div id="resP2Detail" style="font-size:0.8rem; color: #f472b6; margin-top:0.3rem;">0 Benar • 0.00s</div>
+                    </div>
+                </div>
+
+                <div id="arenaXpRewardPill" style="display:inline-flex; align-items:center; gap:0.5rem; background: rgba(47,216,160,0.14); border:1px solid var(--accent-border); color: var(--accent); padding: 0.55rem 1.2rem; border-radius:999px; font-weight:800; font-size:0.9rem; margin-bottom: 1.25rem;">
+                    +65 XP
+                </div>
+
+                <div>
+                    <button type="button" class="btn-blue-pill" onclick="window.location.href='{{ route('user.battle') }}'">
+                        Selesai &amp; Kembali ke Lobby
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Single Source of Truth Battle JS (60s/soal, Server Reconnect Sync, Accuracy -> Speed Tie-Breaker) -->
+    <script>
+        const currentUserId = {{ (int) ($user->id ?? 0) }};
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || @json(csrf_token());
+        const initialUserSkills = @json($userSkills);
+        const initialActiveBattle = @json($activeBattlePayload);
+
+        let selectedSkillId = initialUserSkills.length ? initialUserSkills[0].skill_id : null;
+        let selectedSkillName = initialUserSkills.length ? initialUserSkills[0].skill_name : '';
+        let matchPollInterval = null;
+        let matchCountdownInterval = null;
+
+        let liveBattle = null;
+        let arenaRoundIdx = 0;
+        let arenaTimeLeft = 60.0;
+        let arenaTimerInterval = null;
+        let arenaWaitingPoll = null;
+        let arenaRoundLocked = false;
+
+        // Auto-resume ongoing battle if redirected from notification or reconnect
+        document.addEventListener('DOMContentLoaded', () => {
+            if (initialActiveBattle && ['ongoing', 'active'].includes(initialActiveBattle.status)) {
+                openLiveBattleArena(initialActiveBattle);
+            }
+        });
+
         function selectSkillForMatch(el, skillId, skillName) {
             document.querySelectorAll('.skill-select-card').forEach(c => {
                 c.classList.remove('active');
                 const icon = c.querySelector('i');
-                if (icon) {
-                    icon.className = 'fas fa-circle text-muted';
-                }
+                if (icon) icon.className = 'fas fa-circle text-muted';
             });
             el.classList.add('active');
             const icon = el.querySelector('i');
-            if (icon) {
-                icon.className = 'fas fa-check-circle text-primary';
-            }
+            if (icon) icon.className = 'fas fa-check-circle text-primary';
             selectedSkillId = skillId;
             selectedSkillName = skillName;
         }
 
-        // Dropdown Skill Change in Right Card
-        function handleSkillChange(skillId) {
+        // Dynamic Cascading Filter: Fetch eligible opponents sharing the exact skill_id via centralized backend query
+        async function handleSkillChange(skillId) {
             const opponentSelect = document.getElementById('opponentSelect');
             const placeholder = document.getElementById('candidatesPlaceholder');
             const list = document.getElementById('candidatesList');
@@ -1240,65 +1548,83 @@
                 opponentSelect.disabled = true;
                 opponentSelect.innerHTML = '<option value="">-- Pilih Skill Terlebih Dahulu --</option>';
                 placeholder.style.display = 'block';
+                placeholder.textContent = 'Pilih skill di atas untuk melihat kandidat lawan yang sepadan.';
                 list.style.display = 'none';
                 list.innerHTML = '';
                 return;
             }
 
-            const sid = parseInt(skillId);
-            // Filter opponents who teach this skill
-            const eligible = potentialOpponents.filter(user => {
-                return user.teach_skills && user.teach_skills.some(s => s.id === sid);
-            });
+            opponentSelect.disabled = true;
+            opponentSelect.innerHTML = '<option value="">Memuat rekan komunitas...</option>';
+            placeholder.style.display = 'block';
+            placeholder.textContent = 'Mencari rekan komunitas dengan skill yang sama...';
+            list.style.display = 'none';
 
-            opponentSelect.disabled = false;
-            opponentSelect.innerHTML = '';
+            try {
+                const res = await fetch(`{{ route('user.battle.opponents') }}?skill_id=${encodeURIComponent(skillId)}`, {
+                    headers: { 'Accept': 'application/json' },
+                });
+                const json = await res.json();
+                const eligible = (res.ok && json.data) ? json.data : [];
 
-            if (eligible.length === 0) {
-                opponentSelect.innerHTML = '<option value="">-- Tidak ada kandidat untuk skill ini --</option>';
-                placeholder.style.display = 'block';
-                placeholder.textContent = 'Belum ada rekan komunitas terdaftar untuk skill ini.';
-                list.style.display = 'none';
+                if (eligible.length === 0) {
+                    opponentSelect.disabled = true;
+                    opponentSelect.innerHTML = '<option value="">-- Tidak ada kandidat (>= 50 XP) untuk skill ini --</option>';
+                    placeholder.style.display = 'block';
+                    placeholder.textContent = 'Belum ada rekan komunitas dengan skill ini yang memenuhi minimal 50 XP.';
+                    list.style.display = 'none';
+                    list.innerHTML = '';
+                    return;
+                }
+
+                opponentSelect.disabled = false;
+                opponentSelect.innerHTML = '<option value="">-- Pilih Calon Lawan --</option>';
+                eligible.forEach(u => {
+                    const opt = document.createElement('option');
+                    opt.value = u.id;
+                    const levelTag = u.is_same_skill_level ? ' ★ Level Setara' : ` • ${String(u.skill_level || '').toUpperCase()}`;
+                    opt.textContent = `${u.name} (LVL ${u.level || 1} • ${u.xp || 0} XP${levelTag})`;
+                    opponentSelect.appendChild(opt);
+                });
+
+                placeholder.style.display = 'none';
+                list.style.display = 'flex';
                 list.innerHTML = '';
-                return;
-            }
 
-            opponentSelect.innerHTML = '<option value="">-- Pilih Calon Lawan --</option>';
-            eligible.forEach(u => {
-                const opt = document.createElement('option');
-                opt.value = u.id;
-                opt.textContent = `${u.name} (LVL ${u.level || 1} • ${u.xp || 0} XP)`;
-                opponentSelect.appendChild(opt);
-            });
+                eligible.forEach(u => {
+                    const item = document.createElement('div');
+                    item.className = 'candidate-item';
+                    const sameBadge = u.is_same_skill_level
+                        ? '<span style="color:#2fd8a0;font-weight:800;">★ Level Setara</span>'
+                        : `<span>Level ${String(u.skill_level || 'beginner').toUpperCase()}</span>`;
+                    const onlineDot = u.is_online ? '<span style="color:#2fd8a0;">● Online</span>' : '<span>Offline</span>';
 
-            // Populate Community Section
-            placeholder.style.display = 'none';
-            list.style.display = 'flex';
-            list.innerHTML = '';
-
-            eligible.forEach(u => {
-                const item = document.createElement('div');
-                item.className = 'candidate-item';
-                item.innerHTML = `
-                    <div class="candidate-left">
-                        <img src="${u.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100'}" class="candidate-avatar" alt="${u.name}">
-                        <div>
-                            <div class="candidate-name">${u.name}</div>
-                            <div class="candidate-meta">
-                                <span><i class="fas fa-bolt" style="color: var(--warning);"></i> LVL ${u.level || 1}</span>
-                                <span>&bull;</span>
-                                <span><i class="fas fa-trophy" style="color: var(--accent);"></i> ${u.xp || 0} XP</span>
-                                <span>&bull;</span>
-                                <span><i class="fas fa-star" style="color: var(--warning);"></i> ${parseFloat(u.rating || 5.0).toFixed(1)}</span>
+                    item.innerHTML = `
+                        <div class="candidate-left">
+                            <img src="${u.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100'}" class="candidate-avatar" alt="${u.name}">
+                            <div>
+                                <div class="candidate-name">${u.name}</div>
+                                <div class="candidate-meta">
+                                    ${sameBadge}
+                                    <span>&bull;</span>
+                                    <span><i class="fas fa-bolt" style="color: var(--warning);"></i> LVL ${u.level || 1} (${u.xp || 0} XP)</span>
+                                    <span>&bull;</span>
+                                    ${onlineDot}
+                                </div>
                             </div>
                         </div>
-                    </div>
-                    <button type="button" class="btn-quick-challenge" onclick="chooseAndChallenge(${u.id})">
-                        Tantang Duel
-                    </button>
-                `;
-                list.appendChild(item);
-            });
+                        <button type="button" class="btn-quick-challenge" onclick="chooseAndChallenge(${u.id})">
+                            Tantang Duel
+                        </button>
+                    `;
+                    list.appendChild(item);
+                });
+            } catch (err) {
+                opponentSelect.disabled = true;
+                opponentSelect.innerHTML = '<option value="">-- Gagal memuat kandidat --</option>';
+                placeholder.style.display = 'block';
+                placeholder.textContent = 'Gagal memuat kandidat lawan. Coba pilih ulang skill.';
+            }
         }
 
         function chooseAndChallenge(opponentId) {
@@ -1306,7 +1632,6 @@
             document.getElementById('challengeForm').submit();
         }
 
-        // Form Submission validation
         document.getElementById('challengeForm').addEventListener('submit', function(e) {
             const skill = document.getElementById('skillSelect').value;
             const opp = document.getElementById('opponentSelect').value;
@@ -1316,14 +1641,40 @@
             }
         });
 
-        // Modals Controls
+        async function respondChallengeBanner(challengeId, action) {
+            try {
+                const res = await fetch(`/battle/challenges/${challengeId}/respond`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: JSON.stringify({ action }),
+                });
+                const json = await res.json();
+                if (!res.ok || json.status !== 'success') {
+                    alert(json.message || 'Gagal memproses tantangan duel.');
+                    return;
+                }
+                if (action === 'accept' && json.data && json.data.battle) {
+                    const bannerEl = document.getElementById(`bannerChallenge-${challengeId}`);
+                    if (bannerEl) bannerEl.remove();
+                    openLiveBattleArena(json.data.battle);
+                } else {
+                    window.location.reload();
+                }
+            } catch (e) {
+                alert('Terjadi gangguan koneksi.');
+            }
+        }
+
         function openAddSkillModal() {
             document.getElementById('addSkillModal').style.display = 'flex';
         }
         function closeAddSkillModal() {
             document.getElementById('addSkillModal').style.display = 'none';
         }
-
         function openHistoryModal() {
             document.getElementById('historyModal').style.display = 'flex';
         }
@@ -1331,51 +1682,362 @@
             document.getElementById('historyModal').style.display = 'none';
         }
 
-        // Matchmaking Simulation / Trigger
-        function startMatchmaking() {
+        // Smart Matchmaking (real backend queue + AI bot fallback after countdown)
+        async function startMatchmaking() {
+            if (!selectedSkillId) {
+                alert('Tambahkan dan pilih minimal 1 skill dari profilmu terlebih dahulu.');
+                return;
+            }
+
             const modal = document.getElementById('matchModal');
             const text = document.getElementById('matchSkillText');
-            if (selectedSkillName) {
-                text.textContent = `Mencari lawan sepadan untuk skill ${selectedSkillName}...`;
-            }
+            const timerEl = document.getElementById('matchTimer');
+            const botBtn = document.getElementById('btnBotFallback');
+
+            text.textContent = `Mencari lawan sepadan untuk skill ${selectedSkillName}...`;
+            botBtn.style.display = 'none';
             modal.style.display = 'flex';
 
-            let seconds = 3;
-            const timerEl = document.getElementById('matchTimer');
-            clearInterval(matchInterval);
+            clearInterval(matchPollInterval);
+            clearInterval(matchCountdownInterval);
 
-            matchInterval = setInterval(() => {
-                seconds--;
-                if (seconds >= 0) {
-                    timerEl.textContent = `Menghubungkan ke lawan... (00:0${seconds})`;
+            try {
+                const res = await fetch(`{{ route('user.battle.queueJoin') }}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: JSON.stringify({ skill_id: selectedSkillId, allow_bot_fallback: false }),
+                });
+                const json = await res.json();
+                if (!res.ok) {
+                    modal.style.display = 'none';
+                    alert(json.message || (json.errors ? Object.values(json.errors).flat()[0] : 'Gagal masuk antrean battle.'));
+                    return;
                 }
-                if (seconds === 0) {
-                    clearInterval(matchInterval);
-                    timerEl.innerHTML = '<span style="color: var(--accent);">Lawan ditemukan! Menyiapkan 3 Soal Pilihan Ganda...</span>';
-                    setTimeout(() => {
-                        alert('🎉 Match Ditemukan! Kamu dipasangkan dengan lawan seimbang. Bersiaplah menjawab soal duel!');
-                        modal.style.display = 'none';
-                    }, 1200);
+
+                if (json.status === 'matched' && json.data && json.data.battle) {
+                    modal.style.display = 'none';
+                    openLiveBattleArena(json.data.battle);
+                    return;
                 }
-            }, 1000);
+
+                let seconds = 8;
+                timerEl.textContent = `Mencari lawan seimbang di antrean... (00:0${seconds})`;
+
+                matchCountdownInterval = setInterval(() => {
+                    seconds--;
+                    if (seconds > 0) {
+                        timerEl.textContent = `Mencari lawan seimbang di antrean... (00:0${seconds})`;
+                    } else {
+                        clearInterval(matchCountdownInterval);
+                        timerEl.innerHTML = '<span style="color: var(--warning);">Belum ada lawan online. Kamu bisa tunggu atau lawan AI Master Bot!</span>';
+                        botBtn.style.display = 'inline-flex';
+                    }
+                }, 1000);
+
+                matchPollInterval = setInterval(async () => {
+                    try {
+                        const sRes = await fetch(`{{ route('user.battle.queueStatus') }}`, {
+                            headers: { 'Accept': 'application/json' },
+                        });
+                        const sJson = await sRes.json();
+                        if (sRes.ok && sJson.status === 'matched' && sJson.battle) {
+                            clearInterval(matchPollInterval);
+                            clearInterval(matchCountdownInterval);
+                            modal.style.display = 'none';
+                            openLiveBattleArena(sJson.battle);
+                        }
+                    } catch (err) {}
+                }, 1500);
+            } catch (e) {
+                modal.style.display = 'none';
+                alert('Terjadi kesalahan jaringan saat memulai matchmaking.');
+            }
         }
 
-        function cancelMatchmaking() {
-            clearInterval(matchInterval);
+        async function startWithBotFallback() {
+            clearInterval(matchPollInterval);
+            clearInterval(matchCountdownInterval);
+            try {
+                const res = await fetch(`{{ route('user.battle.queueJoin') }}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: JSON.stringify({ skill_id: selectedSkillId, allow_bot_fallback: true }),
+                });
+                const json = await res.json();
+                document.getElementById('matchModal').style.display = 'none';
+                if (res.ok && json.data && json.data.battle) {
+                    openLiveBattleArena(json.data.battle);
+                } else {
+                    alert(json.message || 'Gagal menyiapkan AI Master Bot.');
+                }
+            } catch (e) {
+                alert('Gagal memulai battle dengan AI Bot.');
+            }
+        }
+
+        async function cancelMatchmaking() {
+            clearInterval(matchPollInterval);
+            clearInterval(matchCountdownInterval);
             document.getElementById('matchModal').style.display = 'none';
+            try {
+                await fetch(`{{ route('user.battle.queueCancel') }}`, {
+                    method: 'POST',
+                    headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                });
+            } catch (e) {}
         }
 
-        // Auto hide toast
-        setTimeout(() => {
-            const toast = document.getElementById('toastMsg');
-            if (toast) toast.style.display = 'none';
-        }, 4000);
+        // ================= LIVE 1V1 BATTLE ARENA (60 DETIK/SOAL + RECONNECT SYNC) =================
+        function openLiveBattleArena(battleData) {
+            liveBattle = battleData;
+            document.getElementById('battleArenaModal').style.display = 'flex';
+            document.getElementById('arenaSkillTitle').textContent = `${battleData.skill?.name || 'Battle 1v1'} • ${String(battleData.skill_level || 'beginner').toUpperCase()}`;
 
-        // Close modal when click outside card
+            const p1 = battleData.player1 || {};
+            const p2 = battleData.player2 || { name: 'SwapBot AI Rival' };
+            document.getElementById('arenaP1Name').textContent = p1.name || 'Player 1';
+            document.getElementById('arenaP2Name').textContent = p2.name || 'Player 2';
+            if (p1.avatar) document.getElementById('arenaP1Avatar').src = p1.avatar;
+            if (p2.avatar) document.getElementById('arenaP2Avatar').src = p2.avatar;
+
+            updateArenaHudStats(battleData);
+
+            if (battleData.is_finished || ['completed', 'finished'].includes(battleData.status)) {
+                showArenaFinalResult(battleData);
+                return;
+            }
+
+            if (battleData.waiting_opponent) {
+                showArenaWaitingState();
+                return;
+            }
+
+            // Pick first unanswered round (or resume server current round)
+            const answered = battleData.viewer_answered_rounds || [];
+            let resumeIdx = (battleData.rounds || []).findIndex(r => !answered.includes(r.round_no));
+            if (resumeIdx < 0) resumeIdx = 0;
+
+            arenaRoundIdx = resumeIdx;
+            const remainingSecs = Math.max(0.5, (battleData.remaining_ms ?? 60000) / 1000);
+            renderArenaRound(remainingSecs);
+        }
+
+        function updateArenaHudStats(b) {
+            document.getElementById('arenaP1Stats').textContent = `${b.player1_correct || 0} Benar • ${((b.player1_total_time_ms || 0) / 1000).toFixed(1)}s`;
+            document.getElementById('arenaP2Stats').textContent = `${b.player2_correct || 0} Benar • ${((b.player2_total_time_ms || 0) / 1000).toFixed(1)}s`;
+        }
+
+        function renderArenaRound(initialSecs = 60.0) {
+            clearInterval(arenaTimerInterval);
+            clearInterval(arenaWaitingPoll);
+            arenaRoundLocked = false;
+
+            document.getElementById('arenaActiveBody').style.display = 'block';
+            document.getElementById('arenaWaitingBody').style.display = 'none';
+            document.getElementById('arenaResultBody').style.display = 'none';
+            document.getElementById('arenaFeedbackBox').style.display = 'none';
+
+            const rounds = liveBattle.rounds || [];
+            const round = rounds[arenaRoundIdx];
+            if (!round) {
+                showArenaWaitingState();
+                return;
+            }
+
+            document.getElementById('arenaRoundBadge').textContent = `RONDE ${round.round_no}/${rounds.length}`;
+            document.getElementById('arenaQuestionText').textContent = round.question;
+
+            const optsGrid = document.getElementById('arenaOptionsGrid');
+            optsGrid.innerHTML = '';
+            (round.options || []).forEach((optText, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'arena-opt-btn';
+                btn.innerHTML = `<span class="arena-opt-letter">${String.fromCharCode(65 + idx)}</span><span>${optText}</span>`;
+                btn.onclick = () => submitArenaAnswer(idx, false);
+                optsGrid.appendChild(btn);
+            });
+
+            arenaTimeLeft = Math.min(60.0, Math.max(0.5, initialSecs));
+            updateArenaTimerUI();
+
+            arenaTimerInterval = setInterval(() => {
+                arenaTimeLeft = Math.max(0, Math.round((arenaTimeLeft - 0.1) * 10) / 10);
+                updateArenaTimerUI();
+                if (arenaTimeLeft <= 0) {
+                    clearInterval(arenaTimerInterval);
+                    submitArenaAnswer(null, true);
+                }
+            }, 100);
+        }
+
+        function updateArenaTimerUI() {
+            const pill = document.getElementById('arenaTimerPill');
+            const val = document.getElementById('arenaTimerValue');
+            const fill = document.getElementById('arenaProgressFill');
+            val.textContent = `${arenaTimeLeft.toFixed(1)}s`;
+            fill.style.width = `${Math.max(0, Math.min(100, (arenaTimeLeft / 60.0) * 100))}%`;
+            if (arenaTimeLeft <= 10.0) {
+                pill.classList.add('danger');
+                fill.style.background = '#ff5c7a';
+            } else {
+                pill.classList.remove('danger');
+                fill.style.background = '#2fd8a0';
+            }
+        }
+
+        async function submitArenaAnswer(chosenIdx, isTimeout) {
+            if (arenaRoundLocked || !liveBattle) return;
+            arenaRoundLocked = true;
+            clearInterval(arenaTimerInterval);
+
+            const round = (liveBattle.rounds || [])[arenaRoundIdx];
+            const elapsedMs = isTimeout ? 60000 : Math.min(60000, Math.max(100, Math.round((60.0 - arenaTimeLeft) * 1000)));
+
+            const buttons = document.querySelectorAll('#arenaOptionsGrid .arena-opt-btn');
+            buttons.forEach(b => b.disabled = true);
+
+            try {
+                const res = await fetch(`/battle/${liveBattle.id}/answer`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: JSON.stringify({
+                        round_no: round.round_no,
+                        chosen_option: chosenIdx,
+                        response_time_ms: elapsedMs,
+                        is_timeout: isTimeout,
+                    }),
+                });
+                const json = await res.json();
+                const data = json.data || {};
+                if (data.battle) {
+                    liveBattle = data.battle;
+                    updateArenaHudStats(liveBattle);
+                }
+
+                const correctOpt = data.correct_option ?? round.correct_option;
+                buttons.forEach((b, idx) => {
+                    if (idx === correctOpt) b.classList.add('correct');
+                    else if (idx === chosenIdx && !data.is_correct) b.classList.add('wrong');
+                });
+
+                const fbBox = document.getElementById('arenaFeedbackBox');
+                const fbTitle = document.getElementById('arenaFeedbackTitle');
+                const fbExp = document.getElementById('arenaFeedbackExp');
+                fbBox.style.display = 'block';
+                fbBox.style.background = data.is_correct ? 'rgba(47,216,160,0.1)' : 'rgba(255,92,122,0.1)';
+                fbBox.style.border = data.is_correct ? '1px solid var(--accent-border)' : '1px solid rgba(255,92,122,0.35)';
+                fbTitle.style.color = data.is_correct ? '#2fd8a0' : '#ff5c7a';
+                fbTitle.textContent = isTimeout
+                    ? 'Waktu Habis! (0 Benar • 60.000 ms)'
+                    : (data.is_correct ? `Benar! (${((data.response_time_ms || elapsedMs) / 1000).toFixed(2)} detik)` : `Kurang Tepat! (${((data.response_time_ms || elapsedMs) / 1000).toFixed(2)} detik)`);
+                fbExp.textContent = data.explanation || round.explanation || '';
+
+                const nextBtn = document.getElementById('btnNextArenaRound');
+                nextBtn.textContent = (arenaRoundIdx + 1 < (liveBattle.rounds || []).length)
+                    ? 'Lanjut Soal Berikutnya →'
+                    : 'Lihat Hasil Duel 🏆';
+            } catch (err) {
+                alert('Gagal mengirim jawaban. Periksa koneksi lalu coba lagi.');
+                arenaRoundLocked = false;
+            }
+        }
+
+        function nextArenaRound() {
+            if (!liveBattle) return;
+            if (liveBattle.is_finished || ['completed', 'finished'].includes(liveBattle.status)) {
+                showArenaFinalResult(liveBattle);
+                return;
+            }
+            if (arenaRoundIdx + 1 < (liveBattle.rounds || []).length) {
+                arenaRoundIdx++;
+                renderArenaRound(60.0);
+                return;
+            }
+            showArenaWaitingState();
+        }
+
+        function showArenaWaitingState() {
+            clearInterval(arenaTimerInterval);
+            clearInterval(arenaWaitingPoll);
+            document.getElementById('arenaActiveBody').style.display = 'none';
+            document.getElementById('arenaResultBody').style.display = 'none';
+            document.getElementById('arenaWaitingBody').style.display = 'block';
+
+            arenaWaitingPoll = setInterval(async () => {
+                try {
+                    const res = await fetch(`/battle/${liveBattle.id}/sync`, { headers: { 'Accept': 'application/json' } });
+                    const json = await res.json();
+                    if (res.ok && json.data) {
+                        liveBattle = json.data;
+                        if (liveBattle.is_finished || ['completed', 'finished'].includes(liveBattle.status)) {
+                            clearInterval(arenaWaitingPoll);
+                            showArenaFinalResult(liveBattle);
+                        }
+                    }
+                } catch (e) {}
+            }, 2000);
+        }
+
+        function showArenaFinalResult(b) {
+            clearInterval(arenaTimerInterval);
+            clearInterval(arenaWaitingPoll);
+            document.getElementById('arenaActiveBody').style.display = 'none';
+            document.getElementById('arenaWaitingBody').style.display = 'none';
+            document.getElementById('arenaResultBody').style.display = 'block';
+
+            const isP1 = Number(b.player1_id) === Number(currentUserId);
+            const myXp = isP1 ? (b.player1_xp_gain || 0) : (b.player2_xp_gain || 0);
+            const isDraw = Boolean(b.is_draw || b.result === 'draw');
+            const isWinner = !isDraw && Number(b.winner_id) === Number(currentUserId);
+
+            document.getElementById('arenaResultIcon').textContent = isDraw ? '🤝' : (isWinner ? '🏆' : '🥈');
+            document.getElementById('arenaResultTitle').textContent = isDraw
+                ? 'Hasil Imbang!'
+                : (isWinner ? 'Kamu Memenangkan Duel!' : 'Lawan Lebih Unggul Kali Ini');
+            document.getElementById('arenaResultSubtitle').textContent = isDraw
+                ? 'Akurasi dan kecepatan milidetik kalian persis sama!'
+                : (isWinner ? 'Selamat! Akurasi dan kecepatanmu mengungguli lawan.' : 'Tetap semangat! Terus berlatih untuk merebut +65 XP.');
+
+            document.getElementById('resP1Label').textContent = b.player1?.name || 'Player 1';
+            document.getElementById('resP1Detail').textContent = `${b.player1_correct || 0} Benar • ${((b.player1_total_time_ms || 0) / 1000).toFixed(2)} detik`;
+
+            document.getElementById('resP2Label').textContent = b.player2?.name || 'SwapBot AI Rival';
+            document.getElementById('resP2Detail').textContent = `${b.player2_correct || 0} Benar • ${((b.player2_total_time_ms || 0) / 1000).toFixed(2)} detik`;
+
+            document.getElementById('arenaXpRewardPill').textContent = isDraw
+                ? `+${myXp || 33} XP Imbang`
+                : (isWinner ? `+${myXp || 65} XP Kemenangan` : '0 XP (Kalah)');
+
+            if (b.level_up && typeof window.triggerLevelUpCelebration === 'function') {
+                window.triggerLevelUpCelebration(b.level_up);
+            }
+        }
+
+        setTimeout(() => {
+            ['toastMsg', 'toastErr'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.style.display = 'none';
+            });
+        }, 4500);
+
         window.addEventListener('click', (e) => {
-            if (e.target.classList.contains('modal-overlay')) {
+            if (e.target.classList.contains('modal-overlay') && e.target.id !== 'battleArenaModal') {
                 e.target.style.display = 'none';
-                clearInterval(matchInterval);
+                clearInterval(matchPollInterval);
+                clearInterval(matchCountdownInterval);
             }
         });
     </script>

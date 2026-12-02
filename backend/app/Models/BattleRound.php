@@ -18,6 +18,8 @@ class BattleRound extends Model
         'round_no' => 'integer',
         'time_limit_seconds' => 'integer',
         'started_at' => 'datetime',
+        'question_started_at' => 'datetime',
+        'question_ended_at' => 'datetime',
     ];
 
     public function battle(): BelongsTo

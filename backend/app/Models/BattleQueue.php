@@ -10,20 +10,23 @@ class BattleQueue extends Model
 {
     use HasFactory;
 
-    protected $table = 'battle_queue';
+    protected $table = 'battle_queues';
 
     public $timestamps = false;
 
-    protected $primaryKey = 'user_id';
+    protected $guarded = ['id'];
 
-    public $incrementing = false;
-
-    protected $guarded = [];
-
-    protected $casts = [
-        'tier' => 'integer',
-        'joined_at' => 'datetime',
-    ];
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'xp_tier' => 'integer',
+            'joined_at' => 'datetime',
+            'expires_at' => 'datetime',
+        ];
+    }
 
     public function user(): BelongsTo
     {
@@ -33,5 +36,10 @@ class BattleQueue extends Model
     public function skill(): BelongsTo
     {
         return $this->belongsTo(Skill::class);
+    }
+
+    public function battle(): BelongsTo
+    {
+        return $this->belongsTo(Battle::class, 'matched_battle_id');
     }
 }
