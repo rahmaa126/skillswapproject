@@ -7,7 +7,11 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "SkillSwap membutuhkan akses kamera untuk fitur Video Call belajar 1-on-1.",
+        "NSMicrophoneUsageDescription": "SkillSwap membutuhkan akses mikrofon untuk audio selama sesi Video Call."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -17,8 +21,24 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "com.rhmalyy.mobileskillswapproject",
-      "softwareKeyboardLayoutMode": "resize"
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "CAMERA",
+        "RECORD_AUDIO",
+        "MODIFY_AUDIO_SETTINGS"
+      ]
     },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Izinkan SkillSwap mengakses kamera untuk Video Call.",
+          "microphonePermission": "Izinkan SkillSwap mengakses mikrofon untuk Video Call.",
+          "recordAudioAndroid": true
+        }
+      ],
+      "expo-audio"
+    ],
     "web": {
       "favicon": "./assets/favicon.png"
     }

@@ -16,10 +16,19 @@ import {
   ActivityIndicator,
   AppState,
   Dimensions,
+  Linking,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
+import {
+  useAudioRecorder,
+  RecordingPresets,
+  createAudioPlayer,
+  setAudioModeAsync,
+  requestRecordingPermissionsAsync,
+} from 'expo-audio';
 import {
   currentUser,
   mobileAppState,
@@ -56,27 +65,39 @@ function formatRealtime(dateString) {
   return `${date.getDate()}/${date.getMonth() + 1} ${timeStr}`;
 }
 
-// Normalize media URL to current backend IP
+// Normalize media URL to current backend origin (handles local IPs, relative paths, and expired tunnels)
 function resolveMediaUrl(url) {
   if (!url) return null;
+  const raw = String(url).trim();
   const backendBase = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
+  if (raw.startsWith('/uploads/') || raw.startsWith('uploads/')) {
+    return `${backendBase}/${raw.replace(/^\/+/, '')}`;
+  }
   if (
-    url.includes('192.168.') ||
-    url.includes('10.') ||
-    url.includes('localhost') ||
-    url.includes('127.0.0.1')
+    raw.includes('192.168.') ||
+    raw.includes('10.') ||
+    raw.includes('localhost') ||
+    raw.includes('127.0.0.1') ||
+    raw.includes('.trycloudflare.com/uploads/')
   ) {
-    const parts = url.split('/uploads/');
+    const parts = raw.split('/uploads/');
     if (parts.length > 1) {
       return `${backendBase}/uploads/${parts[1]}`;
     }
   }
-  return url;
+  return raw;
 }
 
 const DEFAULT_AVATAR_URI = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200';
 
-export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadChange }) {
+export default function SwapsScreen({
+  onNavigate,
+  onChatStateChange,
+  onUnreadChange,
+  onStartVideoCall,
+  callRefreshKey = 0,
+}) {
+  const insets = useSafeAreaInsets();
   const [user, setUser] = useState(currentUser);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedConversation, setSelectedConversation] = useState(null); // null = Inbox list, object = active chat
@@ -97,25 +118,19 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
   const maxChatHeightRef = useRef(0);
   const currentChatHeightRef = useRef(0);
 
-  // Voice Note Recording & Playback State (WhatsApp Style Multi-Bar Waveform)
+  // Voice Note Recording & Playback State (Real Expo Audio + WhatsApp Waveform)
   const [isRecording, setIsRecording] = useState(false);
   const [recordingDuration, setRecordingDuration] = useState(0);
-  const recordingRef = useRef(null);
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const audioPlayerRef = useRef(null);
+  const audioPlayerSubRef = useRef(null);
   const recordTimerRef = useRef(null);
 
   const [playingVoiceId, setPlayingVoiceId] = useState(null);
   const [activePlaybackSeconds, setActivePlaybackSeconds] = useState(0);
   const playbackTimerRef = useRef(null);
 
-  // Video Call State
-  const [isVideoCallActive, setIsVideoCallActive] = useState(false);
-  const [callState, setCallState] = useState('calling'); // 'calling' | 'live'
-  const [callDurationSeconds, setCallDurationSeconds] = useState(0);
-  const [activeCallSessionId, setActiveCallSessionId] = useState(null);
-  const [incomingCallSession, setIncomingCallSession] = useState(null);
   const [remainingDailyCalls, setRemainingDailyCalls] = useState(mobileAppState.remainingCalls);
-  const [isMicMuted, setIsMicMuted] = useState(false);
-  const [isCamOff, setIsCamOff] = useState(false);
 
   // SwapBot AI Facilitator State & Handlers
   const [showBotNotes, setShowBotNotes] = useState(false);
@@ -165,6 +180,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
   const [realConversations, setRealConversations] = useState([]);
   const [pendingIncomingSwaps, setPendingIncomingSwaps] = useState([]);
   const [realSwaps, setRealSwaps] = useState([]);
+  const [respondingSwapId, setRespondingSwapId] = useState(null);
   const [partnerPresence, setPartnerPresence] = useState({
     is_online: false,
     last_seen_at: null,
@@ -209,14 +225,6 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
     }
   };
 
-  // Screen Sharing State (Google Meet Presentation Stage)
-  const [isScreenSharing, setIsScreenSharing] = useState(false);
-  const [currentSlideIndex, setCurrentSlideIndex] = useState(1);
-
-  const callTimerRef = useRef(null);
-  const callStatusPollRef = useRef(null);
-  const MAX_CALL_SECONDS = 1800; // 30 Menit (1800 detik)
-
   // Active Partner from DB
   const activePartner =
     REGISTERED_USERS.find((u) => u.id !== user?.id) || REGISTERED_USERS[1];
@@ -228,15 +236,117 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
     return unsub;
   }, []);
 
+  // Refresh active chat messages after a video call session ends
+  useEffect(() => {
+    if (callRefreshKey > 0 && selectedConversation?.id) {
+      fetchRealMessages(selectedConversation.id, true);
+    }
+  }, [callRefreshKey]);
+
   // Cleanup audio & timers on unmount
   useEffect(() => {
     return () => {
       if (recordTimerRef.current) clearInterval(recordTimerRef.current);
-      if (callTimerRef.current) clearInterval(callTimerRef.current);
-      if (callStatusPollRef.current) clearInterval(callStatusPollRef.current);
       if (playbackTimerRef.current) clearInterval(playbackTimerRef.current);
+      try {
+        if (audioPlayerSubRef.current) {
+          audioPlayerSubRef.current.remove();
+          audioPlayerSubRef.current = null;
+        }
+        if (audioPlayerRef.current) {
+          audioPlayerRef.current.pause();
+          audioPlayerRef.current.remove();
+          audioPlayerRef.current = null;
+        }
+      } catch (e) {}
     };
   }, []);
+
+  const formatServerMessage = (m) => {
+    const myId = user?.id;
+    const isMe = m.sender_id === myId;
+    const senderName = m.sender
+      ? m.sender.name
+      : isMe
+        ? user?.name || 'Saya'
+        : selectedConversation?.name || 'Partner';
+    let parsedText = m.body || '';
+    let imageUri = null;
+    let docUrl = null;
+    let audioUrl = null;
+    let duration = '00:15';
+    let durationFormatted = '30 detik';
+    let durationText = '00:30';
+
+    let att = m.attachment;
+    if (!att && typeof m.body === 'string' && m.body.trim().startsWith('{')) {
+      try {
+        att = JSON.parse(m.body);
+      } catch (e) {
+        att = null;
+      }
+    }
+
+    const isSwapBot = m.type === 'swapbot' || !!(att && (att.action_triggered || att.phase || att.ui_component));
+
+    if (isSwapBot) {
+      parsedText =
+        att?.message ||
+        att?.chat_message ||
+        (typeof m.body === 'string' && !m.body.trim().startsWith('{') ? m.body : '');
+      if (!parsedText) {
+        if (att?.action_triggered === 'AI_BATTLE_CHALLENGE') parsedText = '⚔️ Tantangan Battle 1v1';
+        else if (att?.action_triggered === 'AI_SUMMARY_NOTE' || att?.action_triggered === 'SESSION_COMPLETION') {
+          parsedText = '📝 Rangkuman Materi Sesi';
+        } else if (att?.action_triggered === 'SMART_SCHEDULING') parsedText = '📅 Jadwal Sesi Belajar';
+        else parsedText = '🤖 Swappin AI Facilitator';
+      }
+    } else if (m.type === 'image' && att && att.url) {
+      imageUri = resolveMediaUrl(att.url);
+      parsedText = att.caption || att.name || 'Lampiran Foto';
+    } else if (m.type === 'audio' || m.type === 'voice') {
+      if (att && att.url) {
+        audioUrl = resolveMediaUrl(att.url);
+      }
+      if (att && att.duration) {
+        const sec = parseInt(att.duration, 10) || 0;
+        const minStr = String(Math.floor(sec / 60)).padStart(2, '0');
+        const secStr = String(sec % 60).padStart(2, '0');
+        duration = `${minStr}:${secStr}`;
+      }
+      parsedText = `Voice Note (${duration})`;
+    } else if (m.type === 'video_call' && att) {
+      durationFormatted = att.duration_formatted || 'Selesai';
+      durationText = att.duration_formatted || '00:00';
+      parsedText = `Panggilan Video (${durationFormatted})`;
+    } else if ((m.type === 'document' || m.type === 'file') && att) {
+      docUrl = resolveMediaUrl(att.url);
+      parsedText = `📄 [${(att.extension || 'BERKAS').toUpperCase()}] ${att.name || 'Dokumen'}`;
+    }
+
+    return {
+      id: m.id,
+      senderId: m.sender_id,
+      sender: isSwapBot ? 'Swappin' : senderName,
+      type: isSwapBot ? 'swapbot' : m.type === 'audio' ? 'voice' : m.type,
+      isSwapBot,
+      text: parsedText,
+      message: parsedText,
+      attachment: att,
+      imageUri,
+      docUrl,
+      audioUrl,
+      caption: parsedText,
+      duration,
+      durationText,
+      durationFormatted,
+      read_at: m.read_at,
+      is_read: !!m.read_at,
+      isSending: false,
+      time: formatRealtime(m.created_at),
+      rawDate: m.created_at,
+    };
+  };
 
   // Fetch real messages from database API with polling
   const fetchRealMessages = async (convId = 7, isSilent = false) => {
@@ -250,81 +360,16 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
           last_seen_at: res.partner.last_seen_at,
           last_seen_formatted: res.partner.last_seen_formatted || 'Offline',
         });
+        if (res.partner.avatar) {
+          setSelectedConversation((prev) =>
+            prev && prev.id === convId && prev.avatar !== res.partner.avatar
+              ? { ...prev, avatar: res.partner.avatar, name: res.partner.name || prev.name }
+              : prev
+          );
+        }
       }
       if (res && Array.isArray(res)) {
-        const myId = user?.id;
-        const formatted = res.map((m) => {
-          const isMe = m.sender_id === myId;
-          const senderName = m.sender ? m.sender.name : (isMe ? (user?.name || 'Saya') : (selectedConversation?.name || 'Partner'));
-          let parsedText = m.body || '';
-          let imageUri = null;
-          let audioUrl = null;
-          let duration = '00:15';
-          let durationFormatted = '30 detik';
-          let durationText = '00:30';
-
-          let att = m.attachment;
-          if (!att && typeof m.body === 'string' && m.body.trim().startsWith('{')) {
-            try {
-              att = JSON.parse(m.body);
-            } catch (e) {
-              att = null;
-            }
-          }
-
-          const isSwapBot = m.type === 'swapbot' || !!(att && (att.action_triggered || att.phase || att.ui_component));
-
-          if (isSwapBot) {
-            parsedText = att?.message || att?.chat_message || (typeof m.body === 'string' && !m.body.trim().startsWith('{') ? m.body : '');
-            if (!parsedText) {
-              if (att?.action_triggered === 'AI_BATTLE_CHALLENGE') parsedText = '⚔️ Tantangan Battle 1v1';
-              else if (att?.action_triggered === 'AI_SUMMARY_NOTE' || att?.action_triggered === 'SESSION_COMPLETION') parsedText = '📝 Rangkuman Materi Sesi';
-              else if (att?.action_triggered === 'SMART_SCHEDULING') parsedText = '📅 Jadwal Sesi Belajar';
-              else parsedText = '🤖 SwapBot AI Facilitator';
-            }
-          } else if (m.type === 'image' && att && att.url) {
-            imageUri = resolveMediaUrl(att.url);
-            parsedText = att.caption || att.name || 'Lampiran Foto';
-          } else if (m.type === 'audio' || m.type === 'voice') {
-            if (att && att.url) {
-              audioUrl = resolveMediaUrl(att.url);
-            }
-            if (att && att.duration) {
-              const sec = parseInt(att.duration, 10) || 0;
-              const minStr = String(Math.floor(sec / 60)).padStart(2, '0');
-              const secStr = String(sec % 60).padStart(2, '0');
-              duration = `${minStr}:${secStr}`;
-            }
-            parsedText = `Voice Note (${duration})`;
-          } else if (m.type === 'video_call' && att) {
-            durationFormatted = att.duration_formatted || 'Selesai';
-            durationText = att.duration_formatted || '00:00';
-            parsedText = `Panggilan Video (${durationFormatted})`;
-          } else if ((m.type === 'document' || m.type === 'file') && att) {
-            parsedText = `📄 [${(att.extension || 'BERKAS').toUpperCase()}] ${att.name || 'Dokumen'}`;
-          }
-
-          return {
-            id: m.id,
-            senderId: m.sender_id,
-            sender: isSwapBot ? 'SwapBot' : senderName,
-            type: isSwapBot ? 'swapbot' : (m.type === 'audio' ? 'voice' : m.type),
-            isSwapBot,
-            text: parsedText,
-            message: parsedText,
-            attachment: att,
-            imageUri,
-            audioUrl,
-            caption: parsedText,
-            duration,
-            durationText,
-            durationFormatted,
-            read_at: m.read_at,
-            is_read: !!m.read_at,
-            time: formatRealtime(m.created_at),
-            rawDate: m.created_at,
-          };
-        });
+        const formatted = res.map(formatServerMessage);
 
         const lastMsg = formatted.length > 0 ? formatted[formatted.length - 1] : null;
         const msgSignature = formatted
@@ -445,16 +490,16 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
             } else if (lastMsg.type === 'video_call') {
               lastText = '📹 Panggilan Video';
             } else if (lastMsg.type === 'swapbot') {
-              lastText = '🤖 SwapBot AI';
+              lastText = '🤖 Swappin AI';
             } else if (typeof lastMsg.body === 'string' && lastMsg.body.trim().startsWith('{')) {
               try {
                 const dec = JSON.parse(lastMsg.body);
                 if (dec.action_triggered === 'AI_BATTLE_CHALLENGE') lastText = '⚔️ Tantangan Battle 1v1';
                 else if (dec.call_status === 'missed') lastText = '📞 Panggilan tak terjawab';
                 else if (dec.message) lastText = '🤖 ' + dec.message;
-                else lastText = '🤖 SwapBot AI';
+                else lastText = '🤖 Swappin AI';
               } catch (e) {
-                lastText = '🤖 SwapBot AI';
+                lastText = '🤖 Swappin AI';
               }
             } else {
               lastText = lastMsg.display_body || lastMsg.body || 'Mulai obrolan baru';
@@ -524,10 +569,16 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
   }, [user?.id]);
 
   const handleAcceptSwap = async (swapId) => {
+    if (!swapId || respondingSwapId === swapId) return;
+    setRespondingSwapId(swapId);
     try {
       const res = await apiService.acceptSwap(swapId);
       if (res && (res.status === 'success' || res.ok)) {
-        Alert.alert('Selamat! 🎉', 'Ajakan barter skill disetujui! Ruang chat dan sesi belajar telah aktif.');
+        setPendingIncomingSwaps((prev) => prev.filter((item) => item.id !== swapId));
+        Alert.alert(
+          'Selamat! 🎉',
+          res?.message || 'Ajakan barter skill disetujui! Ruang chat dan sesi belajar telah aktif.'
+        );
         fetchConversationsList();
         if (res.data?.conversation) {
           const c = res.data.conversation;
@@ -540,44 +591,31 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
           });
         }
       } else {
-        Alert.alert('Info', res?.message || 'Gagal menyetujui ajakan swap.');
+        setPendingIncomingSwaps((prev) => prev.filter((item) => item.id !== swapId));
+        fetchConversationsList();
+        Alert.alert('Info', res?.message || 'Permintaan swap sudah diproses sebelumnya.');
       }
     } catch (e) {
       Alert.alert('Error', 'Terjadi kendala saat menyetujui ajakan swap.');
+    } finally {
+      setRespondingSwapId(null);
     }
   };
 
   const handleRejectSwap = async (swapId) => {
+    if (!swapId || respondingSwapId === swapId) return;
+    setRespondingSwapId(swapId);
     try {
-      await apiService.rejectSwap(swapId);
-      Alert.alert('Sukses', 'Permintaan swap telah ditolak.');
+      const res = await apiService.rejectSwap(swapId);
+      setPendingIncomingSwaps((prev) => prev.filter((item) => item.id !== swapId));
+      Alert.alert('Sukses', res?.message || 'Permintaan swap telah ditolak.');
       fetchConversationsList();
     } catch (e) {
       Alert.alert('Error', 'Gagal menolak permintaan.');
+    } finally {
+      setRespondingSwapId(null);
     }
   };
-
-  // Real-time Background Incoming Video Call Polling (Checks every 2.5s)
-  useEffect(() => {
-    const incomingTimer = setInterval(async () => {
-      // Don't poll if user is already in an active video call
-      if (isVideoCallActive) return;
-
-      try {
-        const res = await apiService.checkIncomingCall();
-        if (res && res.incoming && res.call) {
-          setIncomingCallSession(res.call);
-        } else {
-          // If caller ended before pickup, dismiss dialog
-          if (incomingCallSession) {
-            setIncomingCallSession(null);
-          }
-        }
-      } catch (e) { }
-    }, 2500);
-
-    return () => clearInterval(incomingTimer);
-  }, [isVideoCallActive, incomingCallSession]);
 
   // Notify parent App.js when opening or closing conversation room
   useEffect(() => {
@@ -641,122 +679,21 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
     };
   }, []);
 
-  // Video Call Timer & Auto-cutoff at 30 minutes
-  useEffect(() => {
-    if (callState === 'live' && isVideoCallActive) {
-      callTimerRef.current = setInterval(() => {
-        setCallDurationSeconds((prev) => {
-          if (prev >= MAX_CALL_SECONDS) {
-            clearInterval(callTimerRef.current);
-            Alert.alert(
-              'Batas Waktu Tercapai ⏱️',
-              'Sesi video call telah mencapai batas maksimal 30 menit. Panggilan diakhiri otomatis.'
-            );
-            handleEndVideoCall(MAX_CALL_SECONDS);
-            return MAX_CALL_SECONDS;
-          }
-          return prev + 1;
-        });
-      }, 1000);
-    } else {
-      if (callTimerRef.current) clearInterval(callTimerRef.current);
-    }
-    return () => {
-      if (callTimerRef.current) clearInterval(callTimerRef.current);
-    };
-  }, [callState, isVideoCallActive]);
-
-  // Active call status watcher (detects if remote partner ends or accepts call)
-  useEffect(() => {
-    if (isVideoCallActive && activeCallSessionId) {
-      callStatusPollRef.current = setInterval(async () => {
-        try {
-          const res = await apiService.getCallStatus(activeCallSessionId);
-          if (res && res.status === 'success') {
-            if (res.call_status === 'accepted' && callState === 'calling') {
-              setCallState('live');
-              setCallDurationSeconds(0);
-            } else if (res.call_status === 'rejected') {
-              clearInterval(callStatusPollRef.current);
-              Alert.alert('Panggilan Ditolak', 'Mitra sedang tidak dapat menerima panggilan saat ini.');
-              handleEndVideoCall(0, false);
-            } else if (res.call_status === 'ended') {
-              clearInterval(callStatusPollRef.current);
-              Alert.alert('Panggilan Selesai', 'Sesi video call telah diakhiri.');
-              handleEndVideoCall(0, false);
-            }
-          }
-        } catch (e) { }
-      }, 1500);
-
-      return () => {
-        if (callStatusPollRef.current) clearInterval(callStatusPollRef.current);
-      };
-    }
-  }, [isVideoCallActive, activeCallSessionId, callState]);
-
   // =========================================================================
-  // VIDEO CALL ACTIONS (UNLIMITED - TANPA BATAS HARIAN)
+  // VIDEO CALL ACTIONS (DELEGATED TO GLOBAL WEBRTC MODAL IN APP.JS)
   // =========================================================================
   const handleStartVideoCall = async () => {
-    const convId = selectedConversation?.id || 7;
-    try {
-      const res = await apiService.initiateVideoCall(convId);
-      if (res && res.call) {
-        setActiveCallSessionId(res.call.id);
-      }
-    } catch (e) {
-      console.warn('Video call initiation error:', e);
+    const convId = selectedConversation?.id;
+    if (!convId) {
+      Alert.alert('Percakapan Tidak Valid', 'Buka ruang chat mitra terlebih dahulu untuk memulai Video Call.');
+      return;
     }
-
-    setIsVideoCallActive(true);
-    setCallState('calling');
-    setCallDurationSeconds(0);
-    setIsMicMuted(false);
-    setIsCamOff(false);
-  };
-
-  const handleAcceptIncomingCall = async () => {
-    if (!incomingCallSession) return;
-    const callId = incomingCallSession.id;
-    try {
-      await apiService.respondVideoCall(callId, 'accept');
-      setActiveCallSessionId(callId);
-      setIncomingCallSession(null);
-      setIsVideoCallActive(true);
-      setCallState('live');
-      setCallDurationSeconds(0);
-      setIsMicMuted(false);
-      setIsCamOff(false);
-    } catch (e) {
-      Alert.alert('Gagal Menerima Panggilan', 'Terjadi kesalahan jaringan.');
+    const partnerName = selectedConversation?.name || activePartner?.name || 'Mitra';
+    if (onStartVideoCall) {
+      await onStartVideoCall(convId, partnerName);
+    } else {
+      Alert.alert('Info', 'Layanan Video Call sedang dimuat.');
     }
-  };
-
-  const handleRejectIncomingCall = async () => {
-    if (!incomingCallSession) return;
-    const callId = incomingCallSession.id;
-    try {
-      await apiService.respondVideoCall(callId, 'reject');
-    } catch (e) { }
-    setIncomingCallSession(null);
-  };
-
-  const handleEndVideoCall = async (durationSec = callDurationSeconds, notifyBackend = true) => {
-    if (callTimerRef.current) clearInterval(callTimerRef.current);
-    if (callStatusPollRef.current) clearInterval(callStatusPollRef.current);
-    setIsVideoCallActive(false);
-
-    if (notifyBackend && activeCallSessionId) {
-      try {
-        await apiService.respondVideoCall(activeCallSessionId, 'end', durationSec);
-      } catch (e) { }
-    }
-    setActiveCallSessionId(null);
-
-    // Refresh messages to show the call log entry
-    const convId = selectedConversation?.id || 7;
-    fetchRealMessages(convId, true);
   };
 
   // =========================================================================
@@ -1021,103 +958,258 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
   };
 
   // =========================================================================
-  // VOICE NOTE RECORDING & PLAYBACK (CRASH-FREE REALTIME SYNC)
+  // VOICE NOTE RECORDING & PLAYBACK (REAL EXPO-AUDIO RECORDING & STREAMING)
   // =========================================================================
-  const handleStartRecording = () => {
-    setIsRecording(true);
-    setRecordingDuration(0);
-
-    if (recordTimerRef.current) clearInterval(recordTimerRef.current);
-    recordTimerRef.current = setInterval(() => {
-      setRecordingDuration((prev) => prev + 1);
-    }, 1000);
+  const cleanupAudioPlayer = () => {
+    if (playbackTimerRef.current) {
+      clearInterval(playbackTimerRef.current);
+      playbackTimerRef.current = null;
+    }
+    try {
+      if (audioPlayerSubRef.current) {
+        audioPlayerSubRef.current.remove();
+        audioPlayerSubRef.current = null;
+      }
+      if (audioPlayerRef.current) {
+        audioPlayerRef.current.pause();
+        audioPlayerRef.current.remove();
+        audioPlayerRef.current = null;
+      }
+    } catch (e) {}
   };
 
-  const handleCancelRecording = () => {
-    if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+  const handleStartRecording = async () => {
+    try {
+      const perm = await requestRecordingPermissionsAsync();
+      if (!perm?.granted) {
+        Alert.alert(
+          'Izin Mikrofon Dibutuhkan',
+          'Aktifkan izin mikrofon untuk aplikasi Expo Go / SkillSwap agar dapat merekam Voice Note.'
+        );
+        return;
+      }
+
+      cleanupAudioPlayer();
+      setPlayingVoiceId(null);
+      setActivePlaybackSeconds(0);
+
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+      });
+
+      await audioRecorder.prepareToRecordAsync(RecordingPresets.HIGH_QUALITY);
+      audioRecorder.record();
+
+      setIsRecording(true);
+      setRecordingDuration(0);
+
+      if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+      recordTimerRef.current = setInterval(() => {
+        setRecordingDuration((prev) => prev + 1);
+      }, 1000);
+    } catch (err) {
+      console.warn('Start recording error:', err);
+      setIsRecording(false);
+      Alert.alert('Gagal Merekam', 'Tidak dapat memulai perekaman mikrofon. Coba tutup lalu buka ulang chat.');
+    }
+  };
+
+  const handleCancelRecording = async () => {
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    try {
+      if (audioRecorder.isRecording) {
+        await audioRecorder.stop();
+      }
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+      });
+    } catch (e) {}
     setIsRecording(false);
     setRecordingDuration(0);
   };
 
   const handleFinishAndSendRecording = async () => {
-    if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
     const durSec = Math.max(1, recordingDuration);
     setIsRecording(false);
     setRecordingDuration(0);
 
+    let recordedUri = null;
+    try {
+      if (audioRecorder.isRecording) {
+        await audioRecorder.stop();
+      }
+      const recStatus = typeof audioRecorder.getStatus === 'function' ? audioRecorder.getStatus() : null;
+      recordedUri = audioRecorder.uri || recStatus?.url || null;
+      if (recordedUri && recordedUri.startsWith('/')) {
+        recordedUri = `file://${recordedUri}`;
+      }
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+      });
+    } catch (e) {
+      console.warn('Stop recording error:', e);
+    }
+
+    if (!recordedUri) {
+      Alert.alert('Rekaman Kosong', 'Gagal menyimpan hasil rekaman suara. Silakan rekam minimal 1 detik.');
+      return;
+    }
+
     const durStr = `00:${String(durSec).padStart(2, '0')}`;
+    const tempId = Date.now();
     const tempMsg = {
-      id: Date.now(),
+      id: tempId,
       senderId: user?.id,
       sender: user?.name || 'Saya',
       type: 'voice',
       duration: durStr,
       durationFormatted: `${durSec} detik`,
+      audioUrl: recordedUri,
       text: `Voice Note (${durStr})`,
-      time: 'Baru saja',
+      isSending: true,
+      time: 'Mengirim...',
     };
     setMessages((prev) => [...prev, tempMsg]);
     setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 80);
 
-    const convId = selectedConversation?.id || 7;
+    const convId = selectedConversation?.id;
+    if (!convId) {
+      setMessages((prev) => prev.filter((item) => item.id !== tempId));
+      Alert.alert('Error', 'Percakapan belum dipilih.');
+      return;
+    }
+
     setIsUploading(true);
     try {
-      await apiService.uploadVoiceNote(convId, null, durSec);
+      const res = await apiService.uploadVoiceNote(convId, recordedUri, durSec);
+      if (!res || !res.ok) {
+        setMessages((prev) => prev.filter((item) => item.id !== tempId));
+        Alert.alert('Gagal Mengirim Voice Note', res?.message || res?.error || 'Koneksi ke server terputus.');
+        return;
+      }
+      if (res.data) {
+        const savedMsg = formatServerMessage(res.data);
+        setMessages((prev) => prev.map((item) => (item.id === tempId ? savedMsg : item)));
+      } else {
+        setMessages((prev) =>
+          prev.map((item) =>
+            item.id === tempId ? { ...item, isSending: false, time: formatRealtime(new Date().toISOString()) } : item
+          )
+        );
+      }
       await fetchRealMessages(convId, false);
       fetchConversationsList();
     } catch (e) {
-      console.warn('Voice send error:', e);
+      setMessages((prev) => prev.filter((item) => item.id !== tempId));
+      Alert.alert('Error', 'Gagal mengunggah pesan suara.');
     } finally {
       setIsUploading(false);
     }
   };
 
-  const handleTogglePlayVoice = (m) => {
+  const handleTogglePlayVoice = async (m) => {
     if (playingVoiceId === m.id) {
-      if (playbackTimerRef.current) clearInterval(playbackTimerRef.current);
+      cleanupAudioPlayer();
       setPlayingVoiceId(null);
       setActivePlaybackSeconds(0);
-    } else {
-      if (playbackTimerRef.current) clearInterval(playbackTimerRef.current);
+      return;
+    }
+
+    if (!m.audioUrl) {
+      Alert.alert('Audio Tidak Tersedia', 'Berkas rekaman suara untuk pesan ini tidak ditemukan.');
+      return;
+    }
+
+    try {
+      cleanupAudioPlayer();
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+      });
+
       setPlayingVoiceId(m.id);
       setActivePlaybackSeconds(0);
 
-      let playSeconds = 15;
-      if (m.duration) {
-        const parts = m.duration.split(':');
-        if (parts.length === 2) {
-          playSeconds = parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
-        }
-      }
-      playSeconds = Math.max(3, Math.min(60, playSeconds));
+      const player = createAudioPlayer(m.audioUrl, {
+        updateInterval: 250,
+        downloadFirst: false,
+      });
+      audioPlayerRef.current = player;
 
-      let currentSec = 0;
-      playbackTimerRef.current = setInterval(() => {
-        currentSec += 1;
-        setActivePlaybackSeconds(currentSec);
-        if (currentSec >= playSeconds) {
-          clearInterval(playbackTimerRef.current);
+      audioPlayerSubRef.current = player.addListener('playbackStatusUpdate', (status) => {
+        if (!status) return;
+        const secNow = Math.floor(Number(status.currentTime || 0));
+        setActivePlaybackSeconds(secNow);
+        if (status.didJustFinish) {
+          cleanupAudioPlayer();
           setPlayingVoiceId(null);
           setActivePlaybackSeconds(0);
         }
-      }, 1000);
+      });
+
+      player.play();
+    } catch (err) {
+      console.warn('Voice playback error:', err);
+      cleanupAudioPlayer();
+      setPlayingVoiceId(null);
+      setActivePlaybackSeconds(0);
+      Alert.alert('Gagal Memutar Audio', 'Tidak dapat memutar pesan suara ini.');
     }
   };
 
   // =========================================================================
   // MEDIA & FILE ATTACHMENT (CAMERA, GALLERY & DOCUMENTS)
   // =========================================================================
-  const uploadPickedFile = async (uri, mimeType, fileName, typeName = 'image') => {
-    const convId = selectedConversation?.id || 7;
+  const inferMimeFromName = (fileName, fallbackMime) => {
+    if (fallbackMime && fallbackMime !== 'application/octet-stream') return fallbackMime;
+    const lower = String(fileName || '').toLowerCase();
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.pdf')) return 'application/pdf';
+    if (lower.endsWith('.doc')) return 'application/msword';
+    if (lower.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    if (lower.endsWith('.xls') || lower.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    return fallbackMime || 'application/octet-stream';
+  };
+
+  const uploadPickedFile = async (rawUri, mimeType, fileName, typeName = 'image', fileSize = 0) => {
+    const convId = selectedConversation?.id;
+    const uri = rawUri && rawUri.startsWith('/') ? `file://${rawUri}` : rawUri;
+    if (!convId || !uri) {
+      Alert.alert('Gagal', 'Percakapan atau berkas tidak valid.');
+      return;
+    }
+
+    if (fileSize > 100 * 1024 * 1024) {
+      Alert.alert('Berkas Terlalu Besar', 'Ukuran foto atau dokumen maksimal 100 MB.');
+      return;
+    }
+
+    const safeName = fileName || (typeName === 'image' ? `foto_${Date.now()}.jpg` : `dokumen_${Date.now()}`);
+    const safeMime = inferMimeFromName(safeName, mimeType);
+    const tempId = Date.now();
     const tempMsg = {
-      id: Date.now(),
+      id: tempId,
       senderId: user?.id,
       sender: user?.name || 'Saya',
       type: typeName,
       imageUri: typeName === 'image' ? uri : null,
-      caption: fileName,
-      text: typeName === 'document' ? `📄 ${fileName}` : fileName,
-      time: 'Baru saja',
+      docUrl: typeName === 'document' ? uri : null,
+      caption: safeName,
+      text: typeName === 'document' ? `📄 ${safeName}` : safeName,
+      isSending: true,
+      time: 'Mengirim...',
     };
 
     setMessages((prev) => [...prev, tempMsg]);
@@ -1125,11 +1217,30 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
 
     setIsUploading(true);
     try {
-      await apiService.uploadMedia(convId, uri, mimeType, fileName);
+      const res = await apiService.uploadMedia(convId, uri, safeMime, safeName);
+      if (!res || !res.ok) {
+        setMessages((prev) => prev.filter((item) => item.id !== tempId));
+        Alert.alert(
+          'Gagal Mengirim Lampiran',
+          res?.message || res?.error || 'Pastikan ukuran berkas maksimal 100 MB dan koneksi server aktif.'
+        );
+        return;
+      }
+      if (res.data) {
+        const savedMsg = formatServerMessage(res.data);
+        setMessages((prev) => prev.map((item) => (item.id === tempId ? savedMsg : item)));
+      } else {
+        setMessages((prev) =>
+          prev.map((item) =>
+            item.id === tempId ? { ...item, isSending: false, time: formatRealtime(new Date().toISOString()) } : item
+          )
+        );
+      }
       await fetchRealMessages(convId, false);
       fetchConversationsList();
     } catch (e) {
-      console.warn('Upload error:', e);
+      setMessages((prev) => prev.filter((item) => item.id !== tempId));
+      Alert.alert('Gagal Mengirim Lampiran', 'Terjadi kesalahan saat mengunggah berkas ke server.');
     } finally {
       setIsUploading(false);
     }
@@ -1138,7 +1249,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
   const handleAttachMedia = () => {
     Alert.alert(
       'Kirim Lampiran 📎',
-      'Pilih jenis dokumen atau media yang ingin kamu bagikan secara nyata:',
+      'Pilih foto atau dokumen (maks. 100 MB) dari perangkat Anda:',
       [
         {
           text: '📷 Kamera (Foto Langsung)',
@@ -1146,23 +1257,21 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
             try {
               const { status } = await ImagePicker.requestCameraPermissionsAsync();
               if (status !== 'granted') {
-                Alert.alert('Izin Kamera', 'Aplikasi memerlukan izin untuk mengambil foto langsung.');
+                Alert.alert('Izin Kamera', 'Aplikasi memerlukan izin kamera untuk mengambil foto.');
                 return;
               }
               const res = await ImagePicker.launchCameraAsync({
                 mediaTypes: ['images'],
                 allowsEditing: true,
-                quality: 0.8,
+                quality: 0.85,
               });
               if (!res.canceled && res.assets && res.assets[0]) {
                 const asset = res.assets[0];
                 const fileName = asset.fileName || `foto_${Date.now()}.jpg`;
-                await uploadPickedFile(asset.uri, asset.mimeType || 'image/jpeg', fileName, 'image');
+                await uploadPickedFile(asset.uri, asset.mimeType || 'image/jpeg', fileName, 'image', asset.fileSize || 0);
               }
             } catch (e) {
-              console.warn('Camera picker error:', e);
-              const sampleUri = 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=600';
-              await uploadPickedFile(sampleUri, 'image/jpeg', 'Tangkapan_Kamera.jpg', 'image');
+              Alert.alert('Kamera Gagal', 'Tidak dapat mengambil foto dari kamera perangkat.');
             }
           },
         },
@@ -1172,23 +1281,21 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
             try {
               const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
               if (status !== 'granted') {
-                Alert.alert('Izin Galeri', 'Aplikasi memerlukan izin untuk mengakses foto galeri.');
+                Alert.alert('Izin Galeri', 'Aplikasi memerlukan izin akses galeri foto.');
                 return;
               }
               const res = await ImagePicker.launchImageLibraryAsync({
                 mediaTypes: ['images'],
-                allowsEditing: true,
-                quality: 0.8,
+                allowsEditing: false,
+                quality: 0.85,
               });
               if (!res.canceled && res.assets && res.assets[0]) {
                 const asset = res.assets[0];
                 const fileName = asset.fileName || `gambar_${Date.now()}.jpg`;
-                await uploadPickedFile(asset.uri, asset.mimeType || 'image/jpeg', fileName, 'image');
+                await uploadPickedFile(asset.uri, asset.mimeType || 'image/jpeg', fileName, 'image', asset.fileSize || 0);
               }
             } catch (e) {
-              console.warn('Gallery picker error:', e);
-              const sampleUri = 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=600';
-              await uploadPickedFile(sampleUri, 'image/jpeg', 'Desain_Grafis_Modul.png', 'image');
+              Alert.alert('Galeri Gagal', 'Tidak dapat membuka foto dari galeri.');
             }
           },
         },
@@ -1202,12 +1309,16 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
               });
               if (!res.canceled && res.assets && res.assets[0]) {
                 const file = res.assets[0];
-                await uploadPickedFile(file.uri, file.mimeType || 'application/octet-stream', file.name, 'document');
+                await uploadPickedFile(
+                  file.uri,
+                  file.mimeType || 'application/octet-stream',
+                  file.name || `dokumen_${Date.now()}.pdf`,
+                  'document',
+                  file.size || 0
+                );
               }
             } catch (e) {
-              console.warn('Doc picker error:', e);
-              const sampleUri = `${API_BASE_URL.replace(/\/api\/v1\/?$/, '')}/uploads/chat/Silabus_Belajar.pdf`;
-              await uploadPickedFile(sampleUri, 'application/pdf', 'Silabus_Modul_Belajar_2026.pdf', 'document');
+              Alert.alert('Dokumen Gagal', 'Tidak dapat memilih dokumen dari perangkat.');
             }
           },
         },
@@ -1215,11 +1326,6 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
       ]
     );
   };
-
-  // Video Call Elapsed Time Strings
-  const elapsedMin = String(Math.floor(callDurationSeconds / 60)).padStart(2, '0');
-  const elapsedSec = String(callDurationSeconds % 60).padStart(2, '0');
-  const remainingSec = Math.max(0, MAX_CALL_SECONDS - callDurationSeconds);
 
   // Active Connection & Conversation List (Real from Backend, with fallback only for demo accounts)
   const isDemoAccount = user?.id === 52 || user?.id === 83;
@@ -1335,14 +1441,53 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
           </Text>
         )}
 
-        {/* Standard Text Message or Document */}
-        {(m.type === 'text' || m.type === 'document') && (
+        {/* Standard Text Message */}
+        {m.type === 'text' && (
           <Text style={styles.msgText}>{m.text}</Text>
+        )}
+
+        {/* Interactive Document Bubble */}
+        {(m.type === 'document' || m.type === 'file') && (
+          <TouchableOpacity
+            style={styles.docBubbleCard}
+            activeOpacity={0.8}
+            onPress={() => {
+              const url = m.docUrl || resolveMediaUrl(m.attachment?.url);
+              if (url && /^https?:\/\//i.test(url)) {
+                Linking.openURL(url).catch(() =>
+                  Alert.alert('Gagal Membuka', 'Tidak dapat membuka dokumen pada perangkat ini.')
+                );
+              } else {
+                Alert.alert('Info', 'Berkas sedang diunggah atau tautan tidak tersedia.');
+              }
+            }}
+          >
+            <View style={styles.docBubbleIconBox}>
+              <Ionicons name="document-text" size={22} color="#a78bfa" />
+            </View>
+            <View style={{ flex: 1, marginRight: 8 }}>
+              <Text style={styles.docBubbleTitle} numberOfLines={2}>
+                {m.attachment?.name || m.caption || m.text || 'Dokumen'}
+              </Text>
+              <Text style={styles.docBubbleSub}>
+                {(m.attachment?.extension || 'FILE').toUpperCase()} • Ketuk untuk buka/unduh
+              </Text>
+            </View>
+            <Ionicons name="download-outline" size={18} color="#2fd8a0" />
+          </TouchableOpacity>
         )}
 
         {/* Image Attachment Message */}
         {m.type === 'image' && (
-          <View style={styles.imageBubbleWrap}>
+          <TouchableOpacity
+            style={styles.imageBubbleWrap}
+            activeOpacity={0.9}
+            onPress={() => {
+              if (m.imageUri && /^https?:\/\//i.test(m.imageUri)) {
+                Linking.openURL(m.imageUri).catch(() => {});
+              }
+            }}
+          >
             <Image
               source={{ uri: m.imageUri }}
               style={styles.bubbleImage}
@@ -1361,7 +1506,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
                 </Text>
               </View>
             ) : null}
-          </View>
+          </TouchableOpacity>
         )}
 
         {/* WhatsApp-Style Voice Note Message */}
@@ -1413,14 +1558,26 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
           </View>
         )}
 
-        {/* WhatsApp Timestamp & Delivery Double Checkmarks */}
+        {/* WhatsApp Timestamp & Delivery Status */}
         <View style={styles.msgFooterRow}>
-          <Text style={styles.msgTime}>{m.time}</Text>
+          <Text style={styles.msgTime}>
+            {m.isSending || m.time === 'Mengirim...'
+              ? 'Mengirim...'
+              : isMe
+                ? `${m.time} • ${m.read_at || m.is_read ? 'Dibaca' : 'Terkirim'}`
+                : m.time}
+          </Text>
           {isMe && (
             <Ionicons
-              name="checkmark-done"
-              size={15}
-              color={m.read_at || m.is_read ? '#53bdeb' : '#94a3b8'}
+              name={m.isSending || m.time === 'Mengirim...' ? 'time-outline' : 'checkmark-done'}
+              size={14}
+              color={
+                m.isSending || m.time === 'Mengirim...'
+                  ? '#cbd5e1'
+                  : m.read_at || m.is_read
+                    ? '#53bdeb'
+                    : '#94a3b8'
+              }
               style={{ marginLeft: 4 }}
             />
           )}
@@ -1605,16 +1762,26 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
                     ) : null}
                     <View style={styles.pendingActionsRow}>
                       <TouchableOpacity
-                        style={styles.btnAcceptSwap}
+                        style={[
+                          styles.btnAcceptSwap,
+                          respondingSwapId === ps.id && { opacity: 0.55 },
+                        ]}
                         activeOpacity={0.85}
+                        disabled={respondingSwapId === ps.id}
                         onPress={() => handleAcceptSwap(ps.id)}
                       >
                         <Ionicons name="checkmark-circle" size={16} color="#ffffff" style={{ marginRight: 4 }} />
-                        <Text style={styles.btnAcceptSwapText}>Setujui Swap</Text>
+                        <Text style={styles.btnAcceptSwapText}>
+                          {respondingSwapId === ps.id ? 'Memproses...' : 'Setujui Swap'}
+                        </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
-                        style={styles.btnRejectSwap}
+                        style={[
+                          styles.btnRejectSwap,
+                          respondingSwapId === ps.id && { opacity: 0.55 },
+                        ]}
                         activeOpacity={0.8}
+                        disabled={respondingSwapId === ps.id}
                         onPress={() => handleRejectSwap(ps.id)}
                       >
                         <Ionicons name="close-circle" size={16} color="#ff5c7a" style={{ marginRight: 4 }} />
@@ -1759,7 +1926,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
             styles.chatRoomContainer,
             Platform.OS === 'android' && androidKeyboardHeight > 0
               ? { paddingBottom: androidKeyboardHeight }
-              : null,
+              : { paddingBottom: Math.max(insets.bottom, 6) },
           ]}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           keyboardVerticalOffset={0}
@@ -1993,7 +2160,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
                   <Ionicons name="sparkles" size={16} color="#2fd8a0" />
                 </View>
                 <View style={{ marginLeft: 10 }}>
-                  <Text style={styles.aiMenuTitle}>Fitur AI SwapBot</Text>
+                  <Text style={styles.aiMenuTitle}>Fitur AI Swappin</Text>
                   <Text style={styles.aiMenuSubtitle}>Asisten pintar sesi barter keahlian</Text>
                 </View>
               </View>
@@ -2017,7 +2184,7 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
                 </View>
                 <View style={styles.aiMenuTextWrap}>
                   <Text style={styles.aiMenuItemTitle}>Tanya AI (@ai)</Text>
-                  <Text style={styles.aiMenuItemDesc}>Ketik pertanyaan materi bebas ke SwapBot</Text>
+                  <Text style={styles.aiMenuItemDesc}>Ketik pertanyaan materi bebas ke Swappin (@ai / @swappin)</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color="#64748b" />
               </TouchableOpacity>
@@ -2084,411 +2251,6 @@ export default function SwapsScreen({ onNavigate, onChatStateChange, onUnreadCha
             </View>
           </View>
         </TouchableOpacity>
-      </Modal>
-
-      {/* =========================================================================
-          INCOMING VIDEO CALL MODAL (REALTIME POPUP WHEN WEB CALLS MOBILE)
-         ========================================================================= */}
-      <Modal
-        animationType="fade"
-        transparent={true}
-        visible={incomingCallSession !== null && !isVideoCallActive}
-        onRequestClose={handleRejectIncomingCall}
-      >
-        <View style={styles.incomingModalOverlay}>
-          <View style={styles.incomingCallCard}>
-            <View style={styles.incomingRingingGlow}>
-              <Image
-                source={{ uri: incomingCallSession?.caller?.avatar || activePartner.avatar }}
-                style={styles.incomingAvatar}
-              />
-            </View>
-
-            <Text style={styles.incomingCallerName}>
-              {incomingCallSession?.caller?.name || activePartner.name}
-            </Text>
-            <Text style={styles.incomingSubText}>Panggilan Video Masuk 📹</Text>
-
-            <View style={styles.incomingActionsRow}>
-              {/* Decline Button */}
-              <TouchableOpacity
-                style={styles.btnIncomingReject}
-                onPress={handleRejectIncomingCall}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="close" size={28} color="#ffffff" />
-                <Text style={styles.btnIncomingText}>Tolak</Text>
-              </TouchableOpacity>
-
-              {/* Accept Button */}
-              <TouchableOpacity
-                style={styles.btnIncomingAccept}
-                onPress={handleAcceptIncomingCall}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="videocam" size={28} color="#ffffff" />
-                <Text style={styles.btnIncomingText}>Terima</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* =========================================================================
-          FULLSCREEN REAL-TIME VIDEO CALL MODAL (MATCHING WEB LIVE CALL STAGE)
-         ========================================================================= */}
-      <Modal
-        animationType="slide"
-        visible={isVideoCallActive}
-        onRequestClose={() => handleEndVideoCall()}
-      >
-        <View style={styles.webCallModalContainer}>
-          {/* Top Bar matching web */}
-          <View style={styles.webCallHeader}>
-            <View style={styles.webCallHeaderLeft}>
-              <View style={[
-                styles.liveIndicatorPill,
-                callState === 'calling' && { borderColor: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.15)' }
-              ]}>
-                <View style={[
-                  styles.liveRedDot,
-                  callState === 'calling' && { backgroundColor: '#f59e0b' }
-                ]} />
-                <Text style={[
-                  styles.liveIndicatorText,
-                  callState === 'calling' && { color: '#f59e0b' }
-                ]}>
-                  {callState === 'calling' ? 'MEMANGGIL' : 'LIVE'}
-                </Text>
-              </View>
-              <Text style={styles.callDurationWeb}>
-                {callState === 'calling' ? '--:--' : `${elapsedMin}:${elapsedSec}`}
-              </Text>
-              <Text style={styles.webHeaderDot}>•</Text>
-              <View style={styles.webEncryptPill}>
-                <Ionicons
-                  name="shield-checkmark"
-                  size={12}
-                  color="#2fd8a0"
-                  style={{ marginRight: 3 }}
-                />
-                <Text style={styles.webEncryptText}>
-                  Terenkripsi HD
-                </Text>
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={styles.btnWebCloseCall}
-              onPress={() => handleEndVideoCall()}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name="close"
-                size={14}
-                color="#ffffff"
-                style={{ marginRight: 3 }}
-              />
-              <Text style={styles.btnWebCloseCallText}>Tutup Panggilan</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Subtitle centered */}
-          <View style={styles.callSubTitleWrap}>
-            <Text style={styles.callSubTitleText}>
-              Sesi Video Call: {activePartner.name}
-            </Text>
-          </View>
-
-          {/* 30-Min Warning Banner if < 5 mins left */}
-          {callState === 'live' && remainingSec <= 300 && (
-            <View
-              style={[
-                styles.warningBanner,
-                remainingSec <= 60 && { backgroundColor: '#ef4444' },
-              ]}
-            >
-              <Ionicons
-                name="warning-outline"
-                size={14}
-                color="#090d16"
-                style={{ marginRight: 4 }}
-              />
-              <Text style={styles.warningBannerText}>
-                {remainingSec <= 60
-                  ? `Perhatian: Tersisa ${remainingSec} detik sebelum panggilan berakhir otomatis!`
-                  : `Tersisa ${Math.ceil(remainingSec / 60)} menit lagi (Batas 30 Menit)!`}
-              </Text>
-            </View>
-          )}
-
-          {/* Main Stage Card */}
-          <View style={styles.webStageCard}>
-            {isScreenSharing ? (
-              /* Google Meet Screen Presentation Stage */
-              <View style={styles.screenShareStage}>
-                {/* Top Google Meet Banner */}
-                <View style={styles.meetPresentingBanner}>
-                  <View style={styles.meetLiveDot} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.meetPresentingTitle}>
-                      ANDA SEDANG BERBAGI LAYAR
-                    </Text>
-                    <Text style={styles.meetPresentingSub}>
-                      Semua peserta ({activePartner.name}) dapat melihat presentasi layar Anda
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    style={styles.btnStopPresenting}
-                    onPress={() => setIsScreenSharing(false)}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="stop-circle" size={15} color="#ffffff" style={{ marginRight: 4 }} />
-                    <Text style={styles.btnStopPresentingText}>Hentikan</Text>
-                  </TouchableOpacity>
-                </View>
-
-                {/* Shared Workspace / Slide Deck Window (Google Meet Style) */}
-                <View style={styles.sharedWindowContainer}>
-                  {/* Window Bar */}
-                  <View style={styles.windowTitleBar}>
-                    <View style={styles.windowDotsRow}>
-                      <View style={[styles.windowDot, { backgroundColor: '#ef4444' }]} />
-                      <View style={[styles.windowDot, { backgroundColor: '#f59e0b' }]} />
-                      <View style={[styles.windowDot, { backgroundColor: '#10b981' }]} />
-                    </View>
-                    <View style={styles.windowUrlCapsule}>
-                      <Ionicons name="lock-closed" size={10} color="#94a3b8" style={{ marginRight: 4 }} />
-                      <Text style={styles.windowUrlText} numberOfLines={1}>
-                        skillswap.id/workspace/canva-database-collab
-                      </Text>
-                    </View>
-                    <View style={styles.presenterTagBadge}>
-                      <Text style={styles.presenterTagText}>{user?.name || 'Saya'} (Presenter)</Text>
-                    </View>
-                  </View>
-
-                  {/* Presentation Content Viewport */}
-                  <View style={styles.presentationViewport}>
-                    <View style={styles.slideHeaderRow}>
-                      <View style={styles.slideModuleBadge}>
-                        <Ionicons name="layers" size={12} color="#a78bfa" style={{ marginRight: 4 }} />
-                        <Text style={styles.slideModuleText}>MODUL {currentSlideIndex}/3: TUGAS SKILLSWAP</Text>
-                      </View>
-                      <View style={styles.slideNavRow}>
-                        <TouchableOpacity
-                          style={styles.slideNavBtn}
-                          onPress={() => setCurrentSlideIndex((prev) => Math.max(1, prev - 1))}
-                          disabled={currentSlideIndex <= 1}
-                        >
-                          <Ionicons name="chevron-back" size={14} color={currentSlideIndex <= 1 ? '#475569' : '#ffffff'} />
-                        </TouchableOpacity>
-                        <Text style={styles.slidePageIndicator}>{currentSlideIndex} / 3</Text>
-                        <TouchableOpacity
-                          style={styles.slideNavBtn}
-                          onPress={() => setCurrentSlideIndex((prev) => Math.min(3, prev + 1))}
-                          disabled={currentSlideIndex >= 3}
-                        >
-                          <Ionicons name="chevron-forward" size={14} color={currentSlideIndex >= 3 ? '#475569' : '#ffffff'} />
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-
-                    {/* Interactive Slide Visual Content */}
-                    {currentSlideIndex === 1 && (
-                      <View style={styles.slideContentBox}>
-                        <Image
-                          source={{ uri: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=800' }}
-                          style={styles.slideImage}
-                          resizeMode="cover"
-                        />
-                        <View style={styles.slideOverlayInfo}>
-                          <Text style={styles.slideOverlayTitle}>Arsitektur Skema Relasi Database MySQL</Text>
-                          <Text style={styles.slideOverlayDesc}>
-                            Normalisasi 3NF tabel pengguna, pesan realtime, & log sesi video call 2 arah.
-                          </Text>
-                        </View>
-                      </View>
-                    )}
-
-                    {currentSlideIndex === 2 && (
-                      <View style={styles.slideContentBox}>
-                        <Image
-                          source={{ uri: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800' }}
-                          style={styles.slideImage}
-                          resizeMode="cover"
-                        />
-                        <View style={styles.slideOverlayInfo}>
-                          <Text style={styles.slideOverlayTitle}>Mockup Visual Template Desain Canva</Text>
-                          <Text style={styles.slideOverlayDesc}>
-                            Review hierarki tipografi, palet warna ungu violet, & tata letak responsif mobile.
-                          </Text>
-                        </View>
-                      </View>
-                    )}
-
-                    {currentSlideIndex === 3 && (
-                      <View style={styles.slideContentBox}>
-                        <Image
-                          source={{ uri: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800' }}
-                          style={styles.slideImage}
-                          resizeMode="cover"
-                        />
-                        <View style={styles.slideOverlayInfo}>
-                          <Text style={styles.slideOverlayTitle}>Evaluasi Hasil & Rencana Pertukaran Sesi 2</Text>
-                          <Text style={styles.slideOverlayDesc}>
-                            Persiapan materi percakapan Bahasa Inggris perkantoran & arsip digital bersama Wati.
-                          </Text>
-                        </View>
-                      </View>
-                    )}
-                  </View>
-                </View>
-
-                {/* Floating Participant PIP in Corner (Google Meet style) */}
-                <View style={styles.meetParticipantPip}>
-                  <Image
-                    source={{ uri: activePartner.avatar }}
-                    style={styles.meetPipAvatar}
-                  />
-                  <View style={styles.meetPipLabelWrap}>
-                    <Ionicons name="mic" size={10} color="#2fd8a0" style={{ marginRight: 2 }} />
-                    <Text style={styles.meetPipName} numberOfLines={1}>{activePartner.name}</Text>
-                  </View>
-                </View>
-              </View>
-            ) : (
-              /* Normal 2-Person Video View */
-              <>
-                {/* Top-Left Signal Badge */}
-                <View style={styles.webSignalBadge}>
-                  <Ionicons
-                    name="cellular"
-                    size={12}
-                    color="#2fd8a0"
-                    style={{ marginRight: 4 }}
-                  />
-                  <Text style={styles.webSignalText}>
-                    1080p 60fps • Sinyal Bagus
-                  </Text>
-                </View>
-
-                {/* Center: Glowing Ring + Avatar + Partner Name + Status */}
-                <View style={styles.webRemoteCenter}>
-                  <View style={styles.webGlowRing}>
-                    <Image
-                      source={{ uri: activePartner.avatar }}
-                      style={styles.webRemoteAvatar}
-                    />
-                  </View>
-                  <Text style={styles.webRemotePartnerName}>
-                    {activePartner.name}
-                  </Text>
-                  <View style={styles.webActiveAudioRow}>
-                    <Ionicons
-                      name={callState === 'calling' ? 'hourglass-outline' : 'mic'}
-                      size={13}
-                      color={callState === 'calling' ? '#f59e0b' : '#2fd8a0'}
-                      style={{ marginRight: 4 }}
-                    />
-                    <Text style={[
-                      styles.webActiveAudioText,
-                      callState === 'calling' && { color: '#f59e0b' }
-                    ]}>
-                      {callState === 'calling'
-                        ? 'Memanggil mitra...'
-                        : 'Audio & Video Aktif'}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Bottom-Right Local PIP Box */}
-                <View style={styles.webLocalPipBox}>
-                  {!isCamOff ? (
-                    <Image
-                      source={{ uri: user.avatar }}
-                      style={styles.webLocalPipImage}
-                    />
-                  ) : (
-                    <View style={styles.camOffBox}>
-                      <Ionicons name="videocam-off" size={20} color="#ff5c7a" />
-                      <Text style={{ color: '#94a3b8', fontSize: 9, marginTop: 2 }}>
-                        Kamera Mati
-                      </Text>
-                    </View>
-                  )}
-                  <Text style={styles.webLocalPipLabel}>Kamera Anda (HD)</Text>
-                </View>
-              </>
-            )}
-          </View>
-
-          {/* Floating Bottom Controls Toolbar */}
-          <View style={styles.webFloatingToolbar}>
-            {/* Toggle Mic */}
-            <TouchableOpacity
-              style={[
-                styles.webCircleCtrlBtn,
-                isMicMuted && styles.webCircleCtrlBtnMuted,
-              ]}
-              onPress={() => setIsMicMuted(!isMicMuted)}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name={isMicMuted ? 'mic-off' : 'mic'}
-                size={21}
-                color="#ffffff"
-              />
-            </TouchableOpacity>
-
-            {/* Toggle Cam */}
-            <TouchableOpacity
-              style={[
-                styles.webCircleCtrlBtn,
-                isCamOff && styles.webCircleCtrlBtnMuted,
-              ]}
-              onPress={() => setIsCamOff(!isCamOff)}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name={isCamOff ? 'videocam-off' : 'videocam'}
-                size={21}
-                color="#ffffff"
-              />
-            </TouchableOpacity>
-
-            {/* Screen Share (Google Meet Stage Toggle) */}
-            <TouchableOpacity
-              style={[
-                styles.webCircleCtrlBtn,
-                isScreenSharing && styles.btnShareScreenActive,
-              ]}
-              onPress={() => setIsScreenSharing(!isScreenSharing)}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name={isScreenSharing ? 'desktop' : 'desktop-outline'}
-                size={20}
-                color={isScreenSharing ? '#60a5fa' : '#ffffff'}
-              />
-              {isScreenSharing && <View style={styles.activeShareDot} />}
-            </TouchableOpacity>
-
-            {/* Red Hangup Button */}
-            <TouchableOpacity
-              style={styles.webHangupBtn}
-              onPress={() => handleEndVideoCall()}
-              activeOpacity={0.85}
-            >
-              <Ionicons
-                name="call"
-                size={22}
-                color="#ffffff"
-                style={{ transform: [{ rotate: '135deg' }] }}
-              />
-            </TouchableOpacity>
-          </View>
-        </View>
       </Modal>
 
       {/* SwapBot AI Running Notes Modal Sheet */}
@@ -3309,6 +3071,35 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     flex: 1,
+  },
+  docBubbleCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(12, 8, 34, 0.55)',
+    borderWidth: 1,
+    borderColor: 'rgba(167, 139, 250, 0.3)',
+    borderRadius: 12,
+    padding: 10,
+    minWidth: 210,
+  },
+  docBubbleIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: 'rgba(124, 92, 255, 0.2)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
+  },
+  docBubbleTitle: {
+    color: '#ffffff',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  docBubbleSub: {
+    color: '#94a3b8',
+    fontSize: 10.5,
+    marginTop: 2,
   },
 
   // WhatsApp-Style Voice Note Bubble

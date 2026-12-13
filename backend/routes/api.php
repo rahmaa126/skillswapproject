@@ -37,6 +37,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::post('/user/profile', [AuthController::class, 'updateProfile']);
+        Route::post('/user/password', [AuthController::class, 'changePassword']);
         Route::get('/user/badges', [AuthController::class, 'badges']);
 
         // Notifications
@@ -82,10 +83,14 @@ Route::prefix('v1')->group(function () {
         Route::post('/chat/offline', [ChatController::class, 'offline']);
 
         // Video Call Signaling (Parity with Web)
+        Route::get('/chat/video-call/ice-servers', [WebAuthController::class, 'getVideoCallIceServers']);
         Route::post('/chat/video-call/initiate', [WebAuthController::class, 'initiateVideoCall']);
         Route::get('/chat/video-call/incoming', [WebAuthController::class, 'checkIncomingCall']);
         Route::get('/chat/video-call/{id}/status', [WebAuthController::class, 'getCallStatus']);
+        Route::post('/chat/video-call/{id}/offer', [WebAuthController::class, 'updateVideoCallOffer']);
         Route::post('/chat/video-call/{id}/respond', [WebAuthController::class, 'respondVideoCall']);
+        Route::post('/chat/video-call/{id}/ice-candidate', [WebAuthController::class, 'sendIceCandidate']);
+        Route::post('/chat/video-call/{id}/room-url', [WebAuthController::class, 'getMobileVideoCallRoomUrl']);
         Route::post('/chat/video-call/log', [WebAuthController::class, 'logVideoCall']);
 
         // SwapBot AI Facilitator & Learning Assistant

@@ -483,9 +483,61 @@
         /* 2-Column Layout */
         .profile-grid {
             display: grid;
-            grid-template-columns: 1.2fr 1fr;
+            grid-template-columns: 1.15fr 1fr;
             gap: 1.5rem;
             align-items: start;
+        }
+        .account-info-grid {
+            display: grid;
+            grid-template-columns: 1.45fr 1fr;
+            gap: 0.75rem;
+            margin-bottom: 1.1rem;
+        }
+        .account-info-box {
+            background: var(--bg-card-inner);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 12px;
+            padding: 0.75rem 0.9rem;
+            min-width: 0;
+        }
+        .account-info-val {
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #fff;
+            margin-top: 3px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .pw-input-wrap {
+            position: relative;
+        }
+        .pw-input-wrap .form-input {
+            width: 100%;
+            padding-right: 2.4rem;
+        }
+        .pw-toggle-btn {
+            position: absolute;
+            right: 0.75rem;
+            top: 50%;
+            transform: translateY(-50%);
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 0.85rem;
+            padding: 2px;
+        }
+        .pw-toggle-btn:hover {
+            color: #fff;
+        }
+        @media (max-width: 992px) {
+            .profile-grid {
+                grid-template-columns: 1fr;
+            }
+            .account-info-grid {
+                grid-template-columns: 1fr;
+            }
         }
 
         .panel-card {
@@ -559,10 +611,10 @@
         }
         .skill-chip-lvl {
             font-size: 0.68rem;
-            font-weight: 800;
-            text-transform: uppercase;
-            padding: 0.15rem 0.5rem;
+            font-weight: 700;
+            padding: 0.18rem 0.55rem;
             border-radius: var(--radius-pill);
+            letter-spacing: 0.01em;
         }
         .lvl-teach { background: rgba(124, 92, 255, 0.18); color: #d1c4ff; border: 1px solid var(--primary-border); }
         .lvl-learn { background: rgba(47, 216, 160, 0.15); color: var(--accent); border: 1px solid var(--accent-border); }
@@ -762,16 +814,77 @@
             align-items: center;
             justify-content: center;
             padding: 1rem;
+            overflow-y: auto;
         }
         .modal-card {
             background: #140e36;
             border: 1px solid var(--primary-border);
             border-radius: 20px;
             width: 100%;
-            max-width: 500px;
-            padding: 2rem;
+            max-width: 520px;
+            max-height: calc(100vh - 2rem);
+            padding: 1.5rem 1.75rem;
             box-shadow: 0 20px 45px rgba(0, 0, 0, 0.6);
             position: relative;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .modal-card form {
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            flex: 1;
+        }
+        .modal-body-scroll {
+            overflow-y: auto;
+            flex: 1;
+            min-height: 0;
+            padding-right: 0.35rem;
+        }
+        .modal-footer-sticky {
+            display: flex;
+            gap: 0.75rem;
+            justify-content: flex-end;
+            padding-top: 1rem;
+            margin-top: 0.75rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            flex-shrink: 0;
+        }
+        .photo-upload-card {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            background: rgba(124, 92, 255, 0.08);
+            border: 1px dashed rgba(124, 92, 255, 0.45);
+            border-radius: 14px;
+            padding: 0.9rem;
+            margin-bottom: 1rem;
+        }
+        .photo-pick-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            background: linear-gradient(135deg, #7c5cff, #6366f1);
+            color: #fff;
+            border: none;
+            border-radius: 9px;
+            padding: 0.5rem 0.95rem;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.15s ease, opacity 0.15s ease;
+        }
+        .photo-pick-btn:hover {
+            opacity: 0.92;
+            transform: translateY(-1px);
+        }
+        .photo-file-meta {
+            font-size: 0.74rem;
+            color: var(--accent);
+            font-weight: 600;
+            margin-top: 0.35rem;
+            word-break: break-all;
         }
         .modal-close-btn {
             position: absolute;
@@ -809,15 +922,113 @@
         }
         .form-input {
             background: var(--bg-card-inner);
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.12);
             color: #fff;
             border-radius: 10px;
             padding: 0.65rem 0.9rem;
             font-size: 0.85rem;
             font-family: inherit;
             outline: none;
+            color-scheme: dark;
+            transition: border-color 0.2s, box-shadow 0.2s;
         }
-        .form-input:focus { border-color: var(--primary); }
+        .form-input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(124, 92, 255, 0.15);
+        }
+        select.form-input option {
+            background: #140e36;
+            color: #ffffff;
+        }
+        .web-filter-row {
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+            margin-bottom: 0.65rem;
+        }
+        .web-filter-wrap {
+            position: relative;
+            flex-shrink: 0;
+        }
+        .btn-web-filter-lines {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            background: rgba(124, 92, 255, 0.14);
+            border: 1px solid rgba(124, 92, 255, 0.34);
+            color: #e2dcf7;
+            border-radius: 10px;
+            padding: 0.62rem 0.9rem;
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.2s ease;
+        }
+        .btn-web-filter-lines:hover,
+        .btn-web-filter-lines.open {
+            background: rgba(124, 92, 255, 0.24);
+            border-color: var(--primary);
+            color: #fff;
+        }
+        .web-filter-menu {
+            position: absolute;
+            top: calc(100% + 6px);
+            right: 0;
+            min-width: 245px;
+            max-height: 240px;
+            overflow-y: auto;
+            background: #17113e;
+            border: 1px solid rgba(124, 92, 255, 0.45);
+            border-radius: 12px;
+            padding: 0.35rem;
+            box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65);
+            z-index: 250;
+            display: none;
+        }
+        .web-filter-menu.show {
+            display: block;
+        }
+        .web-filter-item {
+            width: 100%;
+            text-align: left;
+            background: transparent;
+            border: none;
+            color: #cbd5e1;
+            padding: 0.52rem 0.75rem;
+            border-radius: 8px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            transition: all 0.15s ease;
+        }
+        .web-filter-item:hover {
+            background: rgba(124, 92, 255, 0.15);
+            color: #fff;
+        }
+        .web-filter-item.active {
+            background: rgba(47, 216, 160, 0.15);
+            color: #2fd8a0;
+            font-weight: 700;
+        }
+        .skill-search-results-box::-webkit-scrollbar,
+        .web-filter-menu::-webkit-scrollbar {
+            width: 6px;
+        }
+        .skill-search-results-box::-webkit-scrollbar-track,
+        .web-filter-menu::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.02);
+            border-radius: 6px;
+        }
+        .skill-search-results-box::-webkit-scrollbar-thumb,
+        .web-filter-menu::-webkit-scrollbar-thumb {
+            background: rgba(124, 92, 255, 0.35);
+            border-radius: 6px;
+        }
 
         /* Web Skill Picker & Search */
         .btn-cat-chip {
@@ -1139,7 +1350,7 @@
                             @forelse($user->teachSkills as $ts)
                                 <div class="skill-chip-box">
                                     <span class="skill-chip-name">{{ $ts->name }}</span>
-                                    <span class="skill-chip-lvl lvl-teach">{{ strtoupper($ts->pivot->level ?? 'INTERMEDIATE') }}</span>
+                                    <span class="skill-chip-lvl lvl-teach">{{ $ts->category->name ?? 'Umum' }}</span>
                                     <form action="{{ route('user.profile.removeSkill', ['skillId' => $ts->id, 'type' => 'teach']) }}" method="POST" style="display: inline;" onsubmit="return confirm('Hapus keahlian ajar ini?')">
                                         @csrf
                                         @method('DELETE')
@@ -1171,7 +1382,7 @@
                             @forelse($user->learnSkills as $ls)
                                 <div class="skill-chip-box">
                                     <span class="skill-chip-name">{{ $ls->name }}</span>
-                                    <span class="skill-chip-lvl lvl-learn">{{ strtoupper($ls->pivot->level ?? 'BEGINNER') }}</span>
+                                    <span class="skill-chip-lvl lvl-learn">{{ $ls->category->name ?? 'Umum' }}</span>
                                     <form action="{{ route('user.profile.removeSkill', ['skillId' => $ls->id, 'type' => 'learn']) }}" method="POST" style="display: inline;" onsubmit="return confirm('Hapus target belajar ini?')">
                                         @csrf
                                         @method('DELETE')
@@ -1215,6 +1426,66 @@
                                 </div>
                             @endforeach
                         </div>
+                    </div>
+
+                    <!-- Pengaturan Akun & Keamanan Password -->
+                    <div class="panel-card" id="accountSecurityPanel">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <i class="fas fa-shield-alt" style="color: var(--accent);"></i>
+                                <span>Pengaturan Akun &amp; Password</span>
+                            </div>
+                            <span class="pill-badge pill-mint" style="font-size: 0.68rem;">
+                                <i class="fas fa-check-circle"></i> Terverifikasi
+                            </span>
+                        </div>
+
+                        <div class="account-info-grid">
+                            <div class="account-info-box" title="{{ $user->email }}">
+                                <div style="font-size: 0.68rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em;">Email Terdaftar</div>
+                                <div class="account-info-val">{{ $user->email }}</div>
+                            </div>
+                            <div class="account-info-box" title="{{ '@' . ($user->username ?? 'member') }}">
+                                <div style="font-size: 0.68rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em;">Username</div>
+                                <div class="account-info-val" style="color: #a78bfa;">{{ '@' . ($user->username ?? 'member') }}</div>
+                            </div>
+                        </div>
+
+                        <form action="{{ route('user.profile.changePassword') }}" method="POST">
+                            @csrf
+                            <div class="form-group" style="margin-bottom: 0.85rem;">
+                                <label class="form-label">PASSWORD SAAT INI</label>
+                                <div class="pw-input-wrap">
+                                    <input type="password" name="current_password" id="pwCurrent" class="form-input" placeholder="Masukkan password saat ini" required>
+                                    <button type="button" class="pw-toggle-btn" onclick="togglePwField('pwCurrent', this)" title="Tampilkan/Sembunyikan">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1.05rem;">
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label class="form-label">PASSWORD BARU</label>
+                                    <div class="pw-input-wrap">
+                                        <input type="password" name="new_password" id="pwNew" class="form-input" placeholder="Min. 6 karakter" minlength="6" required>
+                                        <button type="button" class="pw-toggle-btn" onclick="togglePwField('pwNew', this)" title="Tampilkan/Sembunyikan">
+                                            <i class="fas fa-eye"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label class="form-label">KONFIRMASI PASSWORD</label>
+                                    <div class="pw-input-wrap">
+                                        <input type="password" name="new_password_confirmation" id="pwConfirm" class="form-input" placeholder="Ulangi password baru" minlength="6" required>
+                                        <button type="button" class="pw-toggle-btn" onclick="togglePwField('pwConfirm', this)" title="Tampilkan/Sembunyikan">
+                                            <i class="fas fa-eye"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn-edit-profile" style="width: 100%; justify-content: center;">
+                                <i class="fas fa-key"></i> Perbarui Password Akun
+                            </button>
+                        </form>
                     </div>
                 </div>
 
@@ -1383,47 +1654,63 @@
                 <i class="fas fa-user-edit" style="color: var(--primary);"></i>
                 Edit Informasi Profil
             </h2>
-            <p class="modal-desc">Perbarui data diri, lokasi, kontak, dan bio kamu di SkillSwap.</p>
+            <p class="modal-desc" style="margin-bottom: 1rem;">Perbarui foto profil, data diri, lokasi, kontak, dan bio kamu di SkillSwap.</p>
+
+            @if($errors->hasAny(['avatar_file', 'avatar', 'name', 'location', 'phone', 'bio']))
+                <div style="background: rgba(255, 92, 122, 0.15); border: 1px solid rgba(255, 92, 122, 0.45); color: #fecdd3; border-radius: 10px; padding: 0.65rem 0.85rem; font-size: 0.8rem; margin-bottom: 0.85rem;">
+                    <i class="fas fa-exclamation-circle" style="margin-right: 0.35rem;"></i>
+                    {{ $errors->first() }}
+                </div>
+            @endif
 
             <form action="{{ route('user.profile.update') }}" method="POST" enctype="multipart/form-data" onsubmit="return validateWebProfileForm()">
                 @csrf
-                <div class="form-group" style="display:flex; align-items:center; gap:1rem; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:0.85rem;">
-                    <img id="editAvatarPreview" src="{{ $user->avatar ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200' }}" style="width:64px; height:64px; border-radius:50%; object-fit:cover; border:2px solid var(--primary);" alt="Preview">
-                    <div style="flex:1;">
-                        <label class="form-label" style="display:block; margin-bottom:0.35rem;">UNGGAH FOTO PROFIL (WAJIB) *</label>
-                        <input type="file" name="avatar_file" id="avatarFileInput" accept="image/png,image/jpeg,image/webp" class="form-input" style="padding:0.45rem;" onchange="previewWebAvatarFile(this)">
-                        <div style="font-size:0.72rem; color:var(--text-muted); margin-top:0.25rem;">Format JPG, PNG, WEBP maksimal 5 MB.</div>
+                <div class="modal-body-scroll">
+                    <div class="photo-upload-card">
+                        <img id="editAvatarPreview" src="{{ $user->avatar ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200' }}" style="width:72px; height:72px; border-radius:50%; object-fit:cover; border:2px solid var(--primary); flex-shrink:0; background:#0c0822;" alt="Preview">
+                        <div style="flex:1; min-width:0;">
+                            <label class="form-label" style="display:block; margin-bottom:0.4rem;">FOTO PROFIL (WAJIB) *</label>
+                            <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                                <label for="avatarFileInput" class="photo-pick-btn">
+                                    <i class="fas fa-camera"></i>
+                                    <span>Pilih Foto dari Perangkat</span>
+                                </label>
+                                <input type="file" name="avatar_file" id="avatarFileInput" accept=".png,.jpeg,.jpg,image/png,image/jpeg" style="display:none;" onchange="previewWebAvatarFile(this)">
+                            </div>
+                            <div id="avatarFileMeta" class="photo-file-meta" style="display:none;"></div>
+                            <div style="font-size:0.72rem; color:var(--text-muted); margin-top:0.3rem;">Format PNG, JPEG, atau JPG (maks. 10 MB).</div>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">ATAU URL FOTO AVATAR (OPSIONAL)</label>
+                        <input type="text" name="avatar" id="avatarUrlInput" class="form-input" value="{{ old('avatar', ($user && $user->has_profile_photo) ? $user->avatar : '') }}" placeholder="https://contoh.com/foto.jpg">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">NAMA LENGKAP</label>
+                        <input type="text" name="name" class="form-input" value="{{ old('name', $user->name) }}" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">LOKASI / KOTA</label>
+                        <input type="text" name="location" class="form-input" value="{{ old('location', $user->location) }}" placeholder="Contoh: Bandung, Indonesia">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">NOMOR TELEPON / WHATSAPP</label>
+                        <input type="text" name="phone" class="form-input" value="{{ old('phone', $user->phone) }}" placeholder="Contoh: 08123456789">
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 0.25rem;">
+                        <label class="form-label">BIO SINGKAT</label>
+                        <textarea name="bio" class="form-input" rows="3" style="resize: vertical;">{{ old('bio', $user->bio) }}</textarea>
                     </div>
                 </div>
 
-                <div class="form-group">
-                    <label class="form-label">ATAU URL FOTO AVATAR PRIBADI</label>
-                    <input type="url" name="avatar" id="avatarUrlInput" class="form-input" value="{{ ($user && $user->has_profile_photo) ? $user->avatar : '' }}" placeholder="https://...">
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label">NAMA LENGKAP</label>
-                    <input type="text" name="name" class="form-input" value="{{ $user->name }}" required>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label">LOKASI / KOTA</label>
-                    <input type="text" name="location" class="form-input" value="{{ $user->location }}" placeholder="Contoh: Bandung, Indonesia">
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label">NOMOR TELEPON / WHATSAPP</label>
-                    <input type="text" name="phone" class="form-input" value="{{ $user->phone }}" placeholder="Contoh: 08123456789">
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label">BIO SINGKAT</label>
-                    <textarea name="bio" class="form-input" rows="3" style="resize: none;">{{ $user->bio }}</textarea>
-                </div>
-
-                <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.5rem;">
+                <div class="modal-footer-sticky">
                     <button type="button" class="btn-logout" style="border-color: rgba(255,255,255,0.2); color: #fff; background: transparent;" onclick="closeEditProfileModal()">Batal</button>
-                    <button type="submit" class="btn-edit-profile">
+                    <button type="submit" id="btnSaveWebProfile" class="btn-edit-profile">
                         <i class="fas fa-save"></i> Simpan Perubahan
                     </button>
                 </div>
@@ -1446,30 +1733,48 @@
                 <input type="hidden" name="type" id="skillTypeInput" value="teach">
                 <input type="hidden" name="level" value="beginner">
 
+                <div class="modal-body-scroll">
                 <div class="form-group">
-                    <label class="form-label">CARI &amp; PILIH KEAHLIAN / SKILL</label>
-                    <div style="position: relative; margin-bottom: 0.65rem;">
-                        <i class="fas fa-search" style="position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 0.85rem;"></i>
-                        <input type="text" id="skillSearchWebInput" class="form-input" placeholder="Ketik nama keahlian (misal: Roti, Barista, Gitar, Excel, MUA...)" onkeyup="filterWebSkills()" style="padding-left: 2.5rem; padding-right: 2.2rem; width: 100%;">
-                        <button type="button" id="clearSkillSearchBtn" onclick="clearWebSkillSearch()" style="position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: var(--text-muted); cursor: pointer; display: none; font-size: 0.9rem;">
-                            <i class="fas fa-times-circle"></i>
-                        </button>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem;">
+                        <label class="form-label" style="margin: 0;">CARI &amp; PILIH KEAHLIAN / SKILL</label>
+                        <span style="font-size: 0.74rem; color: var(--text-muted); font-weight: 600;">
+                            Tersedia <strong id="webVisibleSkillCount" style="color: #a78bfa;">{{ $allSkills->count() }}</strong> keahlian
+                        </span>
                     </div>
 
-                    <!-- Category Filter Dropdown (Tanpa Geser Samping) -->
                     @php
                         $categories = $allSkills->pluck('category.name')->unique()->filter()->values();
                     @endphp
-                    <div style="margin-bottom: 0.75rem;">
-                        <label class="form-label" style="margin-bottom: 0.35rem; display: block;">FILTER KATEGORI</label>
-                        <div style="position: relative;">
-                            <i class="fas fa-filter" style="position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 0.85rem; pointer-events: none;"></i>
-                            <select id="webSkillCategorySelect" class="form-input" onchange="setWebCategoryFilter(this.value)" style="padding-left: 2.5rem; width: 100%; cursor: pointer;">
-                                <option value="Semua">📁 Semua Kategori (Tampilkan Semua)</option>
+                    <div class="web-filter-row">
+                        <div style="position: relative; flex: 1;">
+                            <i class="fas fa-search" style="position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 0.85rem;"></i>
+                            <input type="text" id="skillSearchWebInput" class="form-input" placeholder="Ketik nama keahlian (Umum, SMK, SMP, SD...)" onkeyup="filterWebSkills()" style="padding-left: 2.5rem; padding-right: 2.2rem; width: 100%;">
+                            <button type="button" id="clearSkillSearchBtn" onclick="clearWebSkillSearch()" style="position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: var(--text-muted); cursor: pointer; display: none; font-size: 0.9rem;">
+                                <i class="fas fa-times-circle"></i>
+                            </button>
+                        </div>
+
+                        <div class="web-filter-wrap" id="webSkillFilterWrap">
+                            <button type="button" class="btn-web-filter-lines" id="webSkillFilterBtn" onclick="toggleWebFilterMenu(event)">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                                    <line x1="6" y1="12" x2="18" y2="12"></line>
+                                    <line x1="10" y1="18" x2="14" y2="18"></line>
+                                </svg>
+                                <span id="webSkillFilterLabel">Semua Kategori</span>
+                                <i class="fas fa-chevron-down" style="font-size: 0.65rem; opacity: 0.75;"></i>
+                            </button>
+                            <div class="web-filter-menu" id="webSkillFilterMenu">
+                                <button type="button" class="web-filter-item active" data-cat="Semua" onclick="setWebCategoryFilter('Semua')">
+                                    <span>Semua Kategori</span>
+                                    <i class="fas fa-check text-xs"></i>
+                                </button>
                                 @foreach($categories as $cat)
-                                    <option value="{{ $cat }}">{{ $cat }}</option>
+                                    <button type="button" class="web-filter-item" data-cat="{{ $cat }}" onclick="setWebCategoryFilter('{{ addslashes($cat) }}')">
+                                        <span>{{ $cat }}</span>
+                                    </button>
                                 @endforeach
-                            </select>
+                            </div>
                         </div>
                     </div>
 
@@ -1496,8 +1801,9 @@
                         Silakan klik salah satu keahlian pada daftar di atas.
                     </div>
                 </div>
+                </div>
 
-                <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.5rem;">
+                <div class="modal-footer-sticky">
                     <button type="button" class="btn-logout" style="border-color: rgba(255,255,255,0.2); color: #fff; background: transparent;" onclick="closeAddSkillModal()">Batal</button>
                     <button type="submit" class="btn-edit-profile">
                         <i class="fas fa-check"></i> Tambahkan ke Profil
@@ -1521,13 +1827,34 @@
             document.getElementById('editProfileModal').style.display = 'none';
         }
         function previewWebAvatarFile(input) {
+            const meta = document.getElementById('avatarFileMeta');
             if (input.files && input.files[0]) {
+                const file = input.files[0];
+                const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg'];
+                const ext = (file.name.split('.').pop() || '').toLowerCase();
+                if (!allowedTypes.includes((file.type || '').toLowerCase()) && !['png', 'jpeg', 'jpg'].includes(ext)) {
+                    alert('Format foto profil harus PNG, JPEG, atau JPG.');
+                    input.value = '';
+                    if (meta) meta.style.display = 'none';
+                    return;
+                }
+                if (file.size > 10 * 1024 * 1024) {
+                    alert('Ukuran foto profil maksimal 10 MB. Silakan pilih file foto yang lebih kecil.');
+                    input.value = '';
+                    if (meta) meta.style.display = 'none';
+                    return;
+                }
                 const reader = new FileReader();
                 reader.onload = function(e) {
                     const img = document.getElementById('editAvatarPreview');
                     if (img) img.src = e.target.result;
                 };
-                reader.readAsDataURL(input.files[0]);
+                reader.readAsDataURL(file);
+                if (meta) {
+                    const sizeKb = Math.max(1, Math.round(file.size / 1024));
+                    meta.textContent = 'Terpilih: ' + file.name + ' (' + sizeKb + ' KB)';
+                    meta.style.display = 'block';
+                }
             }
         }
         function validateWebProfileForm() {
@@ -1540,8 +1867,18 @@
                 alert('Foto profil wajib ditambahkan! Unggah file foto atau isi URL foto profil terlebih dahulu.');
                 return false;
             }
+            const saveBtn = document.getElementById('btnSaveWebProfile');
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...';
+            }
             return true;
         }
+        @if($errors->hasAny(['avatar_file', 'avatar', 'name', 'location', 'phone', 'bio']))
+        document.addEventListener('DOMContentLoaded', function() {
+            openEditProfileModal(true);
+        });
+        @endif
 
         function openAddSkillModal(type) {
             document.getElementById('skillTypeInput').value = type;
@@ -1561,12 +1898,44 @@
             document.getElementById('addSkillModal').style.display = 'none';
         }
 
+        function toggleWebFilterMenu(e) {
+            if (e) e.stopPropagation();
+            const menu = document.getElementById('webSkillFilterMenu');
+            const btn = document.getElementById('webSkillFilterBtn');
+            if (!menu || !btn) return;
+            const open = menu.classList.contains('show');
+            menu.classList.toggle('show', !open);
+            btn.classList.toggle('open', !open);
+        }
+
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('#webSkillFilterWrap')) {
+                const menu = document.getElementById('webSkillFilterMenu');
+                const btn = document.getElementById('webSkillFilterBtn');
+                if (menu) menu.classList.remove('show');
+                if (btn) btn.classList.remove('open');
+            }
+        });
+
         function setWebCategoryFilter(cat) {
             currentWebCategory = cat || 'Semua';
-            const catSelect = document.getElementById('webSkillCategorySelect');
-            if (catSelect && catSelect.value !== currentWebCategory) {
-                catSelect.value = currentWebCategory;
-            }
+            const lbl = document.getElementById('webSkillFilterLabel');
+            if (lbl) lbl.textContent = currentWebCategory === 'Semua' ? 'Semua Kategori' : currentWebCategory;
+            document.querySelectorAll('#webSkillFilterMenu .web-filter-item').forEach(btn => {
+                const active = btn.getAttribute('data-cat') === currentWebCategory;
+                btn.classList.toggle('active', active);
+                const chk = btn.querySelector('.fa-check');
+                if (chk) chk.remove();
+                if (active) {
+                    const icon = document.createElement('i');
+                    icon.className = 'fas fa-check text-xs';
+                    btn.appendChild(icon);
+                }
+            });
+            const menu = document.getElementById('webSkillFilterMenu');
+            const btn = document.getElementById('webSkillFilterBtn');
+            if (menu) menu.classList.remove('show');
+            if (btn) btn.classList.remove('open');
             filterWebSkills();
         }
 
@@ -1592,6 +1961,9 @@
                     item.style.display = 'none';
                 }
             });
+
+            const countEl = document.getElementById('webVisibleSkillCount');
+            if (countEl) countEl.textContent = visibleCount;
 
             const noFound = document.getElementById('noSkillsFoundMsg');
             if (noFound) {
@@ -1639,6 +2011,15 @@
                 return false;
             }
             return true;
+        }
+
+        function togglePwField(inputId, btn) {
+            const inp = document.getElementById(inputId);
+            if (!inp) return;
+            const isHidden = inp.type === 'password';
+            inp.type = isHidden ? 'text' : 'password';
+            const icon = btn?.querySelector('i');
+            if (icon) icon.className = isHidden ? 'fas fa-eye-slash' : 'fas fa-eye';
         }
 
         // Auto hide toast

@@ -2161,7 +2161,7 @@
                         </div>
 
                         <div style="display: flex; align-items: center; gap: 0.65rem;">
-                            <button type="button" class="btn-swapbot-notes-header" onclick="openSwapBotNotesDrawer()" title="Lihat Catatan Materi AI SwapBot">
+                            <button type="button" class="btn-swapbot-notes-header" onclick="openSwapBotNotesDrawer()" title="Lihat Catatan Materi AI Swappin">
                                 <i class="fas fa-sparkles"></i>
                                 <span>Catatan AI</span>
                             </button>
@@ -2233,7 +2233,7 @@
                                             <div class="chat-doc-name" title="{{ $att['name'] }}">{{ \Illuminate\Support\Str::limit($att['name'], 24) }}</div>
                                             <div class="chat-doc-meta">{{ isset($att['size']) ? round($att['size']/1024, 1) . ' KB' : '' }} &bull; {{ strtoupper($att['extension'] ?? 'FILE') }}</div>
                                         </div>
-                                        <a href="{{ $att['url'] }}" download="{{ $att['name'] }}" class="btn-download-doc" title="Unduh File">
+                                        <a href="{{ $att['url'] }}" target="_blank" rel="noopener" download="{{ $att['name'] }}" class="btn-download-doc" title="Unduh / Buka File">
                                             <i class="fas fa-download"></i>
                                         </a>
                                     </div>
@@ -2248,8 +2248,12 @@
                                     </div>
                                 </div>
                             @elseif($msg->isAudio() && $att && isset($att['url']))
+                                @php
+                                    $vnSec = max(1, (int) ($att['duration'] ?? 0));
+                                    $vnFormatted = sprintf('%02d:%02d', floor($vnSec / 60), $vnSec % 60);
+                                @endphp
                                 <div class="chat-bubble {{ $isMe ? 'sent' : 'received' }}">
-                                    <div class="voice-note-player">
+                                    <div class="voice-note-player" data-audio-url="{{ $att['url'] }}" data-duration-sec="{{ $vnSec }}">
                                         <button type="button" class="vn-play-btn" onclick="togglePlayVoiceNote(this)">
                                             <i class="fas fa-play"></i>
                                         </button>
@@ -2261,8 +2265,7 @@
                                                 <div class="vn-progress-fill"></div>
                                             </div>
                                         </div>
-                                        <span class="vn-duration">{{ isset($att['duration']) && $att['duration'] > 0 ? sprintf('%02d:%02d', floor($att['duration']/60), $att['duration']%60) : '00:00' }}</span>
-                                        <audio src="{{ $att['url'] }}" preload="metadata" style="display: none;"></audio>
+                                        <span class="vn-duration">{{ $vnFormatted }}</span>
                                     </div>
                                     <div class="bubble-time" style="display: flex; align-items: center; justify-content: flex-end; gap: 4px;">
                                         <span>{{ $msg->created_at ? $msg->created_at->timezone('Asia/Jakarta')->format('H.i') : '' }}</span>
@@ -2358,7 +2361,7 @@
                                         <div class="swapbot-avatar-circle">
                                             <i class="fas fa-sparkles"></i>
                                         </div>
-                                        <span class="swapbot-name">SwapBot</span>
+                                        <span class="swapbot-name">Swappin</span>
                                         <span class="swapbot-badge">AI FACILITATOR</span>
                                         <span class="swapbot-time">{{ $msg->created_at ? $msg->created_at->timezone('Asia/Jakarta')->format('H.i') : '' }}</span>
                                     </div>
@@ -2387,7 +2390,7 @@
                                                 @if(!empty($payload['resource_content']))
                                                     <pre class="swapbot-snippet-box">{{ $payload['resource_content'] }}</pre>
                                                 @endif
-                                                <div class="swapbot-tag"><i class="fas fa-magic mr-1"></i> Rangkuman Instan SwapBot</div>
+                                                <div class="swapbot-tag"><i class="fas fa-magic mr-1"></i> Rangkuman Instan Swappin</div>
                                             </div>
                                         @elseif($uiType === 'SUMMARY_AND_COMPLETE_CARD')
                                             <div class="swapbot-card">
@@ -2574,7 +2577,7 @@
                         <input type="hidden" name="conversation_id" id="chatConvId" value="{{ $selectedConversation->id }}">
                         
                         <!-- File Picker Input (Hidden) -->
-                        <input type="file" id="chatFileInput" name="file" style="display: none;" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip" onchange="handleFileSelected(this)">
+                        <input type="file" id="chatFileInput" name="file" style="display: none;" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip,.rar" onchange="handleFileSelected(this)">
                         
                         <!-- Voice Audio Input (Hidden for Blob) -->
                         <input type="file" id="chatAudioInput" name="audio" style="display: none;" accept="audio/*">
@@ -2589,7 +2592,7 @@
                             <div id="aiFilterDropdown" class="ai-filter-dropdown" style="display: none; position: absolute; bottom: calc(100% + 14px); left: 0; min-width: 240px; background: rgba(18, 14, 46, 0.98); backdrop-filter: blur(16px); border: 1px solid rgba(124, 92, 255, 0.4); border-radius: 16px; box-shadow: 0 16px 36px rgba(0,0,0,0.6), 0 0 20px rgba(124, 92, 255, 0.25); padding: 8px; z-index: 9999;">
                                 <div style="padding: 6px 10px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between;">
                                     <span style="font-size: 0.76rem; font-weight: 700; color: #a78bfa; display: flex; align-items: center; gap: 6px;">
-                                        <i class="fas fa-sparkles text-mint"></i> Fitur AI SwapBot
+                                        <i class="fas fa-sparkles text-mint"></i> Fitur AI Swappin
                                     </span>
                                     <span style="font-size: 0.68rem; background: rgba(47, 216, 160, 0.15); color: #2fd8a0; padding: 2px 7px; border-radius: 6px; font-weight: 700;">AI Co-Pilot</span>
                                 </div>
@@ -2711,6 +2714,12 @@
                 <span id="callTimeWarningText">Tersisa 5 menit sebelum batas waktu 30 menit berakhir!</span>
             </div>
 
+            <!-- Secure Context / Media Permission Banner -->
+            <div id="callMediaSecurityBanner" style="display: none; align-items: center; justify-content: space-between; gap: 10px; background: rgba(239, 68, 68, 0.92); color: #fff; font-weight: 600; font-size: 0.8rem; padding: 8px 16px; border-bottom: 1px solid rgba(255,255,255,0.2);">
+                <span id="callMediaSecurityText"><i class="fas fa-lock"></i> Kamera &amp; mikrofon diblokir pada HTTP non-localhost. Buka halaman lewat HTTPS atau localhost agar video &amp; audio aktif.</span>
+                <button type="button" id="btnSwitchLocalhost" onclick="switchUrlToLocalhost()" style="display: none; background: #fff; color: #b91c1c; border: none; padding: 4px 10px; border-radius: 6px; font-weight: 800; cursor: pointer; white-space: nowrap;">Pindah ke Localhost</button>
+            </div>
+
             <!-- Stage Viewport -->
             <div class="video-modal-stage">
                 <!-- Remote Screen Box -->
@@ -2751,9 +2760,13 @@
                         </div>
                     </div>
 
-                    <div style="position: absolute; top: 16px; left: 20px; font-size: 0.75rem; font-weight: 700; color: rgba(255,255,255,0.6); background: rgba(0,0,0,0.45); padding: 5px 12px; border-radius: 999px; z-index: 6;">
-                        <i class="fas fa-signal" style="color: #2fd8a0; margin-right: 4px;"></i> 1080p 60fps &bull; Sinyal Bagus
+                    <div id="callSignalBadge" style="position: absolute; top: 16px; left: 20px; font-size: 0.75rem; font-weight: 700; color: rgba(255,255,255,0.85); background: rgba(0,0,0,0.55); padding: 5px 12px; border-radius: 999px; z-index: 6;">
+                        <i class="fas fa-signal" style="color: #fbbf24; margin-right: 4px;"></i> Menunggu P2P...
                     </div>
+
+                    <button type="button" id="webUnmutePromptBtn" onclick="unmuteWebRemoteFromGesture()" style="display: none; position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 25; border: none; border-radius: 999px; padding: 10px 18px; background: #10b981; color: #062016; font-size: 0.85rem; font-weight: 800; box-shadow: 0 8px 24px rgba(16, 185, 129, 0.45); cursor: pointer;">
+                        <i class="fas fa-volume-up" style="margin-right: 6px;"></i> Ketuk untuk Nyalakan Suara Partner
+                    </button>
                 </div>
 
                 <!-- Local Camera PIP Box (HD Stream with Avatar Fallback matching Mobile) -->
@@ -2831,7 +2844,7 @@
                     </div>
                     <div>
                         <h4 style="margin: 0; font-size: 1.05rem; font-weight: 800; color: #fff;">Catatan Materi AI</h4>
-                        <p style="margin: 0; font-size: 0.78rem; color: #94a3b8;">Dirangkum otomatis oleh SwapBot selama obrolan</p>
+                        <p style="margin: 0; font-size: 0.78rem; color: #94a3b8;">Dirangkum otomatis oleh Swappin selama obrolan</p>
                     </div>
                 </div>
                 <button type="button" class="swapbot-drawer-close" onclick="closeSwapBotNotesDrawer()" title="Tutup">
@@ -2984,6 +2997,12 @@
             if (!input.files || !input.files[0]) return;
             const file = input.files[0];
 
+            if (file.size > 100 * 1024 * 1024) {
+                alert('Ukuran berkas maksimal 100 MB.');
+                input.value = '';
+                return;
+            }
+
             const previewBar = document.getElementById('attachmentPreviewBar');
             const fileNameEl = document.getElementById('attFileName');
             const fileSizeEl = document.getElementById('attFileSize');
@@ -2995,7 +3014,7 @@
                 ? (file.size / (1024 * 1024)).toFixed(1) + ' MB' 
                 : Math.round(file.size / 1024) + ' KB';
 
-            if (file.type.startsWith('image/')) {
+            if (file.type && file.type.startsWith('image/')) {
                 thumbImg.src = URL.createObjectURL(file);
                 thumbImg.style.display = 'block';
                 iconBox.style.display = 'none';
@@ -3019,41 +3038,86 @@
 
         // ================= VOICE NOTE RECORDING HANDLER =================
         let mediaRecorder = null;
+        let activeVoiceStream = null;
         let audioChunks = [];
         let recInterval = null;
         let recSeconds = 0;
+        let selectedAudioMime = 'audio/webm';
+
+        function pickSupportedAudioMime() {
+            if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+                return '';
+            }
+            const candidates = [
+                'audio/webm;codecs=opus',
+                'audio/webm',
+                'audio/mp4',
+                'audio/ogg;codecs=opus',
+                'audio/ogg',
+            ];
+            return candidates.find(t => MediaRecorder.isTypeSupported(t)) || '';
+        }
+
+        function releaseVoiceStream() {
+            if (activeVoiceStream) {
+                try {
+                    activeVoiceStream.getTracks().forEach(track => track.stop());
+                } catch (e) {}
+                activeVoiceStream = null;
+            }
+        }
 
         async function toggleVoiceRecording() {
             if (mediaRecorder && mediaRecorder.state === 'recording') {
                 return;
             }
+            if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+                alert('Perekaman mikrofon membutuhkan koneksi HTTPS atau localhost.');
+                return;
+            }
+            if (typeof MediaRecorder === 'undefined') {
+                alert('Browser Anda tidak mendukung perekaman audio MediaRecorder.');
+                return;
+            }
 
             try {
-                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                mediaRecorder = new MediaRecorder(stream);
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+                });
+                activeVoiceStream = stream;
+                selectedAudioMime = pickSupportedAudioMime();
+                mediaRecorder = selectedAudioMime
+                    ? new MediaRecorder(stream, { mimeType: selectedAudioMime })
+                    : new MediaRecorder(stream);
+                if (!selectedAudioMime && mediaRecorder.mimeType) {
+                    selectedAudioMime = mediaRecorder.mimeType;
+                }
                 audioChunks = [];
 
                 mediaRecorder.ondataavailable = e => {
-                    if (e.data.size > 0) audioChunks.push(e.data);
+                    if (e.data && e.data.size > 0) {
+                        audioChunks.push(e.data);
+                    }
                 };
 
                 mediaRecorder.onstop = () => {
-                    stream.getTracks().forEach(track => track.stop());
+                    releaseVoiceStream();
                 };
 
-                mediaRecorder.start();
+                mediaRecorder.start(250);
                 recSeconds = 0;
-                updateRecTimer();
+                const timerEl = document.getElementById('recTimerText');
+                if (timerEl) timerEl.textContent = '00:00';
                 recInterval = setInterval(updateRecTimer, 1000);
 
-                // UI adjustments
                 document.getElementById('chatBodyInput').style.display = 'none';
                 document.getElementById('btnSendText').style.display = 'none';
                 document.getElementById('voiceRecordingBar').style.display = 'flex';
                 document.getElementById('voiceToggleBtn').style.color = '#ff5c7a';
             } catch (err) {
                 console.error(err);
-                alert('Tidak dapat mengakses mikrofon. Pastikan Anda memberikan izin akses mikrofon di browser.');
+                releaseVoiceStream();
+                alert('Tidak dapat mengakses mikrofon. Pastikan Anda memberikan izin mikrofon di browser.');
             }
         }
 
@@ -3067,7 +3131,10 @@
 
         function cancelVoiceRecording() {
             if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.onstop = () => releaseVoiceStream();
                 mediaRecorder.stop();
+            } else {
+                releaseVoiceStream();
             }
             clearInterval(recInterval);
             resetVoiceUI();
@@ -3089,32 +3156,49 @@
         async function sendVoiceRecording() {
             if (!mediaRecorder || mediaRecorder.state !== 'recording') return;
 
+            const capturedDuration = Math.max(1, recSeconds);
             mediaRecorder.onstop = async () => {
-                const duration = recSeconds;
+                releaseVoiceStream();
                 resetVoiceUI();
 
-                const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                const mime = selectedAudioMime || audioChunks[0]?.type || 'audio/webm';
+                const ext = mime.includes('mp4') || mime.includes('m4a')
+                    ? 'm4a'
+                    : (mime.includes('ogg') ? 'ogg' : 'webm');
+                const audioBlob = new Blob(audioChunks, { type: mime });
+                audioChunks = [];
+
+                if (!audioBlob || audioBlob.size <= 0) {
+                    alert('Rekaman suara kosong. Silakan rekam minimal 1 detik dengan mikrofon aktif.');
+                    return;
+                }
+
                 const convId = document.getElementById('chatConvId')?.value;
-                const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+                const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
                 const formData = new FormData();
                 formData.append('conversation_id', convId);
-                formData.append('audio', audioBlob, 'voicenote.webm');
-                formData.append('duration', duration);
+                formData.append('audio', audioBlob, `voicenote.${ext}`);
+                formData.append('duration', String(capturedDuration));
                 formData.append('type', 'audio');
 
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 45000);
                 try {
                     const res = await fetch('{{ route('user.chat.send', [], false) }}', {
                         method: 'POST',
                         headers: {
                             'X-CSRF-TOKEN': token,
+                            'X-Requested-With': 'XMLHttpRequest',
                             'Accept': 'application/json',
                         },
-                        body: formData
+                        body: formData,
+                        signal: ctrl.signal,
                     });
 
                     if (res.ok) {
-                        window.location.reload();
+                        await fetchNewMessages(convId);
+                        syncChatSidebar();
                     } else {
                         const errData = await res.json().catch(() => ({}));
                         alert(errData.error || errData.message || 'Gagal mengirim voice note.');
@@ -3122,69 +3206,122 @@
                 } catch (err) {
                     console.error(err);
                     alert('Terjadi kesalahan jaringan saat mengirim voice note.');
+                } finally {
+                    clearTimeout(timer);
                 }
             };
 
             mediaRecorder.stop();
         }
 
-        // ================= VOICE NOTE PLAYBACK HANDLER =================
-        let currentPlayingAudio = null;
-        let currentPlayBtn = null;
+        // ================= VOICE NOTE PLAYBACK HANDLER (PERSISTENT ACROSS POLLING) =================
+        let chatAudioPlayer = null;
+        let currentPlayingVoiceUrl = null;
+
+        function syncVoicePlayerButtons() {
+            const players = document.querySelectorAll('.voice-note-player');
+            players.forEach(box => {
+                const url = box.getAttribute('data-audio-url');
+                const btn = box.querySelector('.vn-play-btn');
+                const fill = box.querySelector('.vn-progress-fill');
+                const durationEl = box.querySelector('.vn-duration');
+                const baseSec = parseInt(box.getAttribute('data-duration-sec') || '0', 10) || 0;
+
+                if (chatAudioPlayer && currentPlayingVoiceUrl && url === currentPlayingVoiceUrl && !chatAudioPlayer.paused) {
+                    if (btn) btn.innerHTML = '<i class="fas fa-pause"></i>';
+                } else {
+                    if (btn) btn.innerHTML = '<i class="fas fa-play"></i>';
+                    if (fill && (!chatAudioPlayer || currentPlayingVoiceUrl !== url)) {
+                        fill.style.width = '0%';
+                    }
+                    if (durationEl && (!chatAudioPlayer || currentPlayingVoiceUrl !== url) && baseSec > 0) {
+                        const m = String(Math.floor(baseSec / 60)).padStart(2, '0');
+                        const s = String(baseSec % 60).padStart(2, '0');
+                        durationEl.textContent = `${m}:${s}`;
+                    }
+                }
+            });
+        }
 
         function togglePlayVoiceNote(btn) {
             const playerBox = btn.closest('.voice-note-player');
-            const audio = playerBox.querySelector('audio');
-            const fill = playerBox.querySelector('.vn-progress-fill');
-            const durationEl = playerBox.querySelector('.vn-duration');
+            if (!playerBox) return;
+            const audioUrl = playerBox.getAttribute('data-audio-url') || '';
+            const fallbackSec = parseInt(playerBox.getAttribute('data-duration-sec') || '0', 10) || 1;
+            if (!audioUrl) {
+                alert('Berkas audio voice note tidak ditemukan.');
+                return;
+            }
 
-            if (currentPlayingAudio && currentPlayingAudio !== audio) {
-                currentPlayingAudio.pause();
-                currentPlayingAudio.currentTime = 0;
-                if (currentPlayBtn) {
-                    currentPlayBtn.innerHTML = '<i class="fas fa-play"></i>';
+            if (!chatAudioPlayer) {
+                chatAudioPlayer = new Audio();
+            }
+
+            // Toggle pause if already playing this voice note
+            if (currentPlayingVoiceUrl === audioUrl && !chatAudioPlayer.paused) {
+                chatAudioPlayer.pause();
+                syncVoicePlayerButtons();
+                return;
+            }
+
+            if (currentPlayingVoiceUrl !== audioUrl) {
+                chatAudioPlayer.pause();
+                chatAudioPlayer.src = audioUrl;
+                chatAudioPlayer.load();
+                currentPlayingVoiceUrl = audioUrl;
+            }
+
+            chatAudioPlayer.ontimeupdate = () => {
+                const activeBox = document.querySelector(`.voice-note-player[data-audio-url="${CSS.escape(currentPlayingVoiceUrl || '')}"]`);
+                if (!activeBox) return;
+                const fill = activeBox.querySelector('.vn-progress-fill');
+                const durationEl = activeBox.querySelector('.vn-duration');
+                const dur = Number.isFinite(chatAudioPlayer.duration) && chatAudioPlayer.duration > 0
+                    ? chatAudioPlayer.duration
+                    : fallbackSec;
+                const pct = Math.min(100, Math.max(0, (chatAudioPlayer.currentTime / dur) * 100));
+                if (fill) fill.style.width = `${pct}%`;
+                if (durationEl) {
+                    const secNow = Math.floor(chatAudioPlayer.currentTime);
+                    const m = String(Math.floor(secNow / 60)).padStart(2, '0');
+                    const s = String(secNow % 60).padStart(2, '0');
+                    durationEl.textContent = `${m}:${s}`;
                 }
-            }
+            };
 
-            if (audio.paused) {
-                audio.play();
-                btn.innerHTML = '<i class="fas fa-pause"></i>';
-                currentPlayingAudio = audio;
-                currentPlayBtn = btn;
+            chatAudioPlayer.onended = () => {
+                currentPlayingVoiceUrl = null;
+                syncVoicePlayerButtons();
+            };
 
-                audio.ontimeupdate = () => {
-                    if (audio.duration) {
-                        const pct = (audio.currentTime / audio.duration) * 100;
-                        fill.style.width = pct + '%';
-                        const m = String(Math.floor(audio.currentTime / 60)).padStart(2, '0');
-                        const s = String(Math.floor(audio.currentTime % 60)).padStart(2, '0');
-                        durationEl.textContent = `${m}:${s}`;
-                    }
-                };
+            chatAudioPlayer.onerror = () => {
+                currentPlayingVoiceUrl = null;
+                syncVoicePlayerButtons();
+                alert('Gagal memutar voice note. Format audio tidak didukung atau berkas tidak tersedia.');
+            };
 
-                audio.onended = () => {
-                    btn.innerHTML = '<i class="fas fa-play"></i>';
-                    fill.style.width = '0%';
-                };
-            } else {
-                audio.pause();
-                btn.innerHTML = '<i class="fas fa-play"></i>';
-            }
+            chatAudioPlayer.play().then(() => {
+                syncVoicePlayerButtons();
+            }).catch((err) => {
+                console.warn('Voice note play failed:', err);
+                currentPlayingVoiceUrl = null;
+                syncVoicePlayerButtons();
+                alert('Audio voice note tidak dapat diputar oleh browser.');
+            });
         }
 
         // ================= VIDEO CALL REAL-TIME SIGNALING & WEBRTC HANDLER =================
-        const rtcConfig = {
+        let rtcConfig = {
             iceServers: [
                 { urls: 'stun:stun.l.google.com:19302' },
-                { urls: 'stun:stun1.l.google.com:19302' },
-                { urls: 'stun:stun2.l.google.com:19302' },
-                { urls: 'stun:stun3.l.google.com:19302' },
-                { urls: 'stun:stun4.l.google.com:19302' }
+                { urls: 'stun:stun1.l.google.com:19302' }
             ]
         };
 
         let peerConnection = null;
+        let remoteMediaStream = null;
         let processedIceCandidateCount = 0;
+        let pendingLocalIceCandidates = [];
         let callTimerInterval = null;
         let callDurationSeconds = 0;
         let localMediaStream = null;
@@ -3192,11 +3329,199 @@
         let isCamOff = false;
 
         let activeCallSessionId = null;
+        let activeCallRole = 'caller';
+        let lastAppliedOfferSdp = null;
+        let lastAppliedAnswerSdp = null;
+        let iceRestartAttempted = false;
+
+        function parseWebSdpEnvelope(raw) {
+            if (!raw) return null;
+            try {
+                const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                if (!obj || !obj.sdp || !obj.type) return null;
+                return {
+                    desc: { type: obj.type, sdp: obj.sdp },
+                    senderId: obj.sender_id !== undefined ? Number(obj.sender_id) : null,
+                };
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function encodeWebSdpEnvelope(desc) {
+            return JSON.stringify({
+                type: desc.type,
+                sdp: desc.sdp,
+                sender_id: currentAuthUserId,
+            });
+        }
         let callerPollInterval = null;
         let incomingPollInterval = null;
         let activeCallWatcherInterval = null;
+        let webStatsInterval = null;
+        let webIceCheckingStartedAt = 0;
         let pendingIncomingCall = null;
         let callTimeoutTimer = null;
+
+        function webHasTurnServer() {
+            const srvs = rtcConfig && Array.isArray(rtcConfig.iceServers) ? rtcConfig.iceServers : [];
+            return srvs.some((srv) => {
+                const urls = Array.isArray(srv?.urls) ? srv.urls : [srv?.urls];
+                return urls.some((u) => typeof u === 'string' && (u.startsWith('turn:') || u.startsWith('turns:')));
+            });
+        }
+
+        function syncWebMediaControlButtons() {
+            const audioTracks = localMediaStream ? localMediaStream.getAudioTracks() : [];
+            const videoTracks = localMediaStream ? localMediaStream.getVideoTracks() : [];
+            const hasEnabledAudio = audioTracks.some((t) => t.readyState === 'live' && t.enabled);
+            const hasEnabledVideo = videoTracks.some((t) => t.readyState === 'live' && t.enabled);
+
+            isMicMuted = !hasEnabledAudio;
+            isCamOff = !hasEnabledVideo;
+
+            const btnMic = document.getElementById('btnToggleMic');
+            const iconMic = document.getElementById('iconMic');
+            if (btnMic && iconMic) {
+                btnMic.classList.toggle('is-muted', isMicMuted);
+                iconMic.className = isMicMuted ? 'fas fa-microphone-slash' : 'fas fa-microphone';
+            }
+
+            const btnCam = document.getElementById('btnToggleCam');
+            const iconCam = document.getElementById('iconCam');
+            if (btnCam && iconCam) {
+                btnCam.classList.toggle('is-muted', isCamOff);
+                iconCam.className = isCamOff ? 'fas fa-video-slash' : 'fas fa-video';
+            }
+        }
+
+        function updateWebRemoteVideoView() {
+            const remoteVideo = document.getElementById('remoteVideoElement');
+            const remoteSim = document.getElementById('remotePartnerSimulation');
+            if (!remoteVideo) return;
+
+            const videoTracks = remoteMediaStream ? remoteMediaStream.getVideoTracks() : [];
+            const hasActiveVideoTrack = videoTracks.some((t) => t.readyState === 'live' && !t.muted);
+            const hasDecodedFrames = remoteVideo.videoWidth > 0 && remoteVideo.videoHeight > 0 && remoteVideo.readyState >= 2;
+            const iceOk = peerConnection && (peerConnection.iceConnectionState === 'connected' || peerConnection.iceConnectionState === 'completed');
+
+            if (hasDecodedFrames || (iceOk && hasActiveVideoTrack)) {
+                remoteVideo.style.display = 'block';
+                remoteVideo.style.opacity = '1';
+                remoteVideo.style.pointerEvents = 'auto';
+                if (remoteSim) remoteSim.style.display = 'none';
+            } else {
+                remoteVideo.style.display = 'none';
+                remoteVideo.style.opacity = '0';
+                remoteVideo.style.pointerEvents = 'none';
+                if (remoteSim) remoteSim.style.display = 'flex';
+            }
+        }
+
+        async function playWebRemoteSafely() {
+            const remoteVideo = document.getElementById('remoteVideoElement');
+            const unmuteBtn = document.getElementById('webUnmutePromptBtn');
+            if (!remoteVideo) return;
+
+            remoteVideo.muted = false;
+            try {
+                await remoteVideo.play();
+                if (unmuteBtn) unmuteBtn.style.display = 'none';
+            } catch (e) {
+                remoteVideo.muted = true;
+                try {
+                    await remoteVideo.play();
+                } catch (e2) {}
+                if (unmuteBtn) unmuteBtn.style.display = 'block';
+            }
+        }
+
+        async function unmuteWebRemoteFromGesture() {
+            const remoteVideo = document.getElementById('remoteVideoElement');
+            const unmuteBtn = document.getElementById('webUnmutePromptBtn');
+            if (remoteVideo) {
+                remoteVideo.muted = false;
+                try {
+                    await remoteVideo.play();
+                } catch (e) {}
+            }
+            if (unmuteBtn) unmuteBtn.style.display = 'none';
+        }
+
+        async function updateWebRtcDiagnostics() {
+            if (!peerConnection) return;
+            let rxA = 0;
+            let rxV = 0;
+            let txA = 0;
+            let txV = 0;
+            try {
+                const stats = await peerConnection.getStats();
+                stats.forEach((r) => {
+                    if (r.type === 'inbound-rtp') {
+                        if (r.kind === 'audio') rxA += Number(r.packetsReceived || 0);
+                        if (r.kind === 'video') rxV += Number(r.packetsReceived || 0);
+                    } else if (r.type === 'outbound-rtp') {
+                        if (r.kind === 'audio') txA += Number(r.packetsSent || 0);
+                        if (r.kind === 'video') txV += Number(r.packetsSent || 0);
+                    }
+                });
+            } catch (e) {}
+
+            const micOn = localMediaStream && localMediaStream.getAudioTracks().some((t) => t.readyState === 'live' && t.enabled);
+            const iceState = peerConnection.iceConnectionState || 'new';
+            const badge = document.getElementById('callSignalBadge');
+            if (badge) {
+                const color = (iceState === 'connected' || iceState === 'completed')
+                    ? '#2fd8a0'
+                    : (iceState === 'failed' ? '#ef4444' : '#fbbf24');
+                badge.innerHTML = `<i class="fas fa-signal" style="color: ${color}; margin-right: 4px;"></i> ICE:${iceState} &bull; Mic:${micOn ? 'Aktif' : 'Mati'} &bull; TX ${txA}/${txV} &bull; RX ${rxA}/${rxV}`;
+            }
+
+            updateWebRemoteVideoView();
+
+            if (rxA === 0 && rxV === 0 && iceState === 'checking' && webIceCheckingStartedAt && (Date.now() - webIceCheckingStartedAt > 8000)) {
+                const subtitleEl = document.getElementById('callPartnerStatusSubtitle');
+                const hint = webHasTurnServer()
+                    ? 'Menunggu jalur media P2P/TURN...'
+                    : 'ICE P2P tertahan Firewall Wi-Fi Public / belum ada TURN server (WEBRTC_TURN_URLS).';
+                if (subtitleEl) {
+                    subtitleEl.innerHTML = `<i class="fas fa-exclamation-triangle" style="color: #fbbf24; margin-right: 4px;"></i> ${hint}`;
+                }
+            }
+        }
+
+        async function loadIceServers() {
+            try {
+                const res = await fetch('{{ route('user.chat.videoCallIceServers', [], false) }}', {
+                    headers: { 'Accept': 'application/json' }
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (data && Array.isArray(data.ice_servers) && data.ice_servers.length > 0) {
+                    rtcConfig = { iceServers: data.ice_servers };
+                }
+            } catch (e) {
+                console.warn('ICE servers fetch fallback to default STUN:', e);
+            }
+        }
+
+        function showCallSecurityBanner(message, allowLocalhostBtn = false) {
+            const banner = document.getElementById('callMediaSecurityBanner');
+            const textEl = document.getElementById('callMediaSecurityText');
+            const switchBtn = document.getElementById('btnSwitchLocalhost');
+            if (!banner || !textEl) return;
+            textEl.innerHTML = `<i class="fas fa-exclamation-triangle" style="margin-right: 6px;"></i> ${message}`;
+            banner.style.display = 'flex';
+            if (switchBtn) {
+                const isLanHost = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
+                switchBtn.style.display = (allowLocalhostBtn && isLanHost) ? 'inline-block' : 'none';
+            }
+        }
+
+        function hideCallSecurityBanner() {
+            const banner = document.getElementById('callMediaSecurityBanner');
+            if (banner) banner.style.display = 'none';
+        }
 
         // Audio Ringtone Synthesis via Web Audio API
         let ringtoneAudioCtx = null;
@@ -3295,7 +3620,7 @@
             window.location.href = window.location.protocol + '//localhost' + currentPort + window.location.pathname + window.location.search;
         }
 
-        // Initialize Local Media (Camera & Mic with Graceful Fallbacks)
+        // Initialize Local Media (Camera & Mic with Explicit Diagnostics)
         async function initLocalMedia() {
             if (localMediaStream) {
                 return localMediaStream;
@@ -3304,23 +3629,31 @@
             const localVideo = document.getElementById('localVideoElement');
             const localPlaceholder = document.getElementById('localCameraOffPlaceholder');
             const localStatusBadge = document.getElementById('localCameraStatusBadge');
+            hideCallSecurityBanner();
 
-            // Attempt to acquire real hardware webcam if supported by browser environment
-            if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
+            if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+                showCallSecurityBanner('Kamera &amp; mikrofon diblokir pada HTTP non-localhost. Buka website via HTTPS atau localhost.', true);
+                if (localVideo) localVideo.style.display = 'none';
+                if (localPlaceholder) localPlaceholder.style.display = 'flex';
+                if (localStatusBadge) localStatusBadge.innerHTML = '<i class="fas fa-lock" style="color: #ef4444;"></i> Butuh HTTPS/Localhost';
+                return null;
+            }
+
+            try {
+                localMediaStream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+                    audio: { echoCancellation: true, noiseSuppression: true }
+                });
+            } catch (err1) {
                 try {
-                    localMediaStream = await navigator.mediaDevices.getUserMedia({
-                        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
-                        audio: true
-                    });
-                } catch (err1) {
+                    localMediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                } catch (err2) {
                     try {
-                        localMediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-                    } catch (err2) {
-                        try {
-                            localMediaStream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
-                        } catch (err3) {
-                            localMediaStream = null;
-                        }
+                        localMediaStream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
+                        showCallSecurityBanner('Kamera tidak tersedia atau ditolak; panggilan berjalan dengan audio saja.', false);
+                    } catch (err3) {
+                        localMediaStream = null;
+                        showCallSecurityBanner('Izin kamera dan mikrofon ditolak. Aktifkan izin di browser agar audio &amp; video terkirim.', false);
                     }
                 }
             }
@@ -3332,18 +3665,19 @@
                     localVideo.srcObject = localMediaStream;
                     localVideo.play().catch(() => {});
                     if (localPlaceholder) localPlaceholder.style.display = 'none';
+                    if (localStatusBadge) localStatusBadge.innerHTML = '<i class="fas fa-check-circle" style="color: #2fd8a0;"></i> Kamera Aktif';
                 } else {
                     if (localVideo) localVideo.style.display = 'none';
                     if (localPlaceholder) localPlaceholder.style.display = 'flex';
                     if (localStatusBadge) localStatusBadge.innerHTML = '<i class="fas fa-microphone" style="color: #2fd8a0;"></i> Audio Aktif';
                 }
             } else {
-                // Graceful HD Camera Preview fallback (matches mobile app experience)
                 if (localVideo) localVideo.style.display = 'none';
                 if (localPlaceholder) localPlaceholder.style.display = 'flex';
-                if (localStatusBadge) localStatusBadge.innerHTML = '<i class="fas fa-check-circle" style="color: #2fd8a0;"></i> HD Aktif';
+                if (localStatusBadge) localStatusBadge.innerHTML = '<i class="fas fa-microphone-slash" style="color: #ef4444;"></i> Tanpa Media';
             }
 
+            syncWebMediaControlButtons();
             return localMediaStream;
         }
 
@@ -3353,11 +3687,15 @@
                 try {
                     peerConnection.ontrack = null;
                     peerConnection.onicecandidate = null;
+                    peerConnection.oniceconnectionstatechange = null;
+                    peerConnection.onconnectionstatechange = null;
                     peerConnection.close();
                 } catch (e) {}
                 peerConnection = null;
             }
             processedIceCandidateCount = 0;
+            iceRestartAttempted = false;
+            remoteMediaStream = new MediaStream();
 
             try {
                 peerConnection = new RTCPeerConnection(rtcConfig);
@@ -3376,40 +3714,111 @@
             // Listen for remote tracks (video & audio from partner)
             peerConnection.ontrack = (event) => {
                 const remoteVideo = document.getElementById('remoteVideoElement');
-                const remoteSim = document.getElementById('remotePartnerSimulation');
+
+                if (event.track && !remoteMediaStream.getTracks().some(t => t.id === event.track.id)) {
+                    remoteMediaStream.addTrack(event.track);
+                }
                 if (event.streams && event.streams[0]) {
-                    if (remoteVideo) {
-                        remoteVideo.srcObject = event.streams[0];
-                        remoteVideo.style.display = 'block';
-                        remoteVideo.play().catch(e => console.warn('Remote video playback note:', e));
+                    event.streams[0].getTracks().forEach(t => {
+                        if (!remoteMediaStream.getTracks().some(ex => ex.id === t.id)) {
+                            remoteMediaStream.addTrack(t);
+                        }
+                    });
+                }
+
+                if (remoteVideo) {
+                    if (remoteVideo.srcObject !== remoteMediaStream) {
+                        remoteVideo.srcObject = remoteMediaStream;
+                        remoteVideo.onloadeddata = updateWebRemoteVideoView;
+                        remoteVideo.onplaying = updateWebRemoteVideoView;
+                        remoteVideo.onresize = updateWebRemoteVideoView;
                     }
-                    if (remoteSim) {
-                        remoteSim.style.display = 'none';
+                    if (event.track) {
+                        event.track.onunmute = updateWebRemoteVideoView;
+                        event.track.onmute = updateWebRemoteVideoView;
                     }
+                    updateWebRemoteVideoView();
+                    playWebRemoteSafely();
                 }
             };
 
             // Capture and transmit local ICE candidates to backend signaling store
             peerConnection.onicecandidate = (event) => {
                 const activeId = callId || activeCallSessionId;
-                if (event.candidate && activeId) {
-                    sendLocalIceCandidate(activeId, event.candidate);
+                if (event.candidate) {
+                    if (activeId) {
+                        sendLocalIceCandidate(activeId, event.candidate);
+                    } else {
+                        pendingLocalIceCandidates.push(event.candidate);
+                    }
                 }
             };
 
-            peerConnection.onconnectionstatechange = () => {
-                console.log('WebRTC Connection state:', peerConnection.connectionState);
+            webIceCheckingStartedAt = 0;
+            if (webStatsInterval) clearInterval(webStatsInterval);
+            webStatsInterval = setInterval(updateWebRtcDiagnostics, 2000);
+
+            const handleStateUpdate = async () => {
+                if (!peerConnection) return;
+                const connState = peerConnection.iceConnectionState || peerConnection.connectionState;
                 const subtitleEl = document.getElementById('callPartnerStatusSubtitle');
-                if (peerConnection.connectionState === 'connected') {
+
+                if (connState === 'checking') {
+                    if (!webIceCheckingStartedAt) webIceCheckingStartedAt = Date.now();
+                    if (subtitleEl) {
+                        subtitleEl.innerHTML = '<i class="fas fa-spinner fa-spin" style="color: #fbbf24; margin-right: 4px;"></i> Menyambungkan jalur P2P Audio &amp; Video...';
+                    }
+                    updateWebRemoteVideoView();
+                } else if (connState === 'connected' || connState === 'completed') {
+                    iceRestartAttempted = false;
+                    webIceCheckingStartedAt = 0;
+                    hideCallSecurityBanner();
                     if (subtitleEl) {
                         subtitleEl.innerHTML = '<i class="fas fa-check-circle" style="color: #2fd8a0; margin-right: 4px;"></i> Terhubung Langsung (P2P HD)';
                     }
-                } else if (peerConnection.connectionState === 'disconnected' || peerConnection.connectionState === 'failed') {
+                    updateWebRemoteVideoView();
+                    playWebRemoteSafely();
+                } else if (connState === 'disconnected' || connState === 'failed') {
+                    const turnHint = webHasTurnServer()
+                        ? 'Jaringan kedua perangkat menolak koneksi P2P/TURN.'
+                        : 'Koneksi P2P diblokir Firewall Wi-Fi Public PC atau butuh TURN server (WEBRTC_TURN_URLS) di backend/.env.';
                     if (subtitleEl) {
-                        subtitleEl.innerHTML = '<i class="fas fa-exclamation-circle" style="color: #f59e0b; margin-right: 4px;"></i> Koneksi P2P Terputus';
+                        subtitleEl.innerHTML = `<i class="fas fa-exclamation-circle" style="color: #ef4444; margin-right: 4px;"></i> ${connState === 'failed' ? turnHint : 'Koneksi terganggu, menyambungkan ulang...'}`;
+                    }
+                    if (connState === 'failed') {
+                        showCallSecurityBanner(turnHint, false);
+                    }
+                    updateWebRemoteVideoView();
+                    const offEnv = parseWebSdpEnvelope(lastAppliedOfferSdp);
+                    const iAmOfferer = offEnv && offEnv.senderId !== null
+                        ? offEnv.senderId === currentAuthUserId
+                        : activeCallRole === 'caller';
+                    if (connState === 'failed' && iAmOfferer && !iceRestartAttempted && activeCallSessionId && peerConnection.signalingState === 'stable') {
+                        iceRestartAttempted = true;
+                        try {
+                            const offer = await peerConnection.createOffer({ iceRestart: true });
+                            await peerConnection.setLocalDescription(offer);
+                            const offerStr = encodeWebSdpEnvelope(offer);
+                            lastAppliedOfferSdp = offerStr;
+                            const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+                            await fetch(`/chat/video-call/${activeCallSessionId}/offer`, {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'X-CSRF-TOKEN': token,
+                                    'Accept': 'application/json',
+                                },
+                                body: JSON.stringify({ offer_sdp: offerStr })
+                            });
+                        } catch (e) {
+                            console.warn('ICE restart offer failed:', e);
+                        }
                     }
                 }
             };
+
+            peerConnection.onconnectionstatechange = handleStateUpdate;
+            peerConnection.oniceconnectionstatechange = handleStateUpdate;
 
             return peerConnection;
         }
@@ -3432,10 +3841,10 @@
         }
 
         async function drainRemoteIceCandidates(candidates) {
-            if (!peerConnection || !candidates || !Array.isArray(candidates)) return;
+            if (!peerConnection || !peerConnection.remoteDescription || !candidates || !Array.isArray(candidates)) return;
             for (let i = processedIceCandidateCount; i < candidates.length; i++) {
                 const item = candidates[i];
-                if (item && item.sender_id !== currentAuthUserId && item.candidate) {
+                if (item && Number(item.sender_id) !== currentAuthUserId && item.candidate) {
                     try {
                         const parsed = typeof item.candidate === 'string' ? JSON.parse(item.candidate) : item.candidate;
                         await peerConnection.addIceCandidate(new RTCIceCandidate(parsed));
@@ -3454,12 +3863,19 @@
             const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
             if (!modal || !convId) return;
 
+            activeCallRole = 'caller';
+            lastAppliedOfferSdp = null;
+            lastAppliedAnswerSdp = null;
+            pendingLocalIceCandidates = [];
+
             // Reset remote display
             const remoteVideo = document.getElementById('remoteVideoElement');
             const remoteSim = document.getElementById('remotePartnerSimulation');
             if (remoteVideo) {
                 remoteVideo.srcObject = null;
                 remoteVideo.style.display = 'none';
+                remoteVideo.style.opacity = '1';
+                remoteVideo.style.pointerEvents = 'auto';
             }
             if (remoteSim) {
                 remoteSim.style.display = 'flex';
@@ -3482,6 +3898,7 @@
 
             modal.style.display = 'flex';
             playOutgoingRingtone();
+            await loadIceServers();
             await initLocalMedia();
 
             // Prepare WebRTC Peer Connection and generate Offer SDP
@@ -3491,24 +3908,25 @@
                 try {
                     const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
                     await pc.setLocalDescription(offer);
-                    offerSdp = JSON.stringify(offer);
+                    offerSdp = encodeWebSdpEnvelope(offer);
+                    lastAppliedOfferSdp = offerSdp;
                 } catch (e) {
                     console.error('Error creating WebRTC offer:', e);
                 }
             }
 
-            // Timeout after 45 seconds if no answer
+            // Timeout after 45 seconds if no answer (also notify server so receiver stops ringing)
             if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
             callTimeoutTimer = setTimeout(() => {
                 if (activeCallSessionId && badgeBox && badgeBox.classList.contains('is-calling')) {
                     alert('Mitra tidak menjawab panggilan.');
-                    endVideoCallCleanly();
+                    endVideoCall();
                 }
             }, 45000);
 
-            // Initiate call to backend with offer_sdp
+            // Initiate call to backend with offer_sdp (relative path for HTTPS/tunnel safety)
             try {
-                const res = await fetch('{{ route('user.chat.videoCallInitiate') }}', {
+                const res = await fetch('{{ route('user.chat.videoCallInitiate', [], false) }}', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -3534,8 +3952,10 @@
 
                 if (data.status === 'success' && data.call) {
                     activeCallSessionId = data.call.id;
-
-                    // Panggilan unlimited - sesi aktif terhubung
+                    while (pendingLocalIceCandidates.length > 0) {
+                        const queued = pendingLocalIceCandidates.shift();
+                        sendLocalIceCandidate(activeCallSessionId, queued);
+                    }
                     startCallerPolling(activeCallSessionId);
                 } else {
                     alert(data.message || data.error || 'Gagal memulai panggilan.');
@@ -3561,13 +3981,11 @@
 
                     if (data.status === 'success') {
                         if (data.call_status === 'accepted') {
-                            // Call accepted by partner!
                             clearInterval(callerPollInterval);
                             callerPollInterval = null;
                             if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
                             stopRingtone();
 
-                            // Transition UI to LIVE
                             const badgeBox = document.getElementById('callLiveIndicatorBox');
                             const badgeTxt = document.getElementById('callStatusBadgeText');
                             const timerEl = document.getElementById('callDurationTimer');
@@ -3575,31 +3993,34 @@
 
                             if (badgeBox) badgeBox.classList.remove('is-calling');
                             if (badgeTxt) badgeTxt.textContent = 'LIVE';
+                            const alreadyIceConnected = peerConnection && (peerConnection.iceConnectionState === 'connected' || peerConnection.iceConnectionState === 'completed');
                             if (subtitleEl) {
-                                subtitleEl.innerHTML = '<i class="fas fa-check-circle" style="color: #2fd8a0; margin-right: 4px;"></i> Audio &amp; Video Terhubung';
+                                subtitleEl.innerHTML = alreadyIceConnected
+                                    ? '<i class="fas fa-check-circle" style="color: #2fd8a0; margin-right: 4px;"></i> Terhubung Langsung (P2P HD)'
+                                    : '<i class="fas fa-check-circle" style="color: #2fd8a0; margin-right: 4px;"></i> Menyambungkan Audio &amp; Video...';
                             }
 
-                            // Process Answer SDP from Receiver into WebRTC Peer Connection
-                            if (peerConnection && data.answer_sdp && !peerConnection.currentRemoteDescription) {
-                                try {
-                                    const answerObj = typeof data.answer_sdp === 'string' ? JSON.parse(data.answer_sdp) : data.answer_sdp;
-                                    await peerConnection.setRemoteDescription(new RTCSessionDescription(answerObj));
-                                } catch (e) {
-                                    console.error('Error setting remote description from answer:', e);
+                            if (peerConnection && data.answer_sdp && data.answer_sdp !== lastAppliedAnswerSdp) {
+                                const ansEnv = parseWebSdpEnvelope(data.answer_sdp);
+                                if (ansEnv && (ansEnv.senderId === null || ansEnv.senderId !== currentAuthUserId)) {
+                                    try {
+                                        await peerConnection.setRemoteDescription(new RTCSessionDescription(ansEnv.desc));
+                                        lastAppliedAnswerSdp = data.answer_sdp;
+                                    } catch (e) {
+                                        console.error('Error setting remote description from answer:', e);
+                                    }
                                 }
                             }
 
-                            // Drain remote ICE candidates
                             if (data.candidates) {
                                 await drainRemoteIceCandidates(data.candidates);
                             }
 
-                            callDurationSeconds = 0;
-                            if (timerEl) timerEl.textContent = '00:00';
+                            callDurationSeconds = Number(data.elapsed_seconds || 0);
+                            if (timerEl) timerEl.textContent = '00:00 / 30:00';
                             if (callTimerInterval) clearInterval(callTimerInterval);
                             callTimerInterval = setInterval(updateCallTimer, 1000);
 
-                            // Start watching active call status & incoming ICE candidates
                             startActiveCallWatcher(callId);
                         } else if (data.call_status === 'rejected') {
                             clearInterval(callerPollInterval);
@@ -3619,7 +4040,7 @@
                 } catch (e) {
                     console.error('Error polling call status:', e);
                 }
-            }, 1500);
+            }, 1200);
         }
 
         // Receiver: Background polling for incoming call notifications
@@ -3687,6 +4108,11 @@
                 let answerSdp = null;
 
                 if (action === 'accept') {
+                    activeCallRole = 'receiver';
+                    lastAppliedOfferSdp = null;
+                    lastAppliedAnswerSdp = null;
+
+                    await loadIceServers();
                     await initLocalMedia();
                     const pc = setupPeerConnection(callId);
 
@@ -3702,19 +4128,23 @@
                     }
 
                     if (pc && offerSdp) {
-                        try {
-                            const offerObj = typeof offerSdp === 'string' ? JSON.parse(offerSdp) : offerSdp;
-                            await pc.setRemoteDescription(new RTCSessionDescription(offerObj));
-                            const answer = await pc.createAnswer();
-                            await pc.setLocalDescription(answer);
-                            answerSdp = JSON.stringify(answer);
-                        } catch (e) {
-                            console.error('Error creating WebRTC answer:', e);
+                        const offEnv = parseWebSdpEnvelope(offerSdp);
+                        if (offEnv && (offEnv.senderId === null || offEnv.senderId !== currentAuthUserId)) {
+                            try {
+                                await pc.setRemoteDescription(new RTCSessionDescription(offEnv.desc));
+                                lastAppliedOfferSdp = offerSdp;
+                                const answer = await pc.createAnswer();
+                                await pc.setLocalDescription(answer);
+                                answerSdp = encodeWebSdpEnvelope(answer);
+                                lastAppliedAnswerSdp = answerSdp;
+                            } catch (e) {
+                                console.error('Error creating WebRTC answer:', e);
+                            }
                         }
                     }
                 }
 
-                await fetch(`/chat/video-call/${callId}/respond`, {
+                const resp = await fetch(`/chat/video-call/${callId}/respond`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -3728,11 +4158,14 @@
                 });
 
                 if (action === 'accept') {
+                    if (resp.status === 409) {
+                        endVideoCallCleanly();
+                        alert('Panggilan sudah dibatalkan atau berakhir.');
+                        return;
+                    }
                     if (currentConvId && String(currentConvId) === String(convId)) {
-                        // In the same conversation, open video modal right away
                         joinAcceptedVideoCall(callId);
                     } else {
-                        // Redirect to the caller's conversation and auto join
                         window.location.href = `/chat?conversation_id=${convId}&auto_join_call=${callId}`;
                     }
                 }
@@ -3751,6 +4184,8 @@
             if (!modal) return;
 
             activeCallSessionId = callId;
+            activeCallRole = 'receiver';
+
             const badgeBox = document.getElementById('callLiveIndicatorBox');
             const badgeTxt = document.getElementById('callStatusBadgeText');
             const timerEl = document.getElementById('callDurationTimer');
@@ -3758,26 +4193,32 @@
 
             if (badgeBox) badgeBox.classList.remove('is-calling');
             if (badgeTxt) badgeTxt.textContent = 'LIVE';
+            const alreadyIceConnected = peerConnection && (peerConnection.iceConnectionState === 'connected' || peerConnection.iceConnectionState === 'completed');
             if (subtitleEl) {
-                subtitleEl.innerHTML = '<i class="fas fa-check-circle" style="color: #2fd8a0; margin-right: 4px;"></i> Audio &amp; Video Terhubung';
+                subtitleEl.innerHTML = alreadyIceConnected
+                    ? '<i class="fas fa-check-circle" style="color: #2fd8a0; margin-right: 4px;"></i> Terhubung Langsung (P2P HD)'
+                    : '<i class="fas fa-spinner fa-spin" style="color: #fbbf24; margin-right: 4px;"></i> Menyambungkan Audio &amp; Video...';
             }
 
             modal.style.display = 'flex';
+            await loadIceServers();
             await initLocalMedia();
 
-            // If peerConnection was not created yet (e.g. redirected from another conversation)
-            if (!peerConnection) {
-                const pc = setupPeerConnection(callId);
-                try {
-                    const stRes = await fetch(`/chat/video-call/${callId}/status`, {
-                        headers: { 'Accept': 'application/json' }
-                    });
-                    const stData = await stRes.json();
-                    if (pc && stData.offer_sdp && !pc.currentRemoteDescription) {
-                        const offerObj = typeof stData.offer_sdp === 'string' ? JSON.parse(stData.offer_sdp) : stData.offer_sdp;
-                        await pc.setRemoteDescription(new RTCSessionDescription(offerObj));
+            const pc = peerConnection || setupPeerConnection(callId);
+            try {
+                const stRes = await fetch(`/chat/video-call/${callId}/status`, {
+                    headers: { 'Accept': 'application/json' }
+                });
+                const stData = await stRes.json();
+                if (pc && stData.offer_sdp && stData.offer_sdp !== lastAppliedOfferSdp) {
+                    const offEnv = parseWebSdpEnvelope(stData.offer_sdp);
+                    if (offEnv && (offEnv.senderId === null || offEnv.senderId !== currentAuthUserId)) {
+                        await pc.setRemoteDescription(new RTCSessionDescription(offEnv.desc));
+                        lastAppliedOfferSdp = stData.offer_sdp;
                         const answer = await pc.createAnswer();
                         await pc.setLocalDescription(answer);
+                        const answerStr = encodeWebSdpEnvelope(answer);
+                        lastAppliedAnswerSdp = answerStr;
 
                         const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
                         await fetch(`/chat/video-call/${callId}/respond`, {
@@ -3787,18 +4228,19 @@
                                 'X-CSRF-TOKEN': token,
                                 'Accept': 'application/json',
                             },
-                            body: JSON.stringify({ action: 'accept', answer_sdp: JSON.stringify(answer) })
+                            body: JSON.stringify({ action: 'accept', answer_sdp: answerStr })
                         });
                     }
-                    if (stData.candidates) {
-                        await drainRemoteIceCandidates(stData.candidates);
-                    }
-                } catch (e) {
-                    console.error('Error auto-joining WebRTC call:', e);
                 }
+                if (stData.candidates) {
+                    await drainRemoteIceCandidates(stData.candidates);
+                }
+                callDurationSeconds = Number(stData.elapsed_seconds || 0);
+            } catch (e) {
+                console.error('Error auto-joining WebRTC call:', e);
+                callDurationSeconds = 0;
             }
 
-            callDurationSeconds = 0;
             if (timerEl) timerEl.textContent = '00:00 / 30:00';
             const remainingTimerEl = document.getElementById('callRemainingTimer');
             if (remainingTimerEl) remainingTimerEl.textContent = '30:00';
@@ -3811,7 +4253,7 @@
             startActiveCallWatcher(callId);
         }
 
-        // Active Call Watcher: detects if partner hangs up and drains ICE candidates
+        // Active Call Watcher: detects hangup, delayed SDP / ICE restart, and drains ICE candidates
         function startActiveCallWatcher(callId) {
             if (activeCallWatcherInterval) clearInterval(activeCallWatcherInterval);
 
@@ -3823,22 +4265,61 @@
                     const data = await res.json();
 
                     if (data.status === 'success') {
-                        if (data.call_status === 'ended') {
+                        if (data.call_status === 'ended' || data.call_status === 'missed' || data.call_status === 'rejected') {
                             clearInterval(activeCallWatcherInterval);
                             activeCallWatcherInterval = null;
+                            activeCallSessionId = null;
                             endVideoCallCleanly();
                             alert('Panggilan video telah diakhiri oleh mitra.');
-                            window.location.reload();
-                        } else {
-                            if (data.candidates) {
-                                await drainRemoteIceCandidates(data.candidates);
+                            return;
+                        }
+
+                        if (peerConnection && data.answer_sdp && data.answer_sdp !== lastAppliedAnswerSdp) {
+                            const ansEnv = parseWebSdpEnvelope(data.answer_sdp);
+                            if (ansEnv && (ansEnv.senderId === null || ansEnv.senderId !== currentAuthUserId)) {
+                                try {
+                                    await peerConnection.setRemoteDescription(new RTCSessionDescription(ansEnv.desc));
+                                    lastAppliedAnswerSdp = data.answer_sdp;
+                                } catch (e) {
+                                    console.warn('Watcher applying answer_sdp failed:', e);
+                                }
                             }
+                        }
+
+                        if (peerConnection && data.offer_sdp && data.offer_sdp !== lastAppliedOfferSdp) {
+                            const offEnv = parseWebSdpEnvelope(data.offer_sdp);
+                            if (offEnv && (offEnv.senderId === null || offEnv.senderId !== currentAuthUserId)) {
+                                try {
+                                    await peerConnection.setRemoteDescription(new RTCSessionDescription(offEnv.desc));
+                                    lastAppliedOfferSdp = data.offer_sdp;
+                                    const answer = await peerConnection.createAnswer();
+                                    await peerConnection.setLocalDescription(answer);
+                                    const answerStr = encodeWebSdpEnvelope(answer);
+                                    lastAppliedAnswerSdp = answerStr;
+                                    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+                                    await fetch(`/chat/video-call/${callId}/respond`, {
+                                        method: 'POST',
+                                        headers: {
+                                            'Content-Type': 'application/json',
+                                            'X-CSRF-TOKEN': token,
+                                            'Accept': 'application/json',
+                                        },
+                                        body: JSON.stringify({ action: 'accept', answer_sdp: answerStr })
+                                    });
+                                } catch (e) {
+                                    console.warn('Watcher applying offer_sdp failed:', e);
+                                }
+                            }
+                        }
+
+                        if (data.candidates) {
+                            await drainRemoteIceCandidates(data.candidates);
                         }
                     }
                 } catch (e) {
                     console.error('Error watching active call:', e);
                 }
-            }, 2500);
+            }, 1500);
         }
 
         const MAX_CALL_DURATION_SECONDS = 1800; // 30 Menit limit per panggilan
@@ -4025,22 +4506,37 @@
             if (callTimerInterval) { clearInterval(callTimerInterval); callTimerInterval = null; }
             if (callerPollInterval) { clearInterval(callerPollInterval); callerPollInterval = null; }
             if (activeCallWatcherInterval) { clearInterval(activeCallWatcherInterval); activeCallWatcherInterval = null; }
+            if (webStatsInterval) { clearInterval(webStatsInterval); webStatsInterval = null; }
             if (callTimeoutTimer) { clearTimeout(callTimeoutTimer); callTimeoutTimer = null; }
+            webIceCheckingStartedAt = 0;
+            const unmuteBtn = document.getElementById('webUnmutePromptBtn');
+            if (unmuteBtn) unmuteBtn.style.display = 'none';
 
             if (peerConnection) {
                 try {
                     peerConnection.ontrack = null;
                     peerConnection.onicecandidate = null;
+                    peerConnection.oniceconnectionstatechange = null;
+                    peerConnection.onconnectionstatechange = null;
                     peerConnection.close();
                 } catch (e) {}
                 peerConnection = null;
             }
             processedIceCandidateCount = 0;
+            pendingLocalIceCandidates = [];
+            remoteMediaStream = null;
+            lastAppliedOfferSdp = null;
+            lastAppliedAnswerSdp = null;
+            iceRestartAttempted = false;
+            pendingIncomingCall = null;
+            hideCallSecurityBanner();
 
             const remoteVideo = document.getElementById('remoteVideoElement');
             if (remoteVideo) {
                 remoteVideo.srcObject = null;
                 remoteVideo.style.display = 'none';
+                remoteVideo.style.opacity = '1';
+                remoteVideo.style.pointerEvents = 'auto';
             }
             const remotePartnerSim = document.getElementById('remotePartnerSimulation');
             if (remotePartnerSim) {
@@ -4057,6 +4553,7 @@
         async function endVideoCall() {
             const callId = activeCallSessionId;
             const duration = callDurationSeconds;
+            activeCallSessionId = null;
             endVideoCallCleanly();
 
             const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
@@ -4078,9 +4575,6 @@
                     console.error('Error ending call:', err);
                 }
             }
-
-            activeCallSessionId = null;
-            window.location.reload();
         }
 
         // Auto join & background polling bootstrapper
@@ -4200,9 +4694,9 @@
                     if (dec.call_status === 'missed') return '📞 Panggilan tak terjawab';
                     if (dec.message) return dec.message;
                     if (dec.chat_message) return dec.chat_message;
-                    return '🤖 Rekomendasi dari SwapBot AI';
+                    return '🤖 Rekomendasi dari Swappin AI';
                 } catch (e) {
-                    return '🤖 Rekomendasi dari SwapBot AI';
+                    return '🤖 Rekomendasi dari Swappin AI';
                 }
             }
             return text;
@@ -4298,6 +4792,10 @@
                 if (result.status === 'success') {
                     if (result.partner) {
                         updatePartnerPresenceUI(result.partner);
+                        const activeAv = document.querySelector('.active-user-avatar');
+                        if (activeAv && result.partner.avatar && activeAv.getAttribute('src') !== result.partner.avatar) {
+                            activeAv.setAttribute('src', result.partner.avatar);
+                        }
                     }
 
                     if (Array.isArray(result.data)) {
@@ -4313,7 +4811,7 @@
                             if (hasNewMessage && lastMsg && lastMsg.sender_id !== currentAuthUserId && lastMessageCount > 0) {
                                 playNotificationTone();
                                 const isBot = lastMsg.type === 'swapbot' || (typeof lastMsg.body === 'string' && (lastMsg.body.includes('"action_triggered"') || lastMsg.body.includes('"phase"')));
-                                const sender = isBot ? 'SwapBot AI' : (result.partner?.name || 'Partner');
+                                const sender = isBot ? 'Swappin AI' : (result.partner?.name || 'Partner');
                                 const preview = getMessagePreviewText(lastMsg);
                                 showChatToastNotification(sender, preview, isBot);
                                 flashDocumentTitle(sender);
@@ -4373,6 +4871,10 @@
                             if (dot) {
                                 dot.style.display = conn.is_online ? 'block' : 'none';
                             }
+                            const av = item.querySelector('.conn-avatar');
+                            if (av && conn.avatar && av.getAttribute('src') !== conn.avatar) {
+                                av.setAttribute('src', conn.avatar);
+                            }
                         }
                     });
                 }
@@ -4405,6 +4907,10 @@
                         const dot = row.querySelector('.conn-online-dot');
                         if (dot) {
                             dot.style.display = conv.partner?.is_online ? 'block' : 'none';
+                        }
+                        const rowAvatar = row.querySelector('.conv-avatar');
+                        if (rowAvatar && conv.partner?.avatar && rowAvatar.getAttribute('src') !== conv.partner.avatar) {
+                            rowAvatar.setAttribute('src', conv.partner.avatar);
                         }
 
                         const snippetEl = row.querySelector('.conv-snippet');
@@ -4463,6 +4969,7 @@
 
             chatFeed.innerHTML = html;
             chatFeed.scrollTop = chatFeed.scrollHeight;
+            syncVoicePlayerButtons();
         }
 
         function buildMessageHtml(msg) {
@@ -4514,12 +5021,12 @@
             }
 
             if (msg.type === 'audio' || msg.type === 'voice') {
-                const durSec = att?.duration || 0;
-                const durFormatted = durSec > 0 ? String(Math.floor(durSec/60)).padStart(2, '0') + ':' + String(durSec%60).padStart(2, '0') : '00:15';
+                const durSec = Math.max(1, parseInt(att?.duration || '0', 10) || 0);
+                const durFormatted = String(Math.floor(durSec/60)).padStart(2, '0') + ':' + String(durSec%60).padStart(2, '0');
                 const audioUrl = att?.url || '';
                 return `
                     <div class="chat-bubble ${bubbleClass}">
-                        <div class="voice-note-player">
+                        <div class="voice-note-player" data-audio-url="${escapeHtml(audioUrl)}" data-duration-sec="${durSec}">
                             <button type="button" class="vn-play-btn" onclick="togglePlayVoiceNote(this)">
                                 <i class="fas fa-play"></i>
                             </button>
@@ -4532,7 +5039,6 @@
                                 </div>
                             </div>
                             <span class="vn-duration">${escapeHtml(durFormatted)}</span>
-                            <audio src="${escapeHtml(audioUrl)}" preload="metadata" style="display: none;"></audio>
                         </div>
                         <div class="bubble-time" style="display: flex; align-items: center; justify-content: flex-end; gap: 4px;"><span>${escapeHtml(timeStr)}</span>${checkmarkHtml}</div>
                     </div>`;
@@ -4556,7 +5062,7 @@
                                 <div class="chat-doc-name" title="${escapeHtml(att.name || 'Dokumen')}">${escapeHtml(att.name || 'Dokumen')}</div>
                                 <div class="chat-doc-meta">${escapeHtml(ext.toUpperCase())}</div>
                             </div>
-                            <a href="${escapeHtml(att.url)}" download="${escapeHtml(att.name || 'file')}" class="btn-download-doc" title="Unduh File">
+                            <a href="${escapeHtml(att.url)}" target="_blank" rel="noopener" download="${escapeHtml(att.name || 'file')}" class="btn-download-doc" title="Unduh / Buka File">
                                 <i class="fas fa-download"></i>
                             </a>
                         </div>
@@ -5236,7 +5742,7 @@
                         <div style="text-align: center; color: #94a3b8; padding: 3rem 1rem;">
                             <i class="fas fa-sparkles" style="font-size: 2rem; margin-bottom: 0.75rem; color: #7c5cff;"></i>
                             <h4 style="margin: 0 0 4px 0; color: #fff; font-size: 0.95rem;">Belum ada catatan materi</h4>
-                            <p style="margin: 0; font-size: 0.8rem;">SwapBot akan mencatat poin ilmu dan rumus penting seiring obrolan berlangsung.</p>
+                            <p style="margin: 0; font-size: 0.8rem;">Swappin akan mencatat poin ilmu dan rumus penting seiring obrolan berlangsung.</p>
                         </div>`;
                 }
             } catch (e) {
@@ -5272,9 +5778,23 @@
                     sendBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
                 }
 
-                const formData = new FormData(chatSendForm);
+                const formData = new FormData();
+                const csrfToken = chatSendForm.querySelector('input[name="_token"]')?.value
+                    || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')
+                    || '';
+                const convIdField = document.getElementById('chatConvId')?.value || '';
+                formData.append('_token', csrfToken);
+                formData.append('conversation_id', convIdField);
+                formData.append('type', 'text');
+                if (text) {
+                    formData.append('body', text);
+                }
+                if (hasFile) {
+                    formData.append('file', fileInput.files[0]);
+                }
+
                 const sendCtrl = new AbortController();
-                const sendTimer = setTimeout(() => sendCtrl.abort(), 12000);
+                const sendTimer = setTimeout(() => sendCtrl.abort(), 120000);
 
                 try {
                     const res = await fetch(chatSendForm.getAttribute('action') || '/chat/send', {

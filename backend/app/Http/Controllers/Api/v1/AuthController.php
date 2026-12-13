@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Api\v1;
 
 use App\Http\Controllers\Controller;
 use App\Mail\EmailVerificationMail;
+use App\Models\Badge;
 use App\Models\EmailVerificationCode;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
@@ -49,7 +51,7 @@ class AuthController extends Controller
         try {
             Mail::to($user->email)->send(new EmailVerificationMail($user, $codeRecord->code));
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Gagal kirim email verifikasi: '.$e->getMessage());
+            Log::warning('Gagal kirim email verifikasi: '.$e->getMessage());
         }
 
         return response()->json([
@@ -152,7 +154,7 @@ class AuthController extends Controller
         try {
             Mail::to($user->email)->send(new EmailVerificationMail($user, $codeRecord->code));
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Gagal kirim ulang email verifikasi: '.$e->getMessage());
+            Log::warning('Gagal kirim ulang email verifikasi: '.$e->getMessage());
         }
 
         return response()->json([
@@ -189,7 +191,7 @@ class AuthController extends Controller
             try {
                 Mail::to($user->email)->send(new EmailVerificationMail($user, $codeRecord->code));
             } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning('Gagal kirim email verifikasi saat login: '.$e->getMessage());
+                Log::warning('Gagal kirim email verifikasi saat login: '.$e->getMessage());
             }
 
             return response()->json([
@@ -225,8 +227,8 @@ class AuthController extends Controller
         $user = $request->user();
         $user->syncDailyStreakStatus();
         $user->load([
-            'teachSkills',
-            'learnSkills',
+            'teachSkills.category',
+            'learnSkills.category',
             'badges',
             'activityDays' => fn ($q) => $q->orderBy('activity_date', 'desc')->limit(7),
         ]);
@@ -263,7 +265,11 @@ class AuthController extends Controller
             'bio' => 'nullable|string|max:1000',
             'phone' => 'nullable|string|max:50',
             'avatar' => 'nullable|string|max:500',
-            'avatar_file' => 'nullable|image|max:5120',
+            'avatar_file' => 'nullable|image|mimes:png,jpeg,jpg|max:10240',
+        ], [
+            'avatar_file.image' => 'File foto profil harus berupa gambar (PNG, JPEG, atau JPG).',
+            'avatar_file.mimes' => 'Format foto profil yang diizinkan hanya PNG, JPEG, atau JPG.',
+            'avatar_file.max' => 'Ukuran foto profil maksimal 10 MB.',
         ]);
 
         if ($request->hasFile('avatar_file')) {
@@ -272,19 +278,33 @@ class AuthController extends Controller
             if (! is_dir($uploadDir)) {
                 mkdir($uploadDir, 0755, true);
             }
-            $filename = 'avatar_'.$user->id.'_'.time().'.'.$file->getClientOriginalExtension();
+            $ext = strtolower((string) ($file->getClientOriginalExtension() ?: $file->extension() ?: 'jpg'));
+            $filename = 'avatar_'.$user->id.'_'.time().'.'.$ext;
             $file->move($uploadDir, $filename);
-            $validated['avatar'] = asset('uploads/avatars/'.$filename);
+
+            $oldPath = User::normalizeStoredAvatarValue((string) $user->getRawOriginal('avatar'));
+            if (str_starts_with($oldPath, '/uploads/avatars/') && $oldPath !== '/uploads/avatars/'.$filename) {
+                $fullOld = public_path(ltrim($oldPath, '/'));
+                if (is_file($fullOld)) {
+                    @unlink($fullOld);
+                }
+            }
+
+            $validated['avatar'] = '/uploads/avatars/'.$filename;
         }
 
         unset($validated['avatar_file']);
 
-        $finalAvatar = array_key_exists('avatar', $validated) && ! empty($validated['avatar'])
-            ? trim((string) $validated['avatar'])
-            : trim((string) ($user->avatar ?? ''));
+        $finalAvatar = User::normalizeStoredAvatarValue((string) ($validated['avatar'] ?? ''));
+        if ($finalAvatar === '') {
+            $finalAvatar = User::normalizeStoredAvatarValue((string) $user->getRawOriginal('avatar'));
+            unset($validated['avatar']);
+        } else {
+            $validated['avatar'] = $finalAvatar;
+        }
 
         $tempCheckUser = clone $user;
-        $tempCheckUser->avatar = $finalAvatar;
+        $tempCheckUser->setRawAttributes(array_merge($user->getAttributes(), ['avatar' => $finalAvatar]));
         if (! $tempCheckUser->has_profile_photo) {
             return response()->json([
                 'status' => 'error',
@@ -298,8 +318,41 @@ class AuthController extends Controller
             'status' => 'success',
             'message' => 'Profil berhasil diperbarui.',
             'data' => [
-                'user' => $user->fresh(['teachSkills', 'learnSkills', 'badges']),
+                'user' => $user->fresh(['teachSkills.category', 'learnSkills.category', 'badges']),
             ],
+        ]);
+    }
+
+    /**
+     * Change authenticated user's password.
+     */
+    public function changePassword(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'current_password' => 'required|string',
+            'new_password' => 'required|string|min:6|confirmed',
+        ], [
+            'current_password.required' => 'Password saat ini wajib diisi.',
+            'new_password.required' => 'Password baru wajib diisi.',
+            'new_password.min' => 'Password baru minimal 6 karakter.',
+            'new_password.confirmed' => 'Konfirmasi password baru tidak cocok.',
+        ]);
+
+        if (! Hash::check($validated['current_password'], $user->password)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Password saat ini tidak sesuai.',
+            ], 422);
+        }
+
+        $user->password = Hash::make($validated['new_password']);
+        $user->save();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Password akun berhasil diperbarui.',
         ]);
     }
 
@@ -309,7 +362,7 @@ class AuthController extends Controller
     public function badges(Request $request): JsonResponse
     {
         $user = $request->user();
-        $allBadges = \App\Models\Badge::all();
+        $allBadges = Badge::all();
         $earnedBadgeIds = $user->badges()->pluck('badges.id')->toArray();
 
         $data = $allBadges->map(function ($badge) use ($earnedBadgeIds, $user) {

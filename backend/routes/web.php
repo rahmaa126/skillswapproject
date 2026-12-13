@@ -114,6 +114,9 @@ Route::post('/chat/heartbeat', [WebAuthController::class, 'chatHeartbeat'])
 Route::post('/chat/offline', [WebAuthController::class, 'chatOffline'])
     ->name('user.chat.offline');
 
+Route::get('/chat/video-call/ice-servers', [WebAuthController::class, 'getVideoCallIceServers'])
+    ->name('user.chat.videoCallIceServers');
+
 Route::post('/chat/video-call/initiate', [WebAuthController::class, 'initiateVideoCall'])
     ->name('user.chat.videoCallInitiate');
 
@@ -123,6 +126,9 @@ Route::get('/chat/video-call/incoming', [WebAuthController::class, 'checkIncomin
 Route::get('/chat/video-call/{id}/status', [WebAuthController::class, 'getCallStatus'])
     ->name('user.chat.videoCallStatus');
 
+Route::post('/chat/video-call/{id}/offer', [WebAuthController::class, 'updateVideoCallOffer'])
+    ->name('user.chat.videoCallOffer');
+
 Route::post('/chat/video-call/{id}/respond', [WebAuthController::class, 'respondVideoCall'])
     ->name('user.chat.videoCallRespond');
 
@@ -131,6 +137,9 @@ Route::post('/chat/video-call/{id}/ice-candidate', [WebAuthController::class, 's
 
 Route::post('/chat/video-call/log', [WebAuthController::class, 'logVideoCall'])
     ->name('user.chat.videoCallLog');
+
+Route::get('/mobile/video-call/{id}', [WebAuthController::class, 'mobileVideoCallRoom'])
+    ->name('mobile.videoCallRoom');
 
 Route::get('/chat/start/{userId}', [WebAuthController::class, 'startChat'])
     ->name('user.chat.start');
@@ -157,6 +166,10 @@ Route::get('/profile', [WebAuthController::class, 'profile'])
 Route::post('/profile', [WebAuthController::class, 'updateProfile'])
     ->name('user.profile.update');
 
+Route::post('/profile/password', [WebAuthController::class, 'changePassword'])
+    ->middleware('auth')
+    ->name('user.profile.changePassword');
+
 Route::post('/profile/skills', [WebAuthController::class, 'addUserSkill'])
     ->name('user.profile.addSkill');
 
@@ -172,6 +185,9 @@ Route::post('/swaps/{id}/accept', [WebAuthController::class, 'acceptSwap'])
 
 Route::post('/swaps/{id}/reject', [WebAuthController::class, 'rejectSwap'])
     ->name('user.swaps.reject');
+
+Route::get('/notifications/poll', [WebAuthController::class, 'pollNotifications'])
+    ->name('user.notifications.poll');
 
 Route::post('/notifications/mark-all-read', [WebAuthController::class, 'markAllNotificationsRead'])
     ->name('user.notifications.markAllRead');

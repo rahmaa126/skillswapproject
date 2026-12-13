@@ -25,7 +25,7 @@
         </div>
 
         <!-- Scrollable Body -->
-        <div class="notif-menu-body">
+        <div class="notif-menu-body" id="notifMenuBody">
             <!-- 0. TANTANGAN BATTLE 1V1 MENUNGGU KONFIRMASI -->
             @if(isset($pendingBattleChallenges) && $pendingBattleChallenges->isNotEmpty())
                 <div class="notif-section-title">
@@ -569,5 +569,175 @@ async function markAllNotifsRead(e) {
         console.error(err);
     }
 }
+
+// Live Polling for Incoming Swap Confirmations, Challenges & Notifications on Web
+(function initLiveWebNotifPoller() {
+    let lastNotifSignature = '';
+    let knownPendingSwapIds = new Set(@json(isset($pendingSwapRequests) ? $pendingSwapRequests->pluck('id') : []));
+    let knownPendingChalIds = new Set(@json(isset($pendingBattleChallenges) ? $pendingBattleChallenges->pluck('id') : []));
+
+    function escHtml(str) {
+        return String(str ?? '').replace(/[&<>"']/g, s => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[s]));
+    }
+
+    function showLiveSwapToast(title, body) {
+        let toast = document.getElementById('liveIncomingSwapToast');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'liveIncomingSwapToast';
+            toast.style.cssText = 'position:fixed;top:76px;right:20px;z-index:9998;width:330px;max-width:90vw;background:#191244;border:1.5px solid #2fd8a0;border-radius:14px;padding:12px 14px;box-shadow:0 16px 36px rgba(0,0,0,0.65);color:#fff;cursor:pointer;';
+            toast.onclick = function() {
+                toast.style.display = 'none';
+                const menu = document.getElementById('notifDropdownMenu');
+                if (menu) menu.classList.add('show');
+            };
+            document.body.appendChild(toast);
+        }
+        toast.innerHTML = `
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                <i class="fas fa-handshake" style="color:#2fd8a0;"></i>
+                <strong style="font-size:0.86rem;color:#2fd8a0;">${escHtml(title)}</strong>
+            </div>
+            <div style="font-size:0.78rem;color:#d6d1f0;line-height:1.4;margin-bottom:6px;">${escHtml(body)}</div>
+            <div style="font-size:0.72rem;font-weight:800;color:#c4b5fd;">Klik untuk Konfirmasi (Setujui / Tolak) →</div>
+        `;
+        toast.style.display = 'block';
+        setTimeout(() => { if (toast) toast.style.display = 'none'; }, 7000);
+    }
+
+    async function pollNotificationsNow() {
+        try {
+            const res = await fetch('{{ route('user.notifications.poll') }}', { headers: { 'Accept': 'application/json' } });
+            if (!res.ok) return;
+            const json = await res.json();
+            if (!json || json.status !== 'success') return;
+
+            const unreadCount = Number(json.unread_count || 0);
+            const pendingSwaps = Array.isArray(json.pending_swaps) ? json.pending_swaps : [];
+            const pendingChallenges = Array.isArray(json.pending_challenges) ? json.pending_challenges : [];
+            const notifs = Array.isArray(json.notifications) ? json.notifications : [];
+
+            // Detect brand-new incoming swap request
+            pendingSwaps.forEach(sw => {
+                if (!knownPendingSwapIds.has(sw.id)) {
+                    knownPendingSwapIds.add(sw.id);
+                    const reqName = sw.requester?.name || 'Rekan Komunitas';
+                    const pSkill = sw.partner_skill?.name || 'Skill Anda';
+                    const rSkill = sw.requester_skill?.name || 'Skill Mitra';
+                    showLiveSwapToast('Ajakan Swap Baru Masuk! 🤝', `${reqName} ingin belajar ${pSkill} dan menawarkan ${rSkill}.`);
+                }
+            });
+            pendingChallenges.forEach(ch => {
+                if (!knownPendingChalIds.has(ch.id)) {
+                    knownPendingChalIds.add(ch.id);
+                    showLiveSwapToast('Tantangan Duel 1v1 Masuk! ⚔️', `${ch.challenger?.name || 'Penantang'} menantangmu berduel ${ch.skill?.name || ''}.`);
+                }
+            });
+
+            // Sync Bell Badge
+            const toggleBtn = document.getElementById('notifToggleBtn');
+            let badge = document.getElementById('notifBadgePill');
+            if (unreadCount > 0) {
+                if (!badge && toggleBtn) {
+                    badge = document.createElement('span');
+                    badge.className = 'notif-badge-pill';
+                    badge.id = 'notifBadgePill';
+                    toggleBtn.appendChild(badge);
+                }
+                if (badge) badge.textContent = unreadCount > 9 ? '9+' : String(unreadCount);
+            } else if (badge) {
+                badge.remove();
+            }
+
+            // Update dropdown body only if content changed and user isn't mid-click
+            const sig = JSON.stringify({
+                s: pendingSwaps.map(x => x.id),
+                c: pendingChallenges.map(x => x.id),
+                n: notifs.slice(0, 10).map(x => `${x.id}:${x.is_read}`),
+            });
+            if (sig === lastNotifSignature) return;
+            lastNotifSignature = sig;
+
+            const bodyEl = document.getElementById('notifMenuBody');
+            if (!bodyEl) return;
+
+            let html = '';
+            if (pendingChallenges.length > 0) {
+                html += `<div class="notif-section-title"><i class="fas fa-bolt" style="color: var(--warning);"></i><span>Tantangan Duel 1v1 (${pendingChallenges.length})</span></div>`;
+                pendingChallenges.forEach(ch => {
+                    const av = escHtml(ch.challenger?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100');
+                    html += `
+                        <div class="notif-swap-card" id="battleChalCard-${ch.id}">
+                            <div class="notif-swap-user">
+                                <img src="${av}" class="notif-avatar" alt="Avatar">
+                                <div style="flex-grow:1;min-width:0;">
+                                    <div class="notif-user-name">${escHtml(ch.challenger?.name || 'Penantang')}</div>
+                                    <div class="notif-time">Baru saja • 60s/soal</div>
+                                </div>
+                            </div>
+                            <div class="notif-swap-details">
+                                <div class="notif-skill-line"><span class="skill-label">Skill Duel:</span><span class="skill-val text-accent">${escHtml(ch.skill?.name || 'SkillSwap')}</span></div>
+                            </div>
+                            <div class="notif-action-row" id="battleChalActionRow-${ch.id}">
+                                <button type="button" class="btn-swap-approve" onclick="respondBattleChallengeNotif(${ch.id}, 'accept', this)"><i class="fas fa-bolt"></i> Terima Duel</button>
+                                <button type="button" class="btn-swap-decline" onclick="respondBattleChallengeNotif(${ch.id}, 'decline', this)"><i class="fas fa-times"></i> Tolak</button>
+                            </div>
+                        </div>`;
+                });
+            }
+
+            if (pendingSwaps.length > 0) {
+                html += `<div class="notif-section-title"><i class="fas fa-handshake" style="color: var(--accent);"></i><span>Ajakan Swap Menunggu Persetujuan (${pendingSwaps.length})</span></div>`;
+                pendingSwaps.forEach(req => {
+                    const av = escHtml(req.requester?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100');
+                    html += `
+                        <div class="notif-swap-card" id="swapReqCard-${req.id}">
+                            <div class="notif-swap-user">
+                                <img src="${av}" class="notif-avatar" alt="Avatar">
+                                <div style="flex-grow:1;min-width:0;">
+                                    <div class="notif-user-name">${escHtml(req.requester?.name || 'Partner')}</div>
+                                    <div class="notif-time">Menunggu konfirmasi kamu</div>
+                                </div>
+                            </div>
+                            <div class="notif-swap-details">
+                                <div class="notif-skill-line"><span class="skill-label">Ingin belajar:</span><span class="skill-val text-accent">${escHtml(req.partner_skill?.name || 'Skill Anda')}</span></div>
+                                <div class="notif-skill-line"><span class="skill-label">Menawarkan:</span><span class="skill-val text-primary">${escHtml(req.requester_skill?.name || 'Keahlian Mitra')}</span></div>
+                                ${req.message ? `<div class="notif-swap-msg">&ldquo;${escHtml(req.message)}&rdquo;</div>` : ''}
+                            </div>
+                            <div class="notif-action-row" id="swapActionRow-${req.id}">
+                                <button type="button" class="btn-swap-approve" onclick="respondSwap(${req.id}, 'accept', this)"><i class="fas fa-check"></i> Setujui Swap</button>
+                                <button type="button" class="btn-swap-decline" onclick="respondSwap(${req.id}, 'reject', this)"><i class="fas fa-times"></i> Tolak</button>
+                            </div>
+                        </div>`;
+                });
+            }
+
+            if (notifs.length > 0) {
+                html += `<div class="notif-section-title" style="margin-top:0.75rem;"><i class="fas fa-clock" style="color:var(--text-muted);"></i><span>Riwayat Pemberitahuan</span></div>`;
+                notifs.forEach(n => {
+                    html += `
+                        <div class="notif-general-item ${n.is_read ? 'is-read' : 'is-unread'}">
+                            <div class="notif-general-icon"><i class="fas fa-bell" style="color: var(--primary);"></i></div>
+                            <div style="flex-grow:1;min-width:0;">
+                                <div class="notif-item-title">${escHtml(n.title)}</div>
+                                <div class="notif-item-body">${escHtml(n.body)}</div>
+                            </div>
+                            ${!n.is_read ? '<span class="unread-dot"></span>' : ''}
+                        </div>`;
+                });
+            }
+
+            if (!html) {
+                html = `<div class="notif-empty-state"><div class="notif-empty-icon"><i class="fas fa-bell-slash"></i></div><div class="notif-empty-title">Belum Ada Notifikasi</div><div class="notif-empty-desc">Ajakan swap skill baru dan aktivitas akun kamu akan muncul di sini.</div></div>`;
+            }
+
+            bodyEl.innerHTML = html;
+        } catch (err) {}
+    }
+
+    setInterval(pollNotificationsNow, 4000);
+})();
 </script>
 

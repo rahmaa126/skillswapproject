@@ -4,13 +4,23 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Platform,
   Alert,
   LogBox,
   AppState,
   Modal,
   Animated,
+  Image,
+  PermissionsAndroid,
+  Platform,
+  Linking,
+  useWindowDimensions,
 } from 'react-native';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  requestCameraPermissionsAsync,
+  requestMicrophonePermissionsAsync,
+} from 'expo-camera';
+import VideoCallModal from './src/components/VideoCallModal';
 
 LogBox.ignoreLogs([
   'SafeAreaView has been deprecated',
@@ -105,7 +115,10 @@ const TabGlyph = ({ type, active, badgeCount = 0 }) => {
   }
 };
 
-export default function App() {
+function AppContent() {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isCompactScreen = width < 360;
   const [currentTab, setCurrentTab] = useState('home');
   // Inisialisasi: Jika sudah ada sesi tersimpan, langsung masuk ke app. Jika belum, tampilkan Landing Page.
   const [authMode, setAuthMode] = useState(currentUser ? null : 'landing'); // 'landing' | 'login' | 'register' | 'verify' | null
@@ -113,9 +126,129 @@ export default function App() {
   const [user, setUser] = useState(currentUser);
   const [isInChat, setIsInChat] = useState(false);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [pendingSwapsCount, setPendingSwapsCount] = useState(0);
+  const [incomingSwapBanner, setIncomingSwapBanner] = useState(null);
+  const knownPendingSwapIdsRef = useRef(new Set());
+  const isFirstNotifSyncRef = useRef(true);
   const [levelUpModalData, setLevelUpModalData] = useState(null);
   const levelUpScale = useRef(new Animated.Value(0.65)).current;
   const levelUpOpacity = useRef(new Animated.Value(0)).current;
+
+  // Global Cross-Tab Video Call State
+  const [incomingCallSession, setIncomingCallSession] = useState(null);
+  const [activeVideoCall, setActiveVideoCall] = useState(null);
+  const [callRefreshKey, setCallRefreshKey] = useState(0);
+  const isStartingCallRef = useRef(false);
+  const isAcceptingCallRef = useRef(false);
+
+  const ensureCallMediaPermissions = async () => {
+    try {
+      let camGranted = false;
+      let micGranted = false;
+
+      if (Platform.OS === 'android') {
+        const result = await PermissionsAndroid.requestMultiple([
+          PermissionsAndroid.PERMISSIONS.CAMERA,
+          PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+        ]);
+        camGranted = result[PermissionsAndroid.PERMISSIONS.CAMERA] === PermissionsAndroid.RESULTS.GRANTED;
+        micGranted = result[PermissionsAndroid.PERMISSIONS.RECORD_AUDIO] === PermissionsAndroid.RESULTS.GRANTED;
+      }
+
+      if (!camGranted) {
+        const camRes = await requestCameraPermissionsAsync().catch(() => null);
+        camGranted = Boolean(camRes?.granted);
+      }
+      if (!micGranted) {
+        const micRes = await requestMicrophonePermissionsAsync().catch(() => null);
+        micGranted = Boolean(micRes?.granted);
+      }
+
+      if (!camGranted || !micGranted) {
+        Alert.alert(
+          'Izin Kamera & Mikrofon Diperlukan',
+          'Aktifkan izin Kamera dan Mikrofon untuk Expo Go di Pengaturan HP agar video & suara Anda bisa aktif.',
+          [
+            { text: 'Buka Pengaturan', onPress: () => Linking.openSettings().catch(() => {}) },
+            { text: 'Lanjutkan Tanpa Media', style: 'cancel' },
+          ]
+        );
+        return false;
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  };
+
+  const handleStartOutgoingVideoCall = async (conversationId, partnerName = 'Mitra') => {
+    if (!conversationId || isStartingCallRef.current || activeVideoCall) return;
+    isStartingCallRef.current = true;
+    try {
+      await ensureCallMediaPermissions();
+      const res = await apiService.initiateVideoCall(conversationId);
+      if (!res || !res.call?.id) {
+        Alert.alert('Gagal Memulai Panggilan', res?.message || res?.error || 'Sesi panggilan tidak dapat dibuat.');
+        return;
+      }
+      const roomUrl = await apiService.getMobileVideoCallRoomUrl(res.call.id);
+      if (!roomUrl) {
+        Alert.alert('Gagal Memuat Ruang', 'Tautan ruang video call gagal dibuat.');
+        return;
+      }
+      setActiveVideoCall({
+        callId: res.call.id,
+        roomUrl,
+        partnerName,
+        conversationId,
+      });
+    } catch (e) {
+      Alert.alert('Kesalahan Jaringan', 'Tidak dapat menghubungi server untuk memulai Video Call.');
+    } finally {
+      isStartingCallRef.current = false;
+    }
+  };
+
+  const handleAcceptGlobalIncomingCall = async () => {
+    if (!incomingCallSession || isAcceptingCallRef.current || activeVideoCall) return;
+    isAcceptingCallRef.current = true;
+    const call = incomingCallSession;
+    try {
+      await ensureCallMediaPermissions();
+      const resp = await apiService.respondVideoCall(call.id, 'accept');
+      if (resp && resp.status === 'error') {
+        setIncomingCallSession(null);
+        Alert.alert('Panggilan Berakhir', resp.message || 'Panggilan sudah dibatalkan oleh pemanggil.');
+        return;
+      }
+      const roomUrl = await apiService.getMobileVideoCallRoomUrl(call.id);
+      setIncomingCallSession(null);
+      if (!roomUrl) {
+        Alert.alert('Gagal Memuat Ruang', 'Tautan ruang video call tidak tersedia.');
+        return;
+      }
+      setActiveVideoCall({
+        callId: call.id,
+        roomUrl,
+        partnerName: call?.caller?.name || 'Mitra',
+        conversationId: call.conversation_id,
+      });
+    } catch (e) {
+      setIncomingCallSession(null);
+      Alert.alert('Gagal Menerima Panggilan', 'Terjadi kesalahan jaringan.');
+    } finally {
+      isAcceptingCallRef.current = false;
+    }
+  };
+
+  const handleRejectGlobalIncomingCall = async () => {
+    if (!incomingCallSession) return;
+    const callId = incomingCallSession.id;
+    setIncomingCallSession(null);
+    try {
+      await apiService.respondVideoCall(callId, 'reject');
+    } catch (e) {}
+  };
 
   useEffect(() => {
     const unsubLvl = subscribeLevelUp((evt) => {
@@ -154,16 +287,37 @@ export default function App() {
           const total = convs.reduce((sum, c) => sum + Number(c.unread_count || 0), 0);
           setUnreadChatCount(total);
         }
-        if (isMounted && notifRes && Array.isArray(notifRes.data)) {
-          const unreadLvl = notifRes.data.find((n) => n.type === 'level_up' && !n.is_read);
-          if (unreadLvl) {
-            emitLevelUpEvent({
-              notification_id: unreadLvl.id,
-              new_level: Number(unreadLvl.reference_id || user.level || 2),
-              bonus_xp: 50,
-              title: unreadLvl.title,
-              body: unreadLvl.body,
-            });
+        if (isMounted && notifRes) {
+          const pendingSwaps = Array.isArray(notifRes.pending_swaps) ? notifRes.pending_swaps : [];
+          setPendingSwapsCount(pendingSwaps.length);
+
+          if (!isFirstNotifSyncRef.current) {
+            const newlyArrived = pendingSwaps.find((sw) => !knownPendingSwapIdsRef.current.has(sw.id));
+            if (newlyArrived) {
+              setIncomingSwapBanner({
+                id: newlyArrived.id,
+                sender: newlyArrived.requester?.name || 'Rekan Komunitas',
+                skill: newlyArrived.partner_skill?.name || newlyArrived.partnerSkill?.name || 'Skill Anda',
+              });
+              setTimeout(() => {
+                setIncomingSwapBanner(null);
+              }, 7000);
+            }
+          }
+          pendingSwaps.forEach((sw) => knownPendingSwapIdsRef.current.add(sw.id));
+          isFirstNotifSyncRef.current = false;
+
+          if (Array.isArray(notifRes.data)) {
+            const unreadLvl = notifRes.data.find((n) => n.type === 'level_up' && !n.is_read);
+            if (unreadLvl) {
+              emitLevelUpEvent({
+                notification_id: unreadLvl.id,
+                new_level: Number(unreadLvl.reference_id || user.level || 2),
+                bonus_xp: 50,
+                title: unreadLvl.title,
+                body: unreadLvl.body,
+              });
+            }
           }
         }
       } catch (e) {}
@@ -187,14 +341,40 @@ export default function App() {
     };
   }, [user?.id, authMode]);
 
+  // Global Incoming Video Call Polling across ALL tabs
+  useEffect(() => {
+    if (!user || !user.id || authMode || activeVideoCall) return;
+
+    let isMounted = true;
+    const pollIncomingCall = async () => {
+      try {
+        const res = await apiService.checkIncomingCall();
+        if (!isMounted) return;
+        if (res && res.incoming && res.call) {
+          setIncomingCallSession(res.call);
+        } else if (res && res.ok && !res.incoming) {
+          setIncomingCallSession(null);
+        }
+      } catch (e) {}
+    };
+
+    pollIncomingCall();
+    const timer = setInterval(pollIncomingCall, 2500);
+    return () => {
+      isMounted = false;
+      clearInterval(timer);
+    };
+  }, [user?.id, authMode, Boolean(activeVideoCall)]);
+
   useEffect(() => {
     let isMounted = true;
 
-    // Muat sesi tersimpan dari AsyncStorage / localStorage
+    // Muat sesi tersimpan dari AsyncStorage / localStorage lalu verifikasi ke server
     loadStoredSession().then((session) => {
       if (isMounted && session && session.user) {
         setUser({ ...session.user });
         setAuthMode(null);
+        apiService.getProfile().catch(() => {});
       }
     });
 
@@ -227,6 +407,8 @@ export default function App() {
             onNavigate={(tab) => setCurrentTab(tab)}
             onChatStateChange={(active) => setIsInChat(active)}
             onUnreadChange={(total) => setUnreadChatCount(total)}
+            onStartVideoCall={handleStartOutgoingVideoCall}
+            callRefreshKey={callRefreshKey}
           />
         );
       case 'profile':
@@ -263,7 +445,7 @@ export default function App() {
 
   if (authMode === 'landing') {
     return (
-      <View style={styles.safeArea}>
+      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.safeArea}>
         <StatusBar style="light" />
         <LandingScreen
           onLogin={() => {
@@ -288,13 +470,13 @@ export default function App() {
           }}
           onClose={user ? () => setAuthMode(null) : undefined}
         />
-      </View>
+      </SafeAreaView>
     );
   }
 
   if (authMode === 'login') {
     return (
-      <View style={styles.safeArea}>
+      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.safeArea}>
         <StatusBar style="light" />
         <LoginScreen
           onLoginSuccess={(loggedUser) => {
@@ -314,13 +496,13 @@ export default function App() {
             setAuthMode(user ? null : 'landing');
           }}
         />
-      </View>
+      </SafeAreaView>
     );
   }
 
   if (authMode === 'register') {
     return (
-      <View style={styles.safeArea}>
+      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.safeArea}>
         <StatusBar style="light" />
         <RegisterScreen
           onRegisterSuccess={(newUser) => {
@@ -340,13 +522,13 @@ export default function App() {
             setAuthMode(user ? null : 'landing');
           }}
         />
-      </View>
+      </SafeAreaView>
     );
   }
 
   if (authMode === 'verify') {
     return (
-      <View style={styles.safeArea}>
+      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.safeArea}>
         <StatusBar style="light" />
         <VerifyCodeScreen
           email={verifyEmail}
@@ -363,20 +545,49 @@ export default function App() {
             setAuthMode(user ? null : 'landing');
           }}
         />
-      </View>
+      </SafeAreaView>
     );
   }
 
   return (
-    <View style={styles.safeArea}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
       <StatusBar style="light" />
       <View style={styles.container}>
-        {/* Main Screen Body (Top bar with 'pro', 'masuk', 'pindah akun' completely removed) */}
+        {incomingSwapBanner && (
+          <TouchableOpacity
+            style={styles.globalSwapBanner}
+            activeOpacity={0.9}
+            onPress={() => {
+              setIncomingSwapBanner(null);
+              setIsInChat(false);
+              setCurrentTab('swaps');
+            }}
+          >
+            <View style={styles.globalSwapBannerIcon}>
+              <Ionicons name="swap-horizontal" size={18} color="#0c0822" />
+            </View>
+            <View style={{ flex: 1, marginHorizontal: 10 }}>
+              <Text style={styles.globalSwapBannerTitle} numberOfLines={1}>
+                Ajakan Swap Baru dari {incomingSwapBanner.sender}!
+              </Text>
+              <Text style={styles.globalSwapBannerSub} numberOfLines={1}>
+                Ingin belajar {incomingSwapBanner.skill} • Ketuk untuk konfirmasi
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#2fd8a0" />
+          </TouchableOpacity>
+        )}
+        {/* Main Screen Body */}
         <View style={styles.screenContainer}>{renderScreen()}</View>
 
         {/* Studio-Grade Floating Dock Bottom Navigation (Hidden inside active chat room for max typing space) */}
         {(!isInChat || currentTab !== 'swaps') && (
-          <View style={styles.bottomBarContainer}>
+          <View
+            style={[
+              styles.bottomBarContainer,
+              { paddingBottom: Math.max(insets.bottom, 10) },
+            ]}
+          >
             <View style={styles.bottomBar}>
               {tabs.map((tab) => {
                 const isActive = currentTab === tab.key;
@@ -394,11 +605,13 @@ export default function App() {
                     <TabGlyph
                       type={tab.type}
                       active={isActive}
-                      badgeCount={tab.key === 'swaps' ? unreadChatCount : 0}
+                      badgeCount={tab.key === 'swaps' ? (unreadChatCount + pendingSwapsCount) : 0}
                     />
                     <Text
+                      numberOfLines={1}
                       style={[
                         styles.tabLabel,
+                        isCompactScreen && { fontSize: 9 },
                         isActive && styles.tabLabelActive,
                       ]}
                     >
@@ -464,7 +677,72 @@ export default function App() {
           </Animated.View>
         </View>
       </Modal>
-    </View>
+
+      {/* Global Incoming Video Call Modal (Active on ALL tabs) */}
+      <Modal
+        animationType="fade"
+        transparent={true}
+        visible={Boolean(incomingCallSession) && !activeVideoCall}
+        onRequestClose={handleRejectGlobalIncomingCall}
+      >
+        <View style={styles.incomingCallOverlay}>
+          <View style={styles.incomingCallCard}>
+            <View style={styles.incomingAvatarRing}>
+              <Image
+                source={{
+                  uri:
+                    incomingCallSession?.caller?.avatar ||
+                    'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200',
+                }}
+                style={styles.incomingAvatarImg}
+              />
+            </View>
+            <Text style={styles.incomingCallerTitle}>
+              {incomingCallSession?.caller?.name || 'Rekan SkillSwap'}
+            </Text>
+            <Text style={styles.incomingCallSub}>Panggilan Video Masuk 📹</Text>
+            <View style={styles.incomingActionsRow}>
+              <TouchableOpacity
+                style={styles.incomingRejectBtn}
+                onPress={handleRejectGlobalIncomingCall}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="close" size={26} color="#ffffff" />
+                <Text style={styles.incomingBtnLabel}>Tolak</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.incomingAcceptBtn}
+                onPress={handleAcceptGlobalIncomingCall}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="videocam" size={26} color="#ffffff" />
+                <Text style={styles.incomingBtnLabel}>Terima</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Global Real WebRTC Video Call Modal */}
+      <VideoCallModal
+        visible={Boolean(activeVideoCall)}
+        callSessionId={activeVideoCall?.callId || null}
+        roomUrl={activeVideoCall?.roomUrl || null}
+        partnerName={activeVideoCall?.partnerName || 'Mitra'}
+        onClose={() => {
+          setActiveVideoCall(null);
+          setCallRefreshKey((prev) => prev + 1);
+        }}
+      />
+    </SafeAreaView>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppContent />
+    </SafeAreaProvider>
   );
 }
 
@@ -472,7 +750,6 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#0c0822',
-    paddingTop: Platform.OS === 'android' ? 28 : 0,
   },
   container: {
     flex: 1,
@@ -485,7 +762,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#0a0d1d',
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.06)',
-    paddingBottom: Platform.OS === 'ios' ? 24 : 10,
+    paddingBottom: 10,
     paddingTop: 6,
   },
   bottomBar: {
@@ -610,4 +887,98 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   lvlUpCtaText: { color: '#091318', fontWeight: '900', fontSize: 14.5 },
+  globalSwapBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#191344',
+    borderWidth: 1.5,
+    borderColor: '#2fd8a0',
+    borderRadius: 14,
+    marginHorizontal: 12,
+    marginTop: 6,
+    marginBottom: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  globalSwapBannerIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#2fd8a0',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  globalSwapBannerTitle: { color: '#ffffff', fontSize: 12.5, fontWeight: '800' },
+  globalSwapBannerSub: { color: '#a5f3fc', fontSize: 11, marginTop: 1 },
+  incomingCallOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(8, 4, 20, 0.88)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  incomingCallCard: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#191344',
+    borderWidth: 1.5,
+    borderColor: 'rgba(124, 92, 255, 0.65)',
+    borderRadius: 24,
+    padding: 24,
+    alignItems: 'center',
+  },
+  incomingAvatarRing: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    padding: 3,
+    borderWidth: 2.5,
+    borderColor: '#2fd8a0',
+    marginBottom: 14,
+  },
+  incomingAvatarImg: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 45,
+  },
+  incomingCallerTitle: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  incomingCallSub: {
+    color: '#2fd8a0',
+    fontSize: 13.5,
+    fontWeight: '700',
+    marginTop: 4,
+    marginBottom: 22,
+  },
+  incomingActionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 28,
+  },
+  incomingRejectBtn: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: '#ef4444',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  incomingAcceptBtn: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: '#10b981',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  incomingBtnLabel: {
+    color: '#ffffff',
+    fontSize: 10.5,
+    fontWeight: '800',
+    marginTop: 2,
+  },
 });

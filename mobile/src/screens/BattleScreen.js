@@ -14,6 +14,7 @@ import {
   AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   currentUser,
   setCurrentUser,
@@ -25,6 +26,7 @@ const TIME_LIMIT_SEC = 60.0;
 const TIME_LIMIT_MS = 60000;
 
 export default function BattleScreen() {
+  const insets = useSafeAreaInsets();
   const [user, setUser] = useState(currentUser);
   const [battleState, setBattleState] = useState('idle'); // 'idle' | 'searching' | 'active' | 'waiting_opponent' | 'finished'
 
@@ -483,7 +485,7 @@ export default function BattleScreen() {
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom + 84, 96) }]}
       showsVerticalScrollIndicator={false}
     >
       {/* ================= 1. IDLE / LOBBY STATE ================= */}

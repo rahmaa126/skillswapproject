@@ -3,14 +3,16 @@
 namespace App\Http\Controllers\Api\v1;
 
 use App\Http\Controllers\Controller;
+use App\Models\BattleChallenge;
 use App\Models\Notification;
+use App\Models\SwapSession;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class NotificationController extends Controller
 {
     /**
-     * Get user notifications list and unread count.
+     * Get user notifications list, incoming swap confirmations, and unread count.
      */
     public function index(Request $request): JsonResponse
     {
@@ -21,13 +23,30 @@ class NotificationController extends Controller
             ->limit(30)
             ->get();
 
-        $unreadCount = Notification::where('user_id', $userId)
-            ->where('is_read', 0)
-            ->count();
+        $pendingSwaps = SwapSession::where('partner_id', $userId)
+            ->where('status', 'pending')
+            ->with(['requester', 'partnerSkill', 'requesterSkill'])
+            ->latest('id')
+            ->get();
+
+        $pendingChallenges = BattleChallenge::where('opponent_id', $userId)
+            ->where('status', 'pending')
+            ->where('expires_at', '>', now())
+            ->with(['challenger', 'skill'])
+            ->latest('id')
+            ->get();
+
+        $unreadCount = $pendingSwaps->count()
+            + $pendingChallenges->count()
+            + Notification::where('user_id', $userId)
+                ->where('is_read', 0)
+                ->count();
 
         return response()->json([
             'status' => 'success',
             'unread_count' => $unreadCount,
+            'pending_swaps' => $pendingSwaps,
+            'pending_challenges' => $pendingChallenges,
             'data' => $notifications,
         ]);
     }

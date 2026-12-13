@@ -2,119 +2,48 @@
 // Host IP: 192.168.1.10:8000
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export const API_BASE_URL = 'http://192.168.1.7:8000/api/v1';
+const DEFAULT_API_BASE_URL = 'https://ferry-shopping-eve-worthy.trycloudflare.com/api/v1';
+export let API_BASE_URL = DEFAULT_API_BASE_URL;
 
-// Real users directly retrieved from database db_skillswap2.users
-export const REGISTERED_USERS = [
-  {
-    id: 52,
-    name: 'Rahma',
-    username: 'rahma',
-    email: 'rahmawatiauliya32@gmail.com',
-    password: 'password',
-    role: 'user',
-    location: 'KABUPATEN KARAWANG',
-    bio: 'Penggemar desain grafis & template visual Canva. Sedang antusias mempelajari Bahasa Jepang (JLPT N5-N2).',
-    level: 1,
-    xp: 0,
-    xp_tier: 50,
-    streak_count: 5,
-    longest_streak: 12,
-    rating: 5.0,
-    total_swaps: 1,
-    can_battle: true,
-    avatar:
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
-    teachSkills: ['Desain Grafis Canva'],
-    learnSkills: ['Bahasa Jepang (JLPT N5-N2)'],
-    primaryTeachSkillId: 36,
-    primaryLearnSkillId: 55,
-  },
-  {
-    id: 83,
-    name: 'Wati',
-    username: 'wati',
-    email: 'rahmawati.auliya.fict@krw.horizon.ac.id',
-    password: 'password',
-    role: 'user',
-    location: 'Tangerang',
-    bio: 'Praktisi tata kelola administrasi perkantoran, arsip digital, & surat resmi. Ingin mendalami percakapan Bahasa Inggris.',
-    level: 1,
-    xp: 0,
-    xp_tier: 50,
-    streak_count: 4,
-    longest_streak: 9,
-    rating: 4.95,
-    total_swaps: 1,
-    can_battle: true,
-    avatar:
-      'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=200&auto=format&fit=crop&q=80',
-    teachSkills: ['Administrasi Perkantoran & Arsip Digital'],
-    learnSkills: ['Bahasa Inggris Percakapan Sehari-hari'],
-    primaryTeachSkillId: 35,
-    primaryLearnSkillId: 52,
-  },
-  {
-    id: 264,
-    name: 'Yusnia Aulia Rizki',
-    username: 'yusniaauliarizki727',
-    email: 'yusniaauliarizki@gmail.com',
-    password: 'password',
-    role: 'user',
-    location: 'Karawang',
-    bio: 'Pengguna baru SkillSwap Mobile.',
-    level: 1,
-    xp: 0,
-    xp_tier: 0,
-    streak_count: 0,
-    longest_streak: 0,
-    rating: 0.0,
-    total_swaps: 0,
-    can_battle: true,
-    avatar:
-      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200',
-    teachSkills: [],
-    learnSkills: [],
-    primaryTeachSkillId: null,
-    primaryLearnSkillId: null,
-  },
-  {
-    id: 269,
-    name: 'Qyla',
-    username: 'raastore.30384',
-    email: 'raastore.30@gmail.com',
-    password: 'password',
-    role: 'user',
-    location: 'Karawang',
-    bio: 'Pengguna baru SkillSwap Mobile.',
-    level: 1,
-    xp: 65,
-    xp_tier: 0,
-    streak_count: 0,
-    longest_streak: 0,
-    rating: 0.0,
-    total_swaps: 0,
-    can_battle: true,
-    avatar:
-      'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200',
-    teachSkills: ['Bahasa Inggris Bisnis & Korespondensi Email'],
-    learnSkills: ['Akuntansi Dasar & Siklus Pembukuan', 'Bahasa Inggris Bisnis'],
-    teach_skills: [
-      { id: 92, name: 'Bahasa Inggris Bisnis & Korespondensi Email' },
-    ],
-    learn_skills: [
-      { id: 25, name: 'Akuntansi Dasar & Siklus Pembukuan' },
-      { id: 10, name: 'Bahasa Inggris Bisnis' },
-    ],
-    primaryTeachSkillId: 92,
-    primaryLearnSkillId: 25,
-  },
-];
+// Master user list comes strictly from backend db_skillswap2 (no hardcoded offline users)
+export const REGISTERED_USERS = [];
 
 export const STORAGE_KEYS = {
   USER: '@skillswap_user',
   TOKEN: '@skillswap_token',
   IS_AUTH: '@skillswap_is_auth',
+  API_BASE_URL: '@skillswap_api_base_url',
+};
+
+const normalizeApiBaseUrl = (rawUrl) => {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(trimmed)) return null;
+  return trimmed.endsWith('/api/v1') ? trimmed : `${trimmed}/api/v1`;
+};
+
+export const setCustomApiBaseUrl = async (rawUrl) => {
+  const normalized = normalizeApiBaseUrl(rawUrl);
+  if (!normalized) return null;
+  API_BASE_URL = normalized;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(STORAGE_KEYS.API_BASE_URL, normalized);
+    }
+    await AsyncStorage.setItem(STORAGE_KEYS.API_BASE_URL, normalized);
+  } catch (e) { }
+  return API_BASE_URL;
+};
+
+export const resetCustomApiBaseUrl = async () => {
+  API_BASE_URL = DEFAULT_API_BASE_URL;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(STORAGE_KEYS.API_BASE_URL);
+    }
+    await AsyncStorage.removeItem(STORAGE_KEYS.API_BASE_URL);
+  } catch (e) { }
+  return API_BASE_URL;
 };
 
 // Helper for synchronous web localStorage restoration
@@ -222,6 +151,18 @@ export const clearSession = async () => {
 
 export const loadStoredSession = async () => {
   try {
+    if (!/^https:\/\//i.test(DEFAULT_API_BASE_URL)) {
+      try {
+        const savedUrl = (typeof window !== 'undefined' && window.localStorage)
+          ? window.localStorage.getItem(STORAGE_KEYS.API_BASE_URL)
+          : await AsyncStorage.getItem(STORAGE_KEYS.API_BASE_URL);
+        const normalizedSaved = normalizeApiBaseUrl(savedUrl);
+        if (normalizedSaved) {
+          API_BASE_URL = normalizedSaved;
+        }
+      } catch (e) { }
+    }
+
     // 1. Check synchronous Web localStorage first
     if (typeof window !== 'undefined' && window.localStorage) {
       const storedUser = window.localStorage.getItem(STORAGE_KEYS.USER);
@@ -386,24 +327,89 @@ export const ensureAuthToken = async () => {
   return null;
 };
 
-export const apiFetch = async (endpoint, options = {}) => {
+const uploadMultipart = async (endpoint, formData, timeoutMs = 120000, _retried = false) => {
+  if (!authToken && !endpoint.startsWith('/auth')) {
+    await ensureAuthToken();
+  }
+  const url = `${API_BASE_URL}${endpoint}`;
+  const result = await new Promise((resolve) => {
+    try {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', url);
+      xhr.timeout = timeoutMs;
+      xhr.setRequestHeader('Accept', 'application/json');
+      if (authToken) {
+        xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
+      }
+      xhr.onload = () => {
+        let data = {};
+        try {
+          data = xhr.responseText ? JSON.parse(xhr.responseText) : {};
+        } catch (e) { }
+        const ok = xhr.status >= 200 && xhr.status < 300;
+        const fallbackMsg =
+          xhr.status === 413
+            ? 'Ukuran berkas melebihi batas 100 MB.'
+            : !ok
+              ? data?.message || data?.error || `Upload gagal (HTTP ${xhr.status}).`
+              : data?.message;
+        resolve({ ok, status: xhr.status, ...data, message: fallbackMsg });
+      };
+      xhr.onerror = () => {
+        resolve({
+          ok: false,
+          status: 0,
+          message: 'Gagal mengunggah berkas ke server. Pastikan koneksi & tunnel aktif.',
+        });
+      };
+      xhr.ontimeout = () => {
+        resolve({
+          ok: false,
+          status: 408,
+          message: 'Waktu unggah habis (timeout). Cek jaringan Anda lalu coba lagi.',
+        });
+      };
+      xhr.send(formData);
+    } catch (err) {
+      resolve({
+        ok: false,
+        status: 0,
+        message: err?.message || 'Gagal menyiapkan unggahan berkas.',
+      });
+    }
+  });
+
+  if (result && result.status === 401 && !_retried && !endpoint.startsWith('/auth')) {
+    authToken = null;
+    const newToken = await ensureAuthToken();
+    if (newToken) {
+      if (currentUser) {
+        saveSession(currentUser, newToken);
+      }
+      return uploadMultipart(endpoint, formData, timeoutMs, true);
+    }
+  }
+  return result;
+};
+
+export const apiFetch = async (endpoint, options = {}, _retried = false) => {
+  if (options.isFormData) {
+    return uploadMultipart(endpoint, options.body);
+  }
   if (!authToken && !endpoint.startsWith('/auth')) {
     await ensureAuthToken();
   }
   const url = `${API_BASE_URL}${endpoint}`;
   try {
-    const timeoutDuration = options.isFormData ? 15000 : 7000;
+    const timeoutDuration = 15000;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutDuration);
 
     const headers = {
       Accept: 'application/json',
+      'Content-Type': 'application/json',
       ...(options.headers || {}),
     };
-
-    if (!options.isFormData) {
-      headers['Content-Type'] = 'application/json';
-    }
 
     if (authToken) {
       headers['Authorization'] = `Bearer ${authToken}`;
@@ -414,10 +420,21 @@ export const apiFetch = async (endpoint, options = {}) => {
       headers,
       signal: controller.signal,
     };
-    delete fetchOptions.isFormData;
 
     const res = await fetch(url, fetchOptions);
     clearTimeout(timeoutId);
+
+    if (res.status === 401 && !_retried && !endpoint.startsWith('/auth')) {
+      authToken = null;
+      const newToken = await ensureAuthToken();
+      if (newToken) {
+        if (currentUser) {
+          saveSession(currentUser, newToken);
+        }
+        return apiFetch(endpoint, options, true);
+      }
+      setCurrentUser(null);
+    }
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -469,22 +486,6 @@ export const apiService = {
         success: true,
         user: res.data.user,
         message: res.message || 'Login berhasil',
-      };
-    }
-    // Fallback using real db users
-    const match = REGISTERED_USERS.find(
-      (u) => u.email.toLowerCase() === email.toLowerCase()
-    );
-    if (
-      match &&
-      (!password || password === 'password' || match.password === password)
-    ) {
-      setCurrentUser(match);
-      setIsAuthenticated(true);
-      return {
-        success: true,
-        user: match,
-        message: 'Login berhasil (Offline Mode)',
       };
     }
     return {
@@ -604,7 +605,7 @@ export const apiService = {
   logout: async () => {
     try {
       await apiFetch('/auth/logout', { method: 'POST' });
-    } catch (e) {}
+    } catch (e) { }
     await clearSession();
     listeners.forEach((fn) => fn(null));
     return { success: true };
@@ -614,6 +615,18 @@ export const apiService = {
   getDashboard: async () => {
     const res = await apiFetch('/dashboard');
     return res && res.ok ? res.data : null;
+  },
+
+  getProfile: async () => {
+    const res = await apiFetch('/auth/me');
+    if (res && res.ok && res.data) {
+      const userObj = res.data.user || res.data;
+      if (userObj && userObj.id) {
+        setCurrentUser(userObj);
+      }
+      return userObj;
+    }
+    return null;
   },
 
   // Swaps
@@ -685,7 +698,9 @@ export const apiService = {
       if (payload.location !== undefined) formData.append('location', payload.location || '');
       if (payload.bio !== undefined) formData.append('bio', payload.bio || '');
       if (payload.phone !== undefined) formData.append('phone', payload.phone || '');
-      if (payload.avatar) formData.append('avatar', payload.avatar);
+      if (payload.avatar && /^https?:\/\//i.test(payload.avatar)) {
+        formData.append('avatar', payload.avatar);
+      }
       formData.append('avatar_file', {
         uri: payload.avatarFile.uri,
         name: payload.avatarFile.name || `avatar_${Date.now()}.jpg`,
@@ -705,6 +720,17 @@ export const apiService = {
     if (res && res.ok && res.data && res.data.user) {
       setCurrentUser(res.data.user);
     }
+    return res;
+  },
+  changePassword: async (currentPassword, newPassword, newPasswordConfirmation) => {
+    const res = await apiFetch('/user/password', {
+      method: 'POST',
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+        new_password_confirmation: newPasswordConfirmation,
+      }),
+    });
     return res;
   },
   getUserSkills: async () => {
@@ -859,43 +885,67 @@ export const apiService = {
     return res;
   },
   uploadVoiceNote: async (conversationId, audioUri, durationSeconds = 5) => {
-    if (audioUri && (audioUri.startsWith('file:') || audioUri.startsWith('content:'))) {
-      const formData = new FormData();
-      formData.append('audio', {
-        uri: audioUri,
-        name: `voice_${Date.now()}.m4a`,
-        type: 'audio/m4a',
-      });
-      formData.append('type', 'audio');
-      formData.append('duration', String(durationSeconds));
-      const res = await apiFetch(`/conversations/${conversationId}/messages`, {
-        method: 'POST',
-        body: formData,
-        isFormData: true,
-      });
-      return res;
-    } else {
-      const sampleAudioUrl = audioUri || 'https://cdn.freesound.org/previews/274/274178_4486188-lq.mp3';
-      const payload = JSON.stringify({
-        url: sampleAudioUrl,
-        name: 'Voice Note',
-        duration: durationSeconds,
-      });
-      const res = await apiFetch(`/conversations/${conversationId}/messages`, {
-        method: 'POST',
-        body: JSON.stringify({ body: payload, type: 'audio', duration: durationSeconds }),
-      });
-      return res;
+    if (!audioUri) {
+      return { ok: false, message: 'Rekaman audio tidak ditemukan.' };
     }
-  },
 
-  // Video Call Signaling (Exact backend routes)
-  initiateVideoCall: async (conversationId) => {
-    const res = await apiFetch('/chat/video-call/initiate', {
+    const formData = new FormData();
+    const cleanUri = String(audioUri);
+    const ext = cleanUri.toLowerCase().includes('.webm')
+      ? 'webm'
+      : cleanUri.toLowerCase().includes('.3gp')
+        ? '3gp'
+        : 'm4a';
+    const mime =
+      ext === 'webm' ? 'audio/webm' : ext === '3gp' ? 'audio/3gpp' : 'audio/mp4';
+
+    if (cleanUri.startsWith('blob:')) {
+      const resp = await fetch(cleanUri);
+      const blob = await resp.blob();
+      formData.append('audio', blob, `voice_${Date.now()}.${ext}`);
+    } else {
+      formData.append('audio', {
+        uri: cleanUri,
+        name: `voice_${Date.now()}.${ext}`,
+        type: mime,
+      });
+    }
+
+    formData.append('type', 'audio');
+    formData.append('duration', String(Math.max(1, Number(durationSeconds) || 1)));
+    const res = await apiFetch(`/conversations/${conversationId}/messages`, {
       method: 'POST',
-      body: JSON.stringify({ conversation_id: conversationId }),
+      body: formData,
+      isFormData: true,
     });
     return res;
+  },
+
+  // Video Call Signaling & Mobile WebRTC Room (Exact backend routes)
+  getWebBaseUrl: () => API_BASE_URL.replace(/\/api\/v1\/?$/, ''),
+  initiateVideoCall: async (conversationId, offerSdp = null) => {
+    const payload = { conversation_id: conversationId };
+    if (offerSdp) payload.offer_sdp = offerSdp;
+    const res = await apiFetch('/chat/video-call/initiate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res) {
+      return {
+        ok: false,
+        message: 'Tidak dapat terhubung ke server. Periksa koneksi internet atau URL tunnel HTTPS.',
+      };
+    }
+    return res;
+  },
+  getMobileVideoCallRoomUrl: async (callId) => {
+    const res = await apiFetch(`/chat/video-call/${callId}/room-url`, {
+      method: 'POST',
+    });
+    if (res && res.signed_path) {
+      return `${API_BASE_URL.replace(/\/api\/v1\/?$/, '')}${res.signed_path}`;
+    }
+    return null;
   },
   checkIncomingCall: async () => {
     const res = await apiFetch('/chat/video-call/incoming');
@@ -905,10 +955,19 @@ export const apiService = {
     const res = await apiFetch(`/chat/video-call/${callId}/status`);
     return res;
   },
-  respondVideoCall: async (callId, action, durationSeconds = 0) => {
+  respondVideoCall: async (callId, action, durationSeconds = 0, answerSdp = null) => {
+    const payload = { action, duration_seconds: durationSeconds };
+    if (answerSdp) payload.answer_sdp = answerSdp;
     const res = await apiFetch(`/chat/video-call/${callId}/respond`, {
       method: 'POST',
-      body: JSON.stringify({ action, duration_seconds: durationSeconds }),
+      body: JSON.stringify(payload),
+    });
+    return res;
+  },
+  sendIceCandidate: async (callId, candidate) => {
+    const res = await apiFetch(`/chat/video-call/${callId}/ice-candidate`, {
+      method: 'POST',
+      body: JSON.stringify({ candidate }),
     });
     return res;
   },

@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // 4 Fitur Utama Aplikasi
 const CORE_FEATURES = [
@@ -32,9 +33,9 @@ const CORE_FEATURES = [
   },
   {
     icon: 'flash-outline',
-    color: '#f59e0b',
+    color: '#f5b942',
     title: 'Arena Kuis Battle 1v1',
-    desc: 'Uji pemahaman dan kecepatan berpikirmu melawan sesama pengguna dalam duel kuis berbatas waktu 6 detik per ronde dengan bank soal adaptif berbasis AI.',
+    desc: 'Uji pemahaman dan kecepatan berpikirmu melawan sesama pengguna dalam duel kuis 60 detik dengan bank soal adaptif berbasis AI.',
   },
 ];
 
@@ -62,16 +63,15 @@ const APP_STEPS = [
   },
 ];
 
-// Bidang Keahlian yang Tersedia
+// Bidang Keahlian yang Tersedia (Umum, Mahasiswa, SMK, SMA, SMP, SD)
 const SKILL_CATEGORIES = [
-  { label: 'IT & Rekayasa Software', count: '13 Skill', icon: 'code-slash-outline' },
-  { label: 'Desain Grafis & UI/UX', count: '11 Skill', icon: 'color-palette-outline' },
-  { label: 'Microsoft Excel & Data', count: '6 Skill', icon: 'grid-outline' },
-  { label: 'Akuntansi & Perpajakan', count: '6 Skill', icon: 'cash-outline' },
-  { label: 'Pemasaran & Konten Digital', count: '8 Skill', icon: 'megaphone-outline' },
-  { label: 'Bahasa Asing & Komunikasi', count: '9 Skill', icon: 'language-outline' },
-  { label: 'Bisnis, Manajemen & Karir', count: '5 Skill', icon: 'briefcase-outline' },
-  { label: 'Musik, Audio & Multimedia', count: '4 Skill', icon: 'musical-notes-outline' },
+  { label: 'Umum & Keterampilan Praktis', count: '15 Skill', icon: 'cafe-outline', color: '#2fd8a0' },
+  { label: 'Mahasiswa & Karir Profesional', count: '11 Skill', icon: 'code-slash-outline', color: '#7c5cff' },
+  { label: 'Bahasa Asing & Komunikasi', count: '7 Skill', icon: 'language-outline', color: '#38bdf8' },
+  { label: 'SMK (Sekolah Menengah Kejuruan)', count: '10 Skill', icon: 'construct-outline', color: '#f5b942' },
+  { label: 'SMA / MA & UTBK-SNBT', count: '8 Skill', icon: 'flask-outline', color: '#ec4899' },
+  { label: 'SMP / MTs (Menengah Pertama)', count: '7 Skill', icon: 'book-outline', color: '#a78bfa' },
+  { label: 'SD / MI (Sekolah Dasar)', count: '8 Skill', icon: 'color-palette-outline', color: '#fb923c' },
 ];
 
 export default function LandingScreen({
@@ -82,8 +82,10 @@ export default function LandingScreen({
   onContinueAsGuest,
   onClose,
 }) {
+  const insets = useSafeAreaInsets();
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar style="light" />
 
       {/* ================= HEADER BAR ================= */}
@@ -135,33 +137,37 @@ export default function LandingScreen({
       >
         {/* ================= HERO SECTION ================= */}
         <View style={styles.heroSection}>
+          <View style={styles.heroGlowLeft} />
+          <View style={styles.heroGlowRight} />
+
           <View style={styles.heroBadge}>
-            <Ionicons name="information-circle-outline" size={14} color="#818cf8" style={{ marginRight: 6 }} />
-            <Text style={styles.heroBadgeText}>TENTANG APLIKASI SKILLSWAP</Text>
+            <Ionicons name="sparkles" size={13} color="#2fd8a0" style={{ marginRight: 6 }} />
+            <Text style={styles.heroBadgeText}>BARTER ILMU • UMUM HINGGA SD–MAHASISWA</Text>
           </View>
 
           <Text style={styles.heroTitle}>
-            Platform Barter Keahlian Peer-to-Peer &amp; Gamifikasi
+            Tukar Keahlian,{' '}
+            <Text style={{ color: '#a78bfa' }}>Tumbuh Bersama</Text> Tanpa Biaya
           </Text>
 
           <Text style={styles.heroDesc}>
-            SkillSwap adalah aplikasi edukasi berbasis komunitas di mana pengguna saling bertukar keahlian secara langsung melalui sesi video call 1-on-1, didampingi asisten AI, dan dilengkapi arena duel kuis untuk menguji penguasaan materi.
+            Platform edukasi peer-to-peer untuk Umum, Pelajar SD/SMP/SMA/SMK, hingga Mahasiswa &amp; Profesional. Belajar via video call 1-on-1, asisten AI, dan duel kuis interaktif.
           </Text>
 
           {/* Quick Stats Strip */}
           <View style={styles.statsStrip}>
             <View style={styles.statBox}>
-              <Text style={[styles.statNum, { color: '#818cf8' }]}>500+</Text>
-              <Text style={styles.statLbl}>Pengguna</Text>
+              <Text style={[styles.statNum, { color: '#a78bfa' }]}>7</Text>
+              <Text style={styles.statLbl}>Kategori</Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statBox}>
-              <Text style={[styles.statNum, { color: '#34d399' }]}>40+</Text>
+              <Text style={[styles.statNum, { color: '#2fd8a0' }]}>66+</Text>
               <Text style={styles.statLbl}>Keahlian</Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statBox}>
-              <Text style={[styles.statNum, { color: '#fbbf24' }]}>100%</Text>
+              <Text style={[styles.statNum, { color: '#f5b942' }]}>100%</Text>
               <Text style={styles.statLbl}>Bebas Biaya</Text>
             </View>
           </View>
@@ -241,7 +247,7 @@ export default function LandingScreen({
           <View style={styles.categoryWrap}>
             {SKILL_CATEGORIES.map((cat, idx) => (
               <View key={idx} style={styles.catPillItem}>
-                <Ionicons name={cat.icon} size={15} color="#818cf8" style={{ marginRight: 6 }} />
+                <Ionicons name={cat.icon} size={15} color={cat.color || '#a78bfa'} style={{ marginRight: 6 }} />
                 <Text style={styles.catPillLabel}>{cat.label}</Text>
                 <Text style={styles.catPillCount}>({cat.count})</Text>
               </View>
@@ -335,7 +341,7 @@ export default function LandingScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#090d16',
+    backgroundColor: '#0c0822',
   },
   scrollContent: {
     paddingBottom: 40,
@@ -348,9 +354,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: 'rgba(9, 13, 22, 0.96)',
+    backgroundColor: 'rgba(16, 11, 44, 0.96)',
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+    borderBottomColor: 'rgba(124, 92, 255, 0.16)',
   },
   brandRow: {
     flexDirection: 'row',
@@ -398,10 +404,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   btnHeaderRegister: {
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    backgroundColor: '#6366f1',
+    paddingVertical: 7,
+    paddingHorizontal: 15,
+    borderRadius: 10,
+    backgroundColor: '#7c5cff',
   },
   btnHeaderRegisterText: {
     color: '#ffffff',
@@ -412,52 +418,72 @@ const styles = StyleSheet.create({
   // Hero Section
   heroSection: {
     paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 20,
+    paddingTop: 26,
+    paddingBottom: 22,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.06)',
+    borderBottomColor: 'rgba(124, 92, 255, 0.14)',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  heroGlowLeft: {
+    position: 'absolute',
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    backgroundColor: 'rgba(124, 92, 255, 0.16)',
+    top: -90,
+    left: -70,
+  },
+  heroGlowRight: {
+    position: 'absolute',
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    backgroundColor: 'rgba(47, 216, 160, 0.1)',
+    top: -40,
+    right: -60,
   },
   heroBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(99, 102, 241, 0.12)',
+    backgroundColor: 'rgba(47, 216, 160, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(99, 102, 241, 0.3)',
-    paddingVertical: 4,
-    paddingHorizontal: 10,
+    borderColor: 'rgba(47, 216, 160, 0.32)',
+    paddingVertical: 5,
+    paddingHorizontal: 11,
     borderRadius: 999,
-    marginBottom: 12,
+    marginBottom: 14,
   },
   heroBadgeText: {
-    color: '#a5b4fc',
+    color: '#2fd8a0',
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
   heroTitle: {
-    fontSize: 23,
+    fontSize: 24,
     fontWeight: '900',
     color: '#ffffff',
-    lineHeight: 31,
+    lineHeight: 32,
     marginBottom: 10,
     letterSpacing: -0.4,
   },
   heroDesc: {
-    fontSize: 13,
-    color: '#94a3b8',
-    lineHeight: 20,
+    fontSize: 13.5,
+    color: '#b3aed8',
+    lineHeight: 20.5,
     marginBottom: 18,
   },
 
   // Stats Strip
   statsStrip: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(22, 29, 47, 0.65)',
+    backgroundColor: '#17123d',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 14,
-    paddingVertical: 12,
+    borderColor: 'rgba(124, 92, 255, 0.24)',
+    borderRadius: 16,
+    paddingVertical: 13,
     alignItems: 'center',
     justifyContent: 'space-around',
     marginBottom: 18,
@@ -487,15 +513,15 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   btnPrimary: {
-    backgroundColor: '#6366f1',
-    paddingVertical: 13,
-    borderRadius: 12,
+    backgroundColor: '#7c5cff',
+    paddingVertical: 14,
+    borderRadius: 14,
     alignItems: 'center',
-    shadowColor: '#6366f1',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
-    elevation: 3,
+    shadowColor: '#7c5cff',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    elevation: 4,
   },
   btnPrimaryText: {
     color: '#ffffff',
@@ -544,11 +570,11 @@ const styles = StyleSheet.create({
   },
   featureCard: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(22, 29, 47, 0.65)',
+    backgroundColor: '#17123d',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.07)',
-    borderRadius: 14,
-    padding: 14,
+    borderColor: 'rgba(124, 92, 255, 0.2)',
+    borderRadius: 16,
+    padding: 15,
     alignItems: 'flex-start',
   },
   featureIconWrap: {

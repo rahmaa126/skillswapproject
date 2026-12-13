@@ -141,11 +141,14 @@ class ChatController extends Controller
         $validated = $request->validate([
             'body' => 'nullable|string',
             'type' => 'nullable|string|in:text,image,link,audio,voice,document,file,video_call,swapbot',
-            'file' => 'nullable|file|max:20480',
-            'audio' => 'nullable|file|max:10240',
+            'file' => 'nullable|file|max:102400',
+            'audio' => 'nullable|file|max:20480',
             'duration' => 'nullable|integer',
             'duration_seconds' => 'nullable|integer',
             'call_status' => 'nullable|string',
+        ], [
+            'file.max' => 'Ukuran foto atau berkas maksimal 100 MB.',
+            'audio.max' => 'Ukuran voice note maksimal 20 MB.',
         ]);
 
         $type = $validated['type'] ?? 'text';
@@ -159,19 +162,19 @@ class ChatController extends Controller
         // 1. Handle File / Photo Attachment
         if ($request->hasFile('file')) {
             $file = $request->file('file');
-            $originalName = $file->getClientOriginalName();
-            $mime = $file->getMimeType() ?: '';
-            $size = $file->getSize();
-            $extension = strtolower($file->getClientOriginalExtension());
+            $originalName = $file->getClientOriginalName() ?: 'lampiran';
+            $mime = $file->getMimeType() ?: 'application/octet-stream';
+            $size = (int) $file->getSize();
+            $extension = strtolower((string) ($file->getClientOriginalExtension() ?: $file->extension() ?: 'bin'));
 
-            $filename = 'att_'.time().'_'.uniqid().'.'.($extension ?: 'bin');
+            $filename = 'att_'.time().'_'.uniqid().'.'.$extension;
             $file->move($uploadDir, $filename);
 
-            $isImage = str_starts_with($mime, 'image/') || in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'], true);
+            $isImage = str_starts_with($mime, 'image/') || in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic'], true);
             $type = $isImage ? 'image' : 'document';
 
             $body = json_encode([
-                'url' => asset('uploads/chat/'.$filename),
+                'url' => '/uploads/chat/'.$filename,
                 'name' => $originalName,
                 'size' => $size,
                 'extension' => $extension,
@@ -184,17 +187,33 @@ class ChatController extends Controller
             $type = 'audio';
             if ($request->hasFile('audio')) {
                 $audio = $request->file('audio');
+                $mime = $audio->getMimeType() ?: 'audio/mp4';
                 $size = (int) $audio->getSize();
-                $ext = $audio->getClientOriginalExtension() ?: 'm4a';
+                $ext = strtolower((string) ($audio->getClientOriginalExtension() ?: $audio->extension() ?: 'm4a'));
                 $filename = 'vn_'.time().'_'.uniqid().'.'.$ext;
+                $targetPath = $uploadDir.'/'.$filename;
                 $audio->move($uploadDir, $filename);
 
-                $duration = (int) ($request->input('duration', 0));
+                if ($size === 0 && file_exists($targetPath)) {
+                    $size = (int) filesize($targetPath);
+                }
+
+                if ($size <= 0) {
+                    @unlink($targetPath);
+
+                    return response()->json([
+                        'status' => 'error',
+                        'message' => 'Rekaman suara kosong. Pastikan mikrofon diizinkan lalu rekam kembali.',
+                    ], 422);
+                }
+
+                $duration = max(1, (int) ($request->input('duration', 1)));
                 $body = json_encode([
-                    'url' => asset('uploads/chat/'.$filename),
+                    'url' => '/uploads/chat/'.$filename,
                     'name' => 'Voice Note',
                     'duration' => $duration,
                     'size' => $size,
+                    'mime' => $mime,
                 ], JSON_UNESCAPED_SLASHES);
             }
         }

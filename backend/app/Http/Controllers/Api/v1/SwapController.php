@@ -44,6 +44,7 @@ class SwapController extends Controller
 
         $activeSwaps = $allSwaps->whereIn('status', ['accepted', 'ongoing'])->values();
         $pendingSwaps = $allSwaps->where('status', 'pending')->values();
+        $incomingPendingSwaps = $pendingSwaps->where('partner_id', $user->id)->values();
         $completedSwapsCount = $allSwaps->where('status', 'completed')->count();
 
         $recentBattles = Battle::where(function ($q) use ($user) {
@@ -61,6 +62,7 @@ class SwapController extends Controller
                 'user' => $user,
                 'active_swaps' => $activeSwaps,
                 'pending_swaps' => $pendingSwaps,
+                'incoming_pending_swaps' => $incomingPendingSwaps,
                 'completed_swaps_count' => $completedSwapsCount,
                 'recent_battles' => $recentBattles,
             ],
@@ -271,8 +273,12 @@ class SwapController extends Controller
         if ($partner && $partnerSkill && $requesterSkill) {
             Notification::create([
                 'user_id' => $partner->id,
+                'type' => 'swap_request',
                 'title' => 'Ajakan Swap Skill Baru! 🤝',
                 'body' => "{$user->name} ingin bertukar keahlian denganmu! Ingin belajar {$partnerSkill->name} dan menawarkan {$requesterSkill->name}.",
+                'reference_type' => 'swap_session',
+                'reference_id' => $swap->id,
+                'action_url' => '/chat',
                 'is_read' => 0,
             ]);
         }
@@ -289,22 +295,59 @@ class SwapController extends Controller
         $user = $request->user();
         $user->syncDailyStreakStatus();
         $user->refresh();
-        $swap = SwapSession::where('id', $id)
-            ->where('partner_id', $user->id)
-            ->where('status', 'pending')
-            ->firstOrFail();
 
-        DB::transaction(function () use ($swap, $user) {
+        $swap = SwapSession::find($id);
+        if (! $swap) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Permintaan swap tidak ditemukan atau sudah dihapus.',
+            ], 404);
+        }
+
+        if ($swap->partner_id !== $user->id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Anda tidak memiliki akses untuk menyetujui permintaan swap ini.',
+            ], 403);
+        }
+
+        if ($swap->status === 'accepted') {
+            Notification::where('user_id', $user->id)
+                ->where('type', 'swap_request')
+                ->where('reference_id', $swap->id)
+                ->update(['is_read' => 1]);
+
+            return response()->json([
+                'status' => 'success',
+                'already_processed' => true,
+                'message' => 'Permintaan swap sudah disetujui sebelumnya! Ruang chat sudah aktif.',
+                'data' => $swap->fresh(['meetings.skill', 'conversation', 'requester']),
+            ]);
+        }
+
+        if ($swap->status !== 'pending') {
+            return response()->json([
+                'status' => 'error',
+                'message' => "Permintaan swap sudah diproses dengan status {$swap->status}.",
+            ], 409);
+        }
+
+        DB::transaction(function () use ($swap, $user): void {
+            $lockedSwap = SwapSession::whereKey($swap->id)->lockForUpdate()->first();
+            if (! $lockedSwap || $lockedSwap->status !== 'pending') {
+                return;
+            }
+
             // Buat percakapan jika belum ada
-            $userOneId = min($swap->requester_id, $swap->partner_id);
-            $userTwoId = max($swap->requester_id, $swap->partner_id);
+            $userOneId = min($lockedSwap->requester_id, $lockedSwap->partner_id);
+            $userTwoId = max($lockedSwap->requester_id, $lockedSwap->partner_id);
 
             $conversation = Conversation::firstOrCreate(
                 ['user_one_id' => $userOneId, 'user_two_id' => $userTwoId],
                 ['last_message_at' => now()]
             );
 
-            $swap->update([
+            $lockedSwap->update([
                 'status' => 'accepted',
                 'accepted_at' => now(),
                 'conversation_id' => $conversation->id,
@@ -312,32 +355,37 @@ class SwapController extends Controller
 
             // Buat 2 sesi inti (Sesi 1: requester mengajar partner, Sesi 2: partner mengajar requester)
             SwapMeeting::firstOrCreate(
-                ['swap_id' => $swap->id, 'meeting_no' => 1],
+                ['swap_id' => $lockedSwap->id, 'meeting_no' => 1],
                 [
-                    'teacher_id' => $swap->requester_id,
-                    'learner_id' => $swap->partner_id,
-                    'skill_id' => $swap->requester_skill_id,
+                    'teacher_id' => $lockedSwap->requester_id,
+                    'learner_id' => $lockedSwap->partner_id,
+                    'skill_id' => $lockedSwap->requester_skill_id,
                     'status' => 'scheduled',
                     'scheduled_at' => now()->addDay()->setHour(14)->setMinute(0),
-                    'proposed_by' => $swap->requester_id,
+                    'proposed_by' => $lockedSwap->requester_id,
                 ]
             );
 
             SwapMeeting::firstOrCreate(
-                ['swap_id' => $swap->id, 'meeting_no' => 2],
+                ['swap_id' => $lockedSwap->id, 'meeting_no' => 2],
                 [
-                    'teacher_id' => $swap->partner_id,
-                    'learner_id' => $swap->requester_id,
-                    'skill_id' => $swap->partner_skill_id,
+                    'teacher_id' => $lockedSwap->partner_id,
+                    'learner_id' => $lockedSwap->requester_id,
+                    'skill_id' => $lockedSwap->partner_skill_id,
                     'status' => 'scheduled',
                     'scheduled_at' => now()->addDays(2)->setHour(14)->setMinute(0),
-                    'proposed_by' => $swap->partner_id,
+                    'proposed_by' => $lockedSwap->partner_id,
                 ]
             );
 
+            Notification::where('user_id', $user->id)
+                ->where('type', 'swap_request')
+                ->where('reference_id', $lockedSwap->id)
+                ->update(['is_read' => 1]);
+
             // Buat notifikasi persetujuan untuk Requester
             Notification::create([
-                'user_id' => $swap->requester_id,
+                'user_id' => $lockedSwap->requester_id,
                 'title' => 'Ajakan Swap Disetujui! 🎉',
                 'body' => "{$user->name} telah menyetujui permintaan swap skill kamu! Ruang chat dan sesi belajar telah aktif.",
                 'is_read' => 0,
@@ -347,7 +395,7 @@ class SwapController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Permintaan swap diterima! Sesi pertemuan telah dibuat.',
-            'data' => $swap->fresh(['meetings.skill', 'conversation']),
+            'data' => $swap->fresh(['meetings.skill', 'conversation', 'requester']),
         ]);
     }
 
@@ -356,20 +404,63 @@ class SwapController extends Controller
         $user = $request->user();
         $user->syncDailyStreakStatus();
         $user->refresh();
-        $swap = SwapSession::where('id', $id)
-            ->where('partner_id', $user->id)
-            ->where('status', 'pending')
-            ->firstOrFail();
 
-        $swap->update(['status' => 'rejected']);
+        $swap = SwapSession::find($id);
+        if (! $swap) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Permintaan swap tidak ditemukan atau sudah dihapus.',
+            ], 404);
+        }
 
-        // Buat notifikasi penolakan untuk Requester
-        Notification::create([
-            'user_id' => $swap->requester_id,
-            'title' => 'Permintaan Swap Ditolak',
-            'body' => "{$user->name} belum dapat menerima ajakan swap skill saat ini.",
-            'is_read' => 0,
-        ]);
+        if ($swap->partner_id !== $user->id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Anda tidak memiliki akses untuk menolak permintaan swap ini.',
+            ], 403);
+        }
+
+        if ($swap->status === 'rejected') {
+            Notification::where('user_id', $user->id)
+                ->where('type', 'swap_request')
+                ->where('reference_id', $swap->id)
+                ->update(['is_read' => 1]);
+
+            return response()->json([
+                'status' => 'success',
+                'already_processed' => true,
+                'message' => 'Permintaan swap sudah ditolak sebelumnya.',
+            ]);
+        }
+
+        if ($swap->status !== 'pending') {
+            return response()->json([
+                'status' => 'error',
+                'message' => "Permintaan swap sudah diproses dengan status {$swap->status}.",
+            ], 409);
+        }
+
+        DB::transaction(function () use ($swap, $user): void {
+            $lockedSwap = SwapSession::whereKey($swap->id)->lockForUpdate()->first();
+            if (! $lockedSwap || $lockedSwap->status !== 'pending') {
+                return;
+            }
+
+            $lockedSwap->update(['status' => 'rejected']);
+
+            Notification::where('user_id', $user->id)
+                ->where('type', 'swap_request')
+                ->where('reference_id', $lockedSwap->id)
+                ->update(['is_read' => 1]);
+
+            // Buat notifikasi penolakan untuk Requester
+            Notification::create([
+                'user_id' => $lockedSwap->requester_id,
+                'title' => 'Permintaan Swap Ditolak',
+                'body' => "{$user->name} belum dapat menerima ajakan swap skill saat ini.",
+                'is_read' => 0,
+            ]);
+        });
 
         return response()->json([
             'status' => 'success',
@@ -439,7 +530,10 @@ class SwapController extends Controller
         $user = $request->user();
         $user->syncDailyStreakStatus();
         $user->refresh();
-        $swap = SwapSession::findOrFail($swapId);
+        $swap = SwapSession::find($swapId);
+        if (! $swap) {
+            return response()->json(['status' => 'error', 'message' => 'Sesi swap tidak ditemukan.'], 404);
+        }
 
         if ($swap->requester_id !== $user->id && $swap->partner_id !== $user->id) {
             return response()->json(['status' => 'error', 'message' => 'Bukan partisipan swap ini.'], 403);

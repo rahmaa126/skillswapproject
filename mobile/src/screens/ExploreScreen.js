@@ -13,6 +13,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   currentUser,
   mobileAppState,
@@ -36,6 +37,7 @@ const getInitials = (name) => {
 };
 
 export default function ExploreScreen() {
+  const insets = useSafeAreaInsets();
   const [user, setUser] = useState(currentUser);
   const [selectedCategory, setSelectedCategory] = useState('Semua');
   const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState(false);
@@ -440,23 +442,24 @@ export default function ExploreScreen() {
         partnerSkillId,
         swapNote.trim()
       );
-      if (res && res.status === 'success') {
+      if (res && res.ok && res.status === 'success') {
         Alert.alert(
           'Sukses Mengajukan Swap! 🎉',
-          `Permintaan swap berhasil dikirim ke ${selectedPartnerForSwap.name}! Notifikasi telah diteruskan ke mitra.`
+          `Permintaan swap berhasil dikirim ke ${selectedPartnerForSwap.name}! Notifikasi konfirmasi telah dikirim ke partner.`
         );
-      } else if (res && res.status === 'error') {
-        Alert.alert('Perhatian', res.message || 'Gagal mengajukan swap skill.');
       } else {
         Alert.alert(
-          'Pengajuan Terkirim! 🎉',
-          `Permintaan swap berhasil dikirim ke ${selectedPartnerForSwap.name}. Notifikasi telah dikirimkan ke akun rekan untuk peninjauan.`,
-          [{ text: 'Bagus!', style: 'default' }]
+          'Perhatian',
+          res?.message || 'Gagal mengajukan swap skill. Silakan periksa kembali atau coba lagi.'
         );
+        setIsSubmittingProposal(false);
+        return;
       }
     } catch (e) {
       console.warn('Swap proposal notice:', e);
-      Alert.alert('Perhatian', 'Permintaan telah dicatat dalam antrean.');
+      Alert.alert('Gagal', 'Tidak dapat terhubung ke server untuk mengirim pengajuan swap.');
+      setIsSubmittingProposal(false);
+      return;
     }
 
     if (!mobileAppState.pendingSwapRequests) {
@@ -497,7 +500,7 @@ export default function ExploreScreen() {
   return (
     <View style={styles.container}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom + 84, 96) }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -884,7 +887,7 @@ export default function ExploreScreen() {
         onRequestClose={() => setSelectedPartnerForSwap(null)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
+          <View style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, 20) }]}>
             {/* Modal Header */}
             <View style={styles.modalHeader}>
               <View style={styles.modalHeaderTitleRow}>

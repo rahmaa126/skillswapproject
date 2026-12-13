@@ -35,14 +35,16 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // 1. Kategori Skill
-        $catWeb = SkillCategory::firstOrCreate(['name' => 'Web Development']);
-        $catMobile = SkillCategory::firstOrCreate(['name' => 'Mobile App Development']);
-        $catDesign = SkillCategory::firstOrCreate(['name' => 'UI/UX & Visual Design']);
-        $catData = SkillCategory::firstOrCreate(['name' => 'Data Science & AI']);
-        $catLanguage = SkillCategory::firstOrCreate(['name' => 'Bahasa Asing']);
-        $catMusic = SkillCategory::firstOrCreate(['name' => 'Musik & Audio']);
-        $catBusiness = SkillCategory::firstOrCreate(['name' => 'Digital Marketing & Bisnis']);
+        // 1. Kategori & Daftar Skill Lengkap (Umum, Mahasiswa, SMK, SMA, SMP, SD)
+        $this->call(SkillCatalogSeeder::class);
+
+        $catWeb = SkillCategory::firstOrCreate(['name' => 'Mahasiswa & Karir Profesional']);
+        $catMobile = SkillCategory::firstOrCreate(['name' => 'Mahasiswa & Karir Profesional']);
+        $catDesign = SkillCategory::firstOrCreate(['name' => 'Mahasiswa & Karir Profesional']);
+        $catData = SkillCategory::firstOrCreate(['name' => 'Mahasiswa & Karir Profesional']);
+        $catLanguage = SkillCategory::firstOrCreate(['name' => 'Bahasa Asing & Komunikasi']);
+        $catMusic = SkillCategory::firstOrCreate(['name' => 'Umum & Keterampilan Praktis']);
+        $catBusiness = SkillCategory::firstOrCreate(['name' => 'Mahasiswa & Karir Profesional']);
 
         // 2. Daftar Skill
         $skillsData = [

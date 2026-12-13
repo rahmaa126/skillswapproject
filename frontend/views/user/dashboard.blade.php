@@ -433,7 +433,7 @@
             gap: 1.25rem;
         }
         .btn-add-pill {
-            padding: 0.35rem 0.95rem;
+            padding: 0.4rem 1rem;
             border-radius: var(--radius-pill);
             font-size: 0.78rem;
             font-weight: 700;
@@ -443,6 +443,8 @@
             align-items: center;
             gap: 0.35rem;
             text-decoration: none;
+            white-space: nowrap;
+            flex-shrink: 0;
         }
         .btn-add-purple {
             background: var(--primary);
@@ -484,12 +486,160 @@
             transform: translateY(-1px);
         }
 
-        /* Duolingo Practice Arena Styles */
+        /* Duolingo Practice Arena & 3-Line Filter Dropdown Styles */
+        .practice-filter-row {
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+            margin-bottom: 0.85rem;
+            position: relative;
+        }
+        .practice-search-wrap {
+            position: relative;
+            flex: 1;
+        }
+        .practice-search-input {
+            width: 100%;
+            background: rgba(12, 8, 34, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            color: #fff;
+            border-radius: 10px;
+            padding: 0.54rem 0.9rem 0.54rem 2.25rem;
+            font-size: 0.8rem;
+            font-family: inherit;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .practice-search-input:focus {
+            border-color: var(--accent);
+        }
+        .filter-dropdown-wrap {
+            position: relative;
+            flex-shrink: 0;
+        }
+        .btn-filter-lines {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            background: rgba(124, 92, 255, 0.14);
+            border: 1px solid rgba(124, 92, 255, 0.32);
+            color: #e2dcf7;
+            border-radius: 10px;
+            padding: 0.52rem 0.85rem;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.2s ease;
+        }
+        .btn-filter-lines:hover,
+        .btn-filter-lines.open {
+            background: rgba(124, 92, 255, 0.24);
+            border-color: var(--primary);
+            color: #fff;
+        }
+        .filter-dropdown-menu {
+            position: absolute;
+            top: calc(100% + 6px);
+            right: 0;
+            min-width: 245px;
+            max-height: 260px;
+            overflow-y: auto;
+            background: #17113e;
+            border: 1px solid rgba(124, 92, 255, 0.42);
+            border-radius: 12px;
+            padding: 0.35rem;
+            box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65);
+            z-index: 200;
+            display: none;
+        }
+        .filter-dropdown-menu.show {
+            display: block;
+        }
+        .filter-dropdown-item {
+            width: 100%;
+            text-align: left;
+            background: transparent;
+            border: none;
+            color: #cbd5e1;
+            padding: 0.55rem 0.75rem;
+            border-radius: 8px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            transition: all 0.15s ease;
+        }
+        .filter-dropdown-item:hover {
+            background: rgba(124, 92, 255, 0.14);
+            color: #fff;
+        }
+        .filter-dropdown-item.active {
+            background: rgba(47, 216, 160, 0.15);
+            color: #2fd8a0;
+            font-weight: 700;
+        }
         .practice-skills-list {
             display: flex;
             flex-direction: column;
-            gap: 0.75rem;
-            margin-top: 0.5rem;
+            gap: 0.65rem;
+            margin-top: 0.25rem;
+            max-height: 360px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+        .practice-skills-list::-webkit-scrollbar,
+        .filter-dropdown-menu::-webkit-scrollbar { width: 5px; }
+        .practice-skills-list::-webkit-scrollbar-thumb,
+        .filter-dropdown-menu::-webkit-scrollbar-thumb { background: rgba(124, 92, 255, 0.35); border-radius: 5px; }
+
+        /* Dashboard Add Skill Modal */
+        .dash-modal-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background: rgba(8, 5, 24, 0.82);
+            backdrop-filter: blur(10px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+        .dash-modal-card {
+            background: #140e36;
+            border: 1px solid rgba(124, 92, 255, 0.35);
+            border-radius: 20px;
+            width: 100%;
+            max-width: 560px;
+            max-height: calc(100vh - 2rem);
+            padding: 1.5rem;
+            box-shadow: 0 24px 50px rgba(0, 0, 0, 0.65);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+        .dash-skill-pick-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.6rem 0.8rem;
+            margin-bottom: 0.35rem;
+            border-radius: 10px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            background: rgba(255, 255, 255, 0.025);
+            transition: all 0.15s ease;
+        }
+        .dash-skill-pick-item:hover {
+            background: rgba(124, 92, 255, 0.12);
+            border-color: rgba(124, 92, 255, 0.3);
+        }
+        .dash-skill-pick-item.selected {
+            background: rgba(124, 92, 255, 0.22);
+            border-color: var(--primary);
         }
         .practice-skill-card {
             display: flex;
@@ -1258,15 +1408,17 @@
                             </h4>
                             <p style="font-size: 0.78rem; color: var(--text-muted);">Keahlian yang siap kamu ajarkan kepada komunitas</p>
                         </div>
-                        <a href="{{ url('/') }}" class="btn-add-pill btn-add-purple">
+                        <button type="button" class="btn-add-pill btn-add-purple" onclick="openDashAddSkillModal('teach')">
                             + Tambah
-                        </a>
+                        </button>
                     </div>
 
-                    <div style="min-height: 70px; display: flex; align-items: center; flex-wrap: wrap;">
+                    <div style="min-height: 70px; display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
                         @forelse($user->teachSkills as $ts)
-                            <span class="skill-chip">
-                                <i class="fas fa-check mr-1 text-accent" style="color: var(--accent);"></i> {{ $ts->name }} ({{ ucfirst($ts->pivot->level ?? 'Inter') }})
+                            <span class="skill-chip" style="display: inline-flex; align-items: center; gap: 0.45rem;">
+                                <i class="fas fa-check text-accent" style="color: var(--accent);"></i>
+                                <span>{{ $ts->name }}</span>
+                                <span style="font-size: 0.66rem; background: rgba(124, 92, 255, 0.2); color: #c4b5fd; padding: 0.12rem 0.45rem; border-radius: 999px; font-weight: 700;">{{ $ts->category?->name ?? 'Umum' }}</span>
                             </span>
                         @empty
                             <div style="width: 100%; text-align: center; padding: 1rem 0; color: var(--text-muted); font-size: 0.85rem;">
@@ -1277,63 +1429,86 @@
                     </div>
                 </div>
 
-                <!-- Skill yang Ingin Dipelajari -->
+                <!-- Skill yang Ingin Dipelajari & Latihan -->
                 <div class="card-panel">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; gap: 0.75rem;">
                         <div>
                             <h4 style="font-size: 1.05rem; font-weight: 800; display: flex; align-items: center; gap: 0.4rem;">
                                 <i class="fas fa-graduation-cap text-accent" style="color: var(--accent); font-size: 0.95rem;"></i> Skill yang Ingin Dipelajari
                             </h4>
-                            <p style="font-size: 0.78rem; color: var(--text-muted);">Asah pemahamanmu dengan kuis interaktif ala Duolingo</p>
+                            <p style="font-size: 0.78rem; color: var(--text-muted);">Skill target belajar dari profilmu siap dilatih dengan kuis interaktif</p>
                         </div>
-                        <a href="{{ route('user.profile') }}" class="btn-add-pill btn-add-mint">
+                        <button type="button" class="btn-add-pill btn-add-mint" onclick="openDashAddSkillModal('learn')">
                             + Tambah
-                        </a>
+                        </button>
                     </div>
 
-                    <div class="practice-skills-list">
-                        @forelse($user->learnSkills as $ls)
-                            @php
-                                $catName = $ls->category?->name ?? 'Universal';
-                                $levelName = strtoupper($ls->pivot->level ?? 'Menengah');
-                            @endphp
-                            <div class="practice-skill-card">
-                                <div class="practice-skill-info">
-                                    <div class="practice-skill-badges">
-                                        <span class="badge-cat-level">{{ strtoupper($catName) }} • {{ $levelName }}</span>
-                                        <span class="badge-streak-xp"><i class="fas fa-fire mr-1" style="color: #f5b942;"></i> 8 Soal • +120 XP</span>
-                                    </div>
-                                    <h5 class="practice-skill-title">{{ $ls->name }}</h5>
-                                </div>
-                                <button type="button" class="btn-practice-pill" onclick="openDuolingoPractice({{ $ls->id }}, '{{ addslashes($ls->name) }}', '{{ addslashes($catName) }}')">
-                                    <i class="fas fa-bolt"></i> Latih Skill
-                                </button>
+                    @php
+                        $dashCategories = ($categories ?? collect())->pluck('name')->values();
+                        $userLearnCategories = $user->learnSkills->pluck('category.name')->filter()->unique()->values();
+                        $practiceFilterCats = $userLearnCategories->count() > 0 ? $userLearnCategories : $dashCategories;
+                    @endphp
+
+                    @if($user->learnSkills->count() > 0)
+                        <div class="practice-filter-row">
+                            <div class="practice-search-wrap">
+                                <i class="fas fa-search" style="position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 0.78rem;"></i>
+                                <input type="text" id="dashPracticeSearchInput" class="practice-search-input" placeholder="Cari skill target belajar..." onkeyup="filterDashPracticeSkills()">
                             </div>
-                        @empty
-                            @php
-                                $defaultSkills = [
-                                    ['id' => null, 'name' => 'Desain Figma & UI/UX', 'cat' => 'DESAIN', 'level' => 'INTERMEDIATE'],
-                                    ['id' => null, 'name' => 'Public Speaking & Negosiasi', 'cat' => 'KOMUNIKASI', 'level' => 'BEGINNER'],
-                                    ['id' => null, 'name' => 'Python & Problem Solving', 'cat' => 'TEKNOLOGI', 'level' => 'INTERMEDIATE'],
-                                    ['id' => null, 'name' => 'English Grammar & Conversation', 'cat' => 'BAHASA', 'level' => 'INTERMEDIATE'],
-                                ];
-                            @endphp
-                            @foreach($defaultSkills as $ds)
-                                <div class="practice-skill-card">
+
+                            <div class="filter-dropdown-wrap" id="dashPracticeFilterWrap">
+                                <button type="button" class="btn-filter-lines" id="dashPracticeFilterBtn" onclick="toggleDashPracticeFilterMenu(event)">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                                        <line x1="3" y1="6" x2="21" y2="6"></line>
+                                        <line x1="6" y1="12" x2="18" y2="12"></line>
+                                        <line x1="10" y1="18" x2="14" y2="18"></line>
+                                    </svg>
+                                    <span id="dashPracticeFilterLabel">Semua Kategori</span>
+                                    <i class="fas fa-chevron-down" style="font-size: 0.65rem; opacity: 0.75;"></i>
+                                </button>
+                                <div class="filter-dropdown-menu" id="dashPracticeFilterMenu">
+                                    <button type="button" class="filter-dropdown-item active" data-cat="Semua" onclick="setDashPracticeCategory('Semua', 'Semua Kategori')">
+                                        <span>Semua Kategori</span>
+                                        <i class="fas fa-check text-xs"></i>
+                                    </button>
+                                    @foreach($practiceFilterCats as $catName)
+                                        <button type="button" class="filter-dropdown-item" data-cat="{{ $catName }}" onclick="setDashPracticeCategory('{{ addslashes($catName) }}', '{{ addslashes($catName) }}')">
+                                            <span>{{ $catName }}</span>
+                                        </button>
+                                    @endforeach
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="practice-skills-list" id="dashPracticeSkillsList">
+                            @foreach($user->learnSkills as $ls)
+                                @php $catName = $ls->category?->name ?? 'Umum'; @endphp
+                                <div class="practice-skill-card dash-practice-item" data-name="{{ strtolower($ls->name) }}" data-category="{{ $catName }}">
                                     <div class="practice-skill-info">
                                         <div class="practice-skill-badges">
-                                            <span class="badge-cat-level">{{ $ds['cat'] }} • {{ $ds['level'] }}</span>
-                                            <span class="badge-streak-xp"><i class="fas fa-fire mr-1" style="color: #f5b942;"></i> 8 Soal • +120 XP</span>
+                                            <span class="badge-cat-level">{{ $catName }}</span>
+                                            <span class="badge-streak-xp"><i class="fas fa-fire mr-1" style="color: #f5b942;"></i> 10 Soal • +150 XP</span>
                                         </div>
-                                        <h5 class="practice-skill-title">{{ $ds['name'] }}</h5>
+                                        <h5 class="practice-skill-title">{{ $ls->name }}</h5>
                                     </div>
-                                    <button type="button" class="btn-practice-pill" onclick="openDuolingoPractice(null, '{{ addslashes($ds['name']) }}', '{{ $ds['cat'] }}')">
+                                    <button type="button" class="btn-practice-pill" onclick="openDuolingoPractice({{ $ls->id }}, '{{ addslashes($ls->name) }}', '{{ addslashes($catName) }}')">
                                         <i class="fas fa-bolt"></i> Latih Skill
                                     </button>
                                 </div>
                             @endforeach
-                        @endforelse
-                    </div>
+
+                            <div id="dashPracticeEmptyMsg" style="display: none; text-align: center; padding: 1.5rem; color: var(--text-muted); font-size: 0.85rem;">
+                                <i class="fas fa-search" style="font-size: 1.4rem; margin-bottom: 0.4rem; display: block; opacity: 0.45;"></i>
+                                Tidak ada target belajar yang cocok pada kategori/pencarian ini.
+                            </div>
+                        </div>
+                    @else
+                        <div style="text-align: center; padding: 1.75rem 1rem; color: var(--text-muted); font-size: 0.86rem; background: rgba(12, 8, 34, 0.35); border: 1px dashed rgba(255, 255, 255, 0.1); border-radius: 14px;">
+                            <i class="fas fa-graduation-cap mb-2" style="font-size: 1.6rem; display: block; color: var(--accent); opacity: 0.65;"></i>
+                            Belum ada target belajar yang dipilih di profil.<br>
+                            <span style="font-size: 0.78rem; opacity: 0.8;">Klik <strong>+ Tambah</strong> di atas atau atur melalui halaman Profil untuk mulai berlatih.</span>
+                        </div>
+                    @endif
                 </div>
             </div>
 
@@ -2460,6 +2635,254 @@
                 }
             } catch (e) {}
         })();
+
+        // Dashboard Practice Category Filter (3-Line Dropdown)
+        let currentDashPracticeCat = 'Semua';
+        function toggleDashPracticeFilterMenu(e) {
+            if (e) e.stopPropagation();
+            const menu = document.getElementById('dashPracticeFilterMenu');
+            const btn = document.getElementById('dashPracticeFilterBtn');
+            if (!menu || !btn) return;
+            const isOpen = menu.classList.contains('show');
+            closeAllFilterMenus();
+            if (!isOpen) {
+                menu.classList.add('show');
+                btn.classList.add('open');
+            }
+        }
+        function setDashPracticeCategory(cat, label) {
+            currentDashPracticeCat = cat || 'Semua';
+            const lblEl = document.getElementById('dashPracticeFilterLabel');
+            if (lblEl) lblEl.textContent = label || (currentDashPracticeCat === 'Semua' ? 'Semua Kategori' : currentDashPracticeCat);
+            document.querySelectorAll('#dashPracticeFilterMenu .filter-dropdown-item').forEach(btn => {
+                const active = btn.getAttribute('data-cat') === currentDashPracticeCat;
+                btn.classList.toggle('active', active);
+                const chk = btn.querySelector('.fa-check');
+                if (chk) chk.remove();
+                if (active) {
+                    const icon = document.createElement('i');
+                    icon.className = 'fas fa-check text-xs';
+                    btn.appendChild(icon);
+                }
+            });
+            closeAllFilterMenus();
+            filterDashPracticeSkills();
+        }
+        function filterDashPracticeSkills() {
+            const q = (document.getElementById('dashPracticeSearchInput')?.value || '').toLowerCase().trim();
+            const items = document.querySelectorAll('.dash-practice-item');
+            let visible = 0;
+            items.forEach(item => {
+                const name = item.getAttribute('data-name') || '';
+                const cat = item.getAttribute('data-category') || '';
+                const matchCat = currentDashPracticeCat === 'Semua' || cat === currentDashPracticeCat;
+                const matchQuery = !q || name.includes(q) || cat.toLowerCase().includes(q);
+
+                if (matchCat && matchQuery) {
+                    item.style.display = 'flex';
+                    visible++;
+                } else {
+                    item.style.display = 'none';
+                }
+            });
+            const emptyMsg = document.getElementById('dashPracticeEmptyMsg');
+            if (emptyMsg) emptyMsg.style.display = visible === 0 ? 'block' : 'none';
+        }
+
+        // Dashboard Quick Add Skill Modal
+        let dashModalCat = 'Semua';
+        function toggleDashModalFilterMenu(e) {
+            if (e) e.stopPropagation();
+            const menu = document.getElementById('dashModalFilterMenu');
+            const btn = document.getElementById('dashModalFilterBtn');
+            if (!menu || !btn) return;
+            const isOpen = menu.classList.contains('show');
+            closeAllFilterMenus();
+            if (!isOpen) {
+                menu.classList.add('show');
+                btn.classList.add('open');
+            }
+        }
+        function closeAllFilterMenus() {
+            document.querySelectorAll('.filter-dropdown-menu').forEach(m => m.classList.remove('show'));
+            document.querySelectorAll('.btn-filter-lines').forEach(b => b.classList.remove('open'));
+        }
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('.filter-dropdown-wrap')) {
+                closeAllFilterMenus();
+            }
+        });
+        function openDashAddSkillModal(type) {
+            const modal = document.getElementById('dashAddSkillModal');
+            document.getElementById('dashSkillTypeInput').value = type;
+            const title = document.getElementById('dashAddSkillTitle');
+            const desc = document.getElementById('dashAddSkillDesc');
+            if (type === 'teach') {
+                title.innerHTML = '<i class="fas fa-chalkboard-teacher" style="color: var(--primary);"></i> Tambah Keahlian Ajar';
+                desc.textContent = 'Pilih keahlian yang ingin kamu ajarkan kepada rekan komunitas SkillSwap.';
+            } else {
+                title.innerHTML = '<i class="fas fa-bullseye" style="color: var(--accent);"></i> Tambah Target Belajar';
+                desc.textContent = 'Pilih keahlian yang ingin kamu pelajari dan latih di arena kuis.';
+            }
+            const inp = document.getElementById('dashSkillSearchInput');
+            if (inp) inp.value = '';
+            document.getElementById('dashSelectedSkillId').value = '';
+            const notice = document.getElementById('dashSelectedNotice');
+            if (notice) {
+                notice.textContent = 'Silakan klik salah satu keahlian pada daftar di atas.';
+                notice.style.color = 'var(--accent)';
+            }
+            setDashModalCategory('Semua', 'Semua Kategori');
+            modal.style.display = 'flex';
+        }
+        function closeDashAddSkillModal() {
+            closeAllFilterMenus();
+            document.getElementById('dashAddSkillModal').style.display = 'none';
+        }
+        function setDashModalCategory(cat, label) {
+            dashModalCat = cat || 'Semua';
+            const lblEl = document.getElementById('dashModalFilterLabel');
+            if (lblEl) lblEl.textContent = label || (dashModalCat === 'Semua' ? 'Semua Kategori' : dashModalCat);
+            document.querySelectorAll('#dashModalFilterMenu .filter-dropdown-item').forEach(btn => {
+                const active = btn.getAttribute('data-cat') === dashModalCat;
+                btn.classList.toggle('active', active);
+                const chk = btn.querySelector('.fa-check');
+                if (chk) chk.remove();
+                if (active) {
+                    const icon = document.createElement('i');
+                    icon.className = 'fas fa-check text-xs';
+                    btn.appendChild(icon);
+                }
+            });
+            closeAllFilterMenus();
+            filterDashModalSkills();
+        }
+        function filterDashModalSkills() {
+            const q = (document.getElementById('dashSkillSearchInput')?.value || '').toLowerCase().trim();
+            const items = document.querySelectorAll('.dash-skill-pick-item');
+            let visible = 0;
+            items.forEach(item => {
+                const name = item.getAttribute('data-name') || '';
+                const cat = item.getAttribute('data-category') || '';
+                const matchCat = dashModalCat === 'Semua' || cat === dashModalCat;
+                const matchQuery = !q || name.includes(q) || cat.toLowerCase().includes(q);
+                if (matchCat && matchQuery) {
+                    item.style.display = 'flex';
+                    visible++;
+                } else {
+                    item.style.display = 'none';
+                }
+            });
+            const cnt = document.getElementById('dashModalVisibleCount');
+            if (cnt) cnt.textContent = visible;
+            const empty = document.getElementById('dashModalEmptyMsg');
+            if (empty) empty.style.display = visible === 0 ? 'block' : 'none';
+        }
+        function selectDashModalSkill(id, name, elem) {
+            document.getElementById('dashSelectedSkillId').value = id;
+            document.querySelectorAll('.dash-skill-pick-item').forEach(it => {
+                it.classList.remove('selected');
+                const icon = it.querySelector('.dash-pick-icon');
+                if (icon) icon.className = 'far fa-circle dash-pick-icon';
+            });
+            if (elem) {
+                elem.classList.add('selected');
+                const icon = elem.querySelector('.dash-pick-icon');
+                if (icon) icon.className = 'fas fa-check-circle dash-pick-icon';
+            }
+            const notice = document.getElementById('dashSelectedNotice');
+            if (notice) {
+                notice.innerHTML = '<i class="fas fa-check-circle"></i> Terpilih: <strong>' + name + '</strong>';
+            }
+        }
+        function validateDashSkillForm() {
+            if (!document.getElementById('dashSelectedSkillId').value) {
+                alert('Silakan pilih salah satu keahlian terlebih dahulu.');
+                return false;
+            }
+            return true;
+        }
     </script>
+
+    <!-- Modal: Tambah Keahlian dari Dashboard -->
+    <div class="dash-modal-overlay" id="dashAddSkillModal" onclick="if(event.target === this) closeDashAddSkillModal()">
+        <div class="dash-modal-card">
+            <button type="button" onclick="closeDashAddSkillModal()" style="position: absolute; top: 1.15rem; right: 1.25rem; background: transparent; border: none; color: var(--text-muted); font-size: 1.25rem; cursor: pointer;">&times;</button>
+            <h3 id="dashAddSkillTitle" style="font-size: 1.18rem; font-weight: 800; color: #fff; margin-bottom: 0.3rem; display: flex; align-items: center; gap: 0.5rem;">
+                Tambah Keahlian
+            </h3>
+            <p id="dashAddSkillDesc" style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1rem;">
+                Pilih keahlian yang ingin kamu tambahkan.
+            </p>
+
+            <form action="{{ route('user.profile.addSkill') }}" method="POST" onsubmit="return validateDashSkillForm()">
+                @csrf
+                <input type="hidden" name="type" id="dashSkillTypeInput" value="teach">
+                <input type="hidden" name="level" value="beginner">
+                <input type="hidden" name="skill_id" id="dashSelectedSkillId" required>
+
+                <div class="practice-filter-row" style="margin-bottom: 0.65rem;">
+                    <div class="practice-search-wrap">
+                        <i class="fas fa-search" style="position: absolute; left: 0.9rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 0.82rem;"></i>
+                        <input type="text" id="dashSkillSearchInput" class="practice-search-input" style="padding-left: 2.35rem;" placeholder="Cari keahlian (Umum, Mahasiswa, SMK, SMA, SMP, SD...)" onkeyup="filterDashModalSkills()">
+                    </div>
+
+                    <div class="filter-dropdown-wrap" id="dashModalFilterWrap">
+                        <button type="button" class="btn-filter-lines" id="dashModalFilterBtn" onclick="toggleDashModalFilterMenu(event)">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                                <line x1="3" y1="6" x2="21" y2="6"></line>
+                                <line x1="6" y1="12" x2="18" y2="12"></line>
+                                <line x1="10" y1="18" x2="14" y2="18"></line>
+                            </svg>
+                            <span id="dashModalFilterLabel">Semua Kategori</span>
+                            <i class="fas fa-chevron-down" style="font-size: 0.65rem; opacity: 0.75;"></i>
+                        </button>
+                        <div class="filter-dropdown-menu" id="dashModalFilterMenu">
+                            <button type="button" class="filter-dropdown-item active" data-cat="Semua" onclick="setDashModalCategory('Semua', 'Semua Kategori')">
+                                <span>Semua Kategori</span>
+                                <i class="fas fa-check text-xs"></i>
+                            </button>
+                            @foreach(($categories ?? collect()) as $cat)
+                                <button type="button" class="filter-dropdown-item" data-cat="{{ $cat->name }}" onclick="setDashModalCategory('{{ addslashes($cat->name) }}', '{{ addslashes($cat->name) }}')">
+                                    <span>{{ $cat->name }}</span>
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                    <span style="font-size: 0.7rem; font-weight: 800; letter-spacing: 0.05em; color: var(--text-muted);">PILIH KEAHLIAN</span>
+                    <span style="font-size: 0.72rem; color: var(--text-muted);">Tersedia <strong id="dashModalVisibleCount" style="color: #a78bfa;">{{ ($allSkills ?? collect())->count() }}</strong> keahlian</span>
+                </div>
+
+                <div style="max-height: 240px; overflow-y: auto; background: rgba(12, 8, 34, 0.7); border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 12px; padding: 0.45rem;">
+                    @foreach(($allSkills ?? collect()) as $sk)
+                        <div class="dash-skill-pick-item" data-name="{{ strtolower($sk->name) }}" data-category="{{ $sk->category?->name ?? 'Umum' }}" onclick="selectDashModalSkill({{ $sk->id }}, '{{ addslashes($sk->name) }}', this)">
+                            <div style="flex: 1; padding-right: 0.5rem;">
+                                <div style="font-size: 0.84rem; font-weight: 700; color: #fff;">{{ $sk->name }}</div>
+                                <div style="font-size: 0.7rem; color: #a78bfa; margin-top: 2px;">{{ $sk->category?->name ?? 'Umum' }}</div>
+                            </div>
+                            <i class="far fa-circle dash-pick-icon" style="color: rgba(255,255,255,0.28);"></i>
+                        </div>
+                    @endforeach
+                    <div id="dashModalEmptyMsg" style="display: none; text-align: center; padding: 1.5rem; color: var(--text-muted); font-size: 0.82rem;">
+                        Tidak ada keahlian yang cocok.
+                    </div>
+                </div>
+
+                <div id="dashSelectedNotice" style="margin-top: 0.5rem; font-size: 0.78rem; color: var(--accent); font-weight: 600;">
+                    Silakan klik salah satu keahlian pada daftar di atas.
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 0.65rem; margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid rgba(255,255,255,0.08);">
+                    <button type="button" onclick="closeDashAddSkillModal()" style="padding: 0.55rem 1.1rem; border-radius: 10px; border: 1px solid rgba(255,255,255,0.18); background: transparent; color: #fff; font-weight: 600; cursor: pointer;">Batal</button>
+                    <button type="submit" style="padding: 0.55rem 1.25rem; border-radius: 10px; border: none; background: linear-gradient(135deg, #7c5cff, #6366f1); color: #fff; font-weight: 700; cursor: pointer;">
+                        <i class="fas fa-check mr-1"></i> Simpan ke Profil
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 </body>
 </html>

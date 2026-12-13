@@ -12,7 +12,9 @@ import {
   Alert,
   Vibration,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
   currentUser,
@@ -56,6 +58,9 @@ const getTierName = (xp) => {
 };
 
 export default function HomeScreen({ onNavigate }) {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isCompactWidth = width < 360;
   const [user, setUser] = useState(currentUser);
   const [pendingRequests, setPendingRequests] = useState(
     mobileAppState.pendingSwapRequests || []
@@ -74,13 +79,19 @@ export default function HomeScreen({ onNavigate }) {
   const [isNotifModalOpen, setIsNotifModalOpen] = useState(false);
   const [notificationsList, setNotificationsList] = useState([]);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+  const [respondingSwapId, setRespondingSwapId] = useState(null);
 
   // Add Skill Modal State
   const [isAddSkillModalOpen, setIsAddSkillModalOpen] = useState(false);
   const [addSkillType, setAddSkillType] = useState('teach'); // 'teach' | 'learn'
-  const [newSkillInput, setNewSkillInput] = useState('');
-  const [newSkillLevel, setNewSkillLevel] = useState('Beginner');
-  const [newSkillCategory, setNewSkillCategory] = useState('DESAIN');
+  const [allSkillsCatalog, setAllSkillsCatalog] = useState([]);
+  const [selectedModalSkillId, setSelectedModalSkillId] = useState(null);
+  const [modalSkillSearch, setModalSkillSearch] = useState('');
+  const [modalCategoryFilter, setModalCategoryFilter] = useState('Semua');
+  const [selectedPracticeCategory, setSelectedPracticeCategory] = useState('Semua');
+  const [practiceSearchQuery, setPracticeSearchQuery] = useState('');
+  const [isPracticeCatOpen, setIsPracticeCatOpen] = useState(false);
+  const [isModalCatOpen, setIsModalCatOpen] = useState(false);
 
   // User Skills Local State for instant reactive addition
   const [userTeachSkills, setUserTeachSkills] = useState(() => {
@@ -676,8 +687,13 @@ export default function HomeScreen({ onNavigate }) {
         if (data.active_swaps && Array.isArray(data.active_swaps)) {
           setActiveSwaps(data.active_swaps);
         }
-        if (data.pending_swaps && Array.isArray(data.pending_swaps)) {
-          setPendingRequests(data.pending_swaps);
+        const rawIncoming = Array.isArray(data.incoming_pending_swaps)
+          ? data.incoming_pending_swaps
+          : (Array.isArray(data.pending_swaps)
+            ? data.pending_swaps.filter((s) => Number(s.partner_id) === Number(user?.id) && s.status === 'pending')
+            : null);
+        if (rawIncoming) {
+          setPendingRequests(rawIncoming);
         }
       }
     } catch (e) {
@@ -685,24 +701,67 @@ export default function HomeScreen({ onNavigate }) {
     }
   };
 
-  // Fetch notifications periodically
+  // Fetch notifications & incoming swap confirmations periodically
   const fetchNotifications = async () => {
     try {
       const res = await apiService.getNotifications();
-      if (res && res.data) {
-        setNotificationsList(res.data);
-        setUnreadNotifCount(res.unread_count || 0);
+      if (res) {
+        if (Array.isArray(res.data)) {
+          setNotificationsList(res.data);
+        }
+        if (Array.isArray(res.pending_swaps)) {
+          setPendingRequests(res.pending_swaps);
+        }
+        setUnreadNotifCount(Number(res.unread_count || 0));
       }
     } catch (e) {
       // Quiet fallback
     }
   };
 
+  const handleRespondSwapInNotif = async (swapId, action) => {
+    if (!swapId || respondingSwapId === swapId) return;
+    setRespondingSwapId(swapId);
+    try {
+      const res = action === 'accept'
+        ? await apiService.acceptSwap(swapId)
+        : await apiService.rejectSwap(swapId);
+      if (res && (res.ok || res.status === 'success')) {
+        setPendingRequests((prev) => prev.filter((item) => item.id !== swapId));
+        fetchNotifications();
+        fetchDashboardData();
+        if (action === 'accept') {
+          setIsNotifModalOpen(false);
+          Alert.alert(
+            'Swap Disetujui! 🎉',
+            res?.message || 'Ruang obrolan dan sesi pertukaran skill telah aktif.'
+          );
+          if (onNavigate) onNavigate('swaps');
+        } else {
+          Alert.alert('Info', res?.message || 'Permintaan swap telah ditolak.');
+        }
+      } else {
+        setPendingRequests((prev) => prev.filter((item) => item.id !== swapId));
+        fetchNotifications();
+        Alert.alert('Perhatian', res?.message || 'Permintaan swap sudah diproses sebelumnya.');
+      }
+    } catch (e) {
+      Alert.alert('Error', 'Terjadi kesalahan jaringan.');
+    } finally {
+      setRespondingSwapId(null);
+    }
+  };
+
   useEffect(() => {
     fetchDashboardData();
     fetchNotifications();
-    const dashTimer = setInterval(fetchDashboardData, 12000);
-    const notifTimer = setInterval(fetchNotifications, 12000);
+    apiService.getSkills().then((res) => {
+      if (Array.isArray(res) && res.length > 0) {
+        setAllSkillsCatalog(res);
+      }
+    }).catch(() => {});
+    const dashTimer = setInterval(fetchDashboardData, 4500);
+    const notifTimer = setInterval(fetchNotifications, 4500);
     return () => {
       clearInterval(dashTimer);
       clearInterval(notifTimer);
@@ -868,51 +927,87 @@ export default function HomeScreen({ onNavigate }) {
     }
   };
 
+  // Category & Skill Memoized Lists
+  const catalogCategories = React.useMemo(() => {
+    const cats = new Set();
+    allSkillsCatalog.forEach((s) => {
+      if (s.category?.name) cats.add(s.category.name);
+    });
+    return ['Semua', ...Array.from(cats)];
+  }, [allSkillsCatalog]);
+
+  const modalFilteredSkills = React.useMemo(() => {
+    const q = modalSkillSearch.toLowerCase().trim();
+    return allSkillsCatalog.filter((sk) => {
+      const catName = sk.category?.name || 'Umum';
+      const matchCat = modalCategoryFilter === 'Semua' || catName === modalCategoryFilter;
+      if (!matchCat) return false;
+      if (!q) return true;
+      return sk.name?.toLowerCase().includes(q) || catName.toLowerCase().includes(q);
+    });
+  }, [allSkillsCatalog, modalCategoryFilter, modalSkillSearch]);
+
+  const practiceCategories = React.useMemo(() => {
+    const cats = new Set();
+    userLearnSkills.forEach((u) => {
+      if (u.category) cats.add(u.category);
+    });
+    return ['Semua', ...Array.from(cats)];
+  }, [userLearnSkills]);
+
+  const practiceFilteredList = React.useMemo(() => {
+    const q = practiceSearchQuery.toLowerCase().trim();
+    return userLearnSkills.filter((item) => {
+      const cat = item.category || 'Umum';
+      const matchCat = selectedPracticeCategory === 'Semua' || cat === selectedPracticeCategory;
+      if (!matchCat) return false;
+      if (!q) return true;
+      return item.name?.toLowerCase().includes(q) || cat.toLowerCase().includes(q);
+    });
+  }, [userLearnSkills, selectedPracticeCategory, practiceSearchQuery]);
+
   // Add Skill Handler
   const handleSaveSkill = async () => {
-    const trimmed = newSkillInput.trim();
-    if (!trimmed) {
-      Alert.alert('Perhatian', 'Nama keahlian wajib diisi.');
+    if (!selectedModalSkillId) {
+      Alert.alert('Pilih Keahlian', 'Silakan pilih salah satu keahlian dari daftar terlebih dahulu.');
       return;
     }
 
+    const chosenSkill = allSkillsCatalog.find((s) => s.id === selectedModalSkillId);
+    const skillName = chosenSkill ? chosenSkill.name : 'Keahlian';
+    const catName = chosenSkill?.category?.name || 'Umum';
+
     try {
-      const allSkills = await apiService.getSkills();
-      const matchedSkill = allSkills?.find(
-        (s) => s.name.toLowerCase() === trimmed.toLowerCase()
-      );
-      if (matchedSkill) {
-        await apiService.addUserSkill(
-          matchedSkill.id,
-          addSkillType,
-          newSkillLevel.toLowerCase()
-        );
-      }
+      await apiService.addUserSkill(selectedModalSkillId, addSkillType, 'beginner');
     } catch (e) {
       console.log('Notice adding skill:', e);
     }
 
     if (addSkillType === 'teach') {
-      setUserTeachSkills((prev) => [
-        ...prev,
-        { name: trimmed, level: newSkillLevel, category: newSkillCategory },
-      ]);
-      Alert.alert('Sukses', `Keahlian "${trimmed}" berhasil ditambahkan ke profil mengajar Anda!`);
+      setUserTeachSkills((prev) => {
+        const filtered = prev.filter((s) => s.name !== skillName);
+        return [...filtered, { id: selectedModalSkillId, name: skillName, category: catName }];
+      });
+      Alert.alert('Sukses', `Keahlian "${skillName}" berhasil ditambahkan ke profil mengajar Anda!`);
     } else {
-      setUserLearnSkills((prev) => [
-        ...prev,
-        {
-          name: trimmed,
-          category: newSkillCategory,
-          level: newSkillLevel.toUpperCase(),
-          soalCount: 8,
-          xpBonus: 120,
-        },
-      ]);
-      Alert.alert('Sukses', `Skill "${trimmed}" siap dilatih di arena kuis!`);
+      setUserLearnSkills((prev) => {
+        const filtered = prev.filter((s) => s.name !== skillName);
+        return [
+          ...filtered,
+          {
+            id: selectedModalSkillId,
+            name: skillName,
+            category: catName,
+            soalCount: 10,
+            xpBonus: 150,
+          },
+        ];
+      });
+      Alert.alert('Sukses', `Skill "${skillName}" siap dilatih di arena kuis!`);
     }
 
-    setNewSkillInput('');
+    setSelectedModalSkillId(null);
+    setModalSkillSearch('');
     setIsAddSkillModalOpen(false);
     fetchDashboardData();
   };
@@ -942,7 +1037,11 @@ export default function HomeScreen({ onNavigate }) {
     <View style={styles.container}>
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          isCompactWidth && { paddingHorizontal: 12 },
+          { paddingBottom: Math.max(insets.bottom + 84, 96) },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         {/* TOP NAVBAR / GREETING BAR (Ikon Logout dihapus dari header) */}
@@ -1152,6 +1251,9 @@ export default function HomeScreen({ onNavigate }) {
                 activeOpacity={0.8}
                 onPress={() => {
                   setAddSkillType('teach');
+                  setModalCategoryFilter('Semua');
+                  setModalSkillSearch('');
+                  setSelectedModalSkillId(null);
                   setIsAddSkillModalOpen(true);
                 }}
               >
@@ -1171,8 +1273,13 @@ export default function HomeScreen({ onNavigate }) {
                       style={{ marginRight: 4 }}
                     />
                     <Text style={styles.skillChipText}>
-                      {sk.name} ({sk.level || 'Beginner'})
+                      {sk.name}
                     </Text>
+                    {sk.category ? (
+                      <View style={{ backgroundColor: 'rgba(124, 92, 255, 0.2)', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, marginLeft: 6 }}>
+                        <Text style={{ color: '#c4b5fd', fontSize: 10, fontWeight: '700' }}>{sk.category}</Text>
+                      </View>
+                    ) : null}
                   </View>
                 ))
               ) : (
@@ -1215,6 +1322,10 @@ export default function HomeScreen({ onNavigate }) {
                 activeOpacity={0.8}
                 onPress={() => {
                   setAddSkillType('learn');
+                  setModalCategoryFilter('Semua');
+                  setModalSkillSearch('');
+                  setSelectedModalSkillId(null);
+                  setIsModalCatOpen(false);
                   setIsAddSkillModalOpen(true);
                 }}
               >
@@ -1222,16 +1333,105 @@ export default function HomeScreen({ onNavigate }) {
               </TouchableOpacity>
             </View>
 
+            {/* Search + 3-Line Filter Dropdown (Only when user has learn skills) */}
+            {userLearnSkills.length > 0 && (
+              <View style={{ marginBottom: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: '#0f0b24', borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)', borderRadius: 10, paddingHorizontal: 10 }}>
+                    <Ionicons name="search" size={15} color="#8f8bb0" style={{ marginRight: 6 }} />
+                    <TextInput
+                      style={{ flex: 1, color: '#fff', fontSize: 12.5, paddingVertical: 8 }}
+                      placeholder="Cari skill target belajar..."
+                      placeholderTextColor="#64748b"
+                      value={practiceSearchQuery}
+                      onChangeText={setPracticeSearchQuery}
+                    />
+                    {practiceSearchQuery.length > 0 && (
+                      <TouchableOpacity onPress={() => setPracticeSearchQuery('')}>
+                        <Ionicons name="close-circle" size={16} color="#8f8bb0" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setIsPracticeCatOpen((v) => !v)}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      backgroundColor: isPracticeCatOpen ? 'rgba(124, 92, 255, 0.24)' : 'rgba(124, 92, 255, 0.14)',
+                      borderWidth: 1,
+                      borderColor: isPracticeCatOpen ? '#7c5cff' : 'rgba(124, 92, 255, 0.34)',
+                      borderRadius: 10,
+                      paddingHorizontal: 11,
+                      paddingVertical: 9,
+                      maxWidth: 150,
+                    }}
+                  >
+                    <Ionicons name="filter" size={14} color="#a78bfa" style={{ marginRight: 5 }} />
+                    <Text style={{ color: '#e2dcf7', fontSize: 11.5, fontWeight: '700', marginRight: 4 }} numberOfLines={1}>
+                      {selectedPracticeCategory === 'Semua' ? 'Kategori' : selectedPracticeCategory}
+                    </Text>
+                    <Ionicons name={isPracticeCatOpen ? 'chevron-up' : 'chevron-down'} size={13} color="#94a3b8" />
+                  </TouchableOpacity>
+                </View>
+
+                {isPracticeCatOpen && (
+                  <View style={{ marginTop: 6, backgroundColor: '#15103a', borderWidth: 1, borderColor: 'rgba(124, 92, 255, 0.38)', borderRadius: 12, padding: 4, maxHeight: 180 }}>
+                    <ScrollView nestedScrollEnabled={true} showsVerticalScrollIndicator={true}>
+                      {practiceCategories.map((cat) => {
+                        const active = selectedPracticeCategory === cat;
+                        return (
+                          <TouchableOpacity
+                            key={cat}
+                            onPress={() => {
+                              setSelectedPracticeCategory(cat);
+                              setIsPracticeCatOpen(false);
+                            }}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              paddingVertical: 8,
+                              paddingHorizontal: 10,
+                              borderRadius: 8,
+                              backgroundColor: active ? 'rgba(47, 216, 160, 0.15)' : 'transparent',
+                            }}
+                          >
+                            <Text style={{ color: active ? '#2fd8a0' : '#cbd5e1', fontSize: 12.5, fontWeight: active ? '700' : '600' }}>
+                              {cat === 'Semua' ? 'Semua Kategori' : cat}
+                            </Text>
+                            {active && <Ionicons name="checkmark-circle" size={15} color="#2fd8a0" />}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                )}
+              </View>
+            )}
+
             {/* Practice Skill Cards List */}
             <View style={styles.practiceSkillsList}>
-              {userLearnSkills.length > 0 ? (
-                userLearnSkills.map((item, idx) => (
-                  <View key={idx} style={styles.practiceSkillCard}>
+              {userLearnSkills.length === 0 ? (
+                <View style={styles.emptySkillsBox}>
+                  <Ionicons
+                    name="school-outline"
+                    size={28}
+                    color="#64748b"
+                  />
+                  <Text style={styles.emptySkillsText}>
+                    Belum ada target belajar di profilmu. Ketuk "+ Tambah" untuk memilih skill.
+                  </Text>
+                </View>
+              ) : practiceFilteredList.length > 0 ? (
+                practiceFilteredList.map((item, idx) => (
+                  <View key={`${item.id || item.name}-${idx}`} style={styles.practiceSkillCard}>
                     <View style={styles.practiceCardInfo}>
                       <View style={styles.practiceBadgeRow}>
                         <View style={styles.catLevelBadge}>
-                          <Text style={styles.catLevelBadgeText}>
-                            {item.category} • {item.level}
+                          <Text style={styles.catLevelBadgeText} numberOfLines={1}>
+                            {item.category}
                           </Text>
                         </View>
                         <View style={styles.streakXpBadge}>
@@ -1242,7 +1442,7 @@ export default function HomeScreen({ onNavigate }) {
                             style={{ marginRight: 3 }}
                           />
                           <Text style={styles.streakXpBadgeText}>
-                            {item.soalCount || 8} Soal • +{item.xpBonus || 120} XP
+                            {item.soalCount || 10} Soal • +{item.xpBonus || 150} XP
                           </Text>
                         </View>
                       </View>
@@ -1267,12 +1467,12 @@ export default function HomeScreen({ onNavigate }) {
               ) : (
                 <View style={styles.emptySkillsBox}>
                   <Ionicons
-                    name="school-outline"
+                    name="search-outline"
                     size={28}
                     color="#64748b"
                   />
                   <Text style={styles.emptySkillsText}>
-                    Belum ada skill yang ingin dipelajari. Ketuk "+ Tambah" untuk memulai belajar.
+                    Tidak ada target belajar yang cocok pada kategori atau pencarian ini.
                   </Text>
                 </View>
               )}
@@ -1377,7 +1577,15 @@ export default function HomeScreen({ onNavigate }) {
         visible={isPracticeModalOpen}
         onRequestClose={() => setIsPracticeModalOpen(false)}
       >
-        <View style={styles.duoModalRoot}>
+        <View
+          style={[
+            styles.duoModalRoot,
+            {
+              paddingTop: Math.max(insets.top, 14),
+              paddingBottom: Math.max(insets.bottom, 12),
+            },
+          ]}
+        >
           {/* Header Bar */}
           <View style={styles.duoHeaderBar}>
             <TouchableOpacity
@@ -1655,70 +1863,140 @@ export default function HomeScreen({ onNavigate }) {
 
             <Text style={styles.addSkillSubtitle}>
               {addSkillType === 'teach'
-                ? 'Masukkan keahlian yang siap kamu bagikan kepada rekan belajar.'
+                ? 'Pilih keahlian yang siap kamu bagikan kepada rekan belajar.'
                 : 'Pilih keahlian yang ingin kamu kuasai dan latih di arena kuis.'}
             </Text>
 
-            {/* Input Name */}
-            <Text style={styles.inputFieldLabel}>NAMA KEAHLIAN</Text>
-            <TextInput
-              style={styles.textInputBox}
-              placeholder="Contoh: Flutter Mobile, Copywriting..."
-              placeholderTextColor="#64748b"
-              value={newSkillInput}
-              onChangeText={setNewSkillInput}
-            />
-
-            {/* Category Select Buttons */}
-            <Text style={[styles.inputFieldLabel, { marginTop: 12 }]}>
-              KATEGORI
-            </Text>
-            <View style={styles.categoryPickerRow}>
-              {['DESAIN', 'TEKNOLOGI', 'BISNIS', 'BAHASA'].map((cat) => (
-                <TouchableOpacity
-                  key={cat}
-                  style={[
-                    styles.catChoiceBtn,
-                    newSkillCategory === cat && styles.catChoiceBtnActive,
-                  ]}
-                  onPress={() => setNewSkillCategory(cat)}
-                >
-                  <Text
-                    style={[
-                      styles.catChoiceBtnText,
-                      newSkillCategory === cat && styles.catChoiceBtnTextActive,
-                    ]}
-                  >
-                    {cat}
-                  </Text>
+            {/* Search Skill */}
+            <Text style={styles.inputFieldLabel}>CARI &amp; PILIH KEAHLIAN</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#0f0b24', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', borderRadius: 12, paddingHorizontal: 12, marginBottom: 10 }}>
+              <Ionicons name="search" size={16} color="#94a3b8" style={{ marginRight: 8 }} />
+              <TextInput
+                style={{ flex: 1, color: '#fff', fontSize: 13.5, paddingVertical: 10 }}
+                placeholder="Ketik nama keahlian (Umum, SMK, SMP, SD...)"
+                placeholderTextColor="#64748b"
+                value={modalSkillSearch}
+                onChangeText={setModalSkillSearch}
+              />
+              {modalSkillSearch.length > 0 && (
+                <TouchableOpacity onPress={() => setModalSkillSearch('')}>
+                  <Ionicons name="close-circle" size={17} color="#94a3b8" />
                 </TouchableOpacity>
-              ))}
+              )}
             </View>
 
-            {/* Level Select Buttons */}
-            <Text style={[styles.inputFieldLabel, { marginTop: 12 }]}>
-              TINGKAT KEMAHIRAN
-            </Text>
-            <View style={styles.categoryPickerRow}>
-              {['Beginner', 'Intermediate', 'Expert'].map((lvl) => (
-                <TouchableOpacity
-                  key={lvl}
-                  style={[
-                    styles.catChoiceBtn,
-                    newSkillLevel === lvl && styles.catChoiceBtnActive,
-                  ]}
-                  onPress={() => setNewSkillLevel(lvl)}
-                >
-                  <Text
-                    style={[
-                      styles.catChoiceBtnText,
-                      newSkillLevel === lvl && styles.catChoiceBtnTextActive,
-                    ]}
-                  >
-                    {lvl}
+            {/* Category 3-Line Filter Dropdown */}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <Text style={styles.inputFieldLabel}>FILTER KATEGORI</Text>
+              <Text style={{ color: '#94a3b8', fontSize: 11, fontWeight: '600' }}>
+                Tersedia <Text style={{ color: '#a78bfa', fontWeight: '800' }}>{modalFilteredSkills.length}</Text> keahlian
+              </Text>
+            </View>
+            <View style={{ marginBottom: 10 }}>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setIsModalCatOpen((v) => !v)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  backgroundColor: isModalCatOpen ? 'rgba(124, 92, 255, 0.2)' : '#0f0b24',
+                  borderWidth: 1,
+                  borderColor: isModalCatOpen ? '#7c5cff' : 'rgba(124, 92, 255, 0.32)',
+                  borderRadius: 12,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                  <Ionicons name="filter" size={15} color="#a78bfa" style={{ marginRight: 8 }} />
+                  <Text style={{ color: '#8f8bb0', fontSize: 12.5, marginRight: 4 }}>Kategori:</Text>
+                  <Text style={{ color: '#ffffff', fontSize: 12.5, fontWeight: '700', flex: 1 }} numberOfLines={1}>
+                    {modalCategoryFilter === 'Semua' ? 'Semua Kategori' : modalCategoryFilter}
                   </Text>
-                </TouchableOpacity>
-              ))}
+                </View>
+                <Ionicons name={isModalCatOpen ? 'chevron-up' : 'chevron-down'} size={16} color="#94a3b8" />
+              </TouchableOpacity>
+
+              {isModalCatOpen && (
+                <View style={{ marginTop: 6, backgroundColor: '#15103a', borderWidth: 1, borderColor: 'rgba(124, 92, 255, 0.38)', borderRadius: 12, padding: 4, maxHeight: 165 }}>
+                  <ScrollView nestedScrollEnabled={true} showsVerticalScrollIndicator={true}>
+                    {catalogCategories.map((cat) => {
+                      const active = modalCategoryFilter === cat;
+                      return (
+                        <TouchableOpacity
+                          key={cat}
+                          onPress={() => {
+                            setModalCategoryFilter(cat);
+                            setIsModalCatOpen(false);
+                          }}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            paddingVertical: 8,
+                            paddingHorizontal: 10,
+                            borderRadius: 8,
+                            backgroundColor: active ? 'rgba(124, 92, 255, 0.2)' : 'transparent',
+                          }}
+                        >
+                          <Text style={{ color: active ? '#fff' : '#cbd5e1', fontSize: 12.5, fontWeight: active ? '700' : '600' }}>
+                            {cat === 'Semua' ? 'Semua Kategori' : cat}
+                          </Text>
+                          {active && <Ionicons name="checkmark-circle" size={16} color="#7c5cff" />}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              )}
+            </View>
+
+            {/* Selectable Skills List */}
+            <View style={{ maxHeight: 220, backgroundColor: '#0c0822', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', borderRadius: 12, padding: 6 }}>
+              <ScrollView nestedScrollEnabled={true} showsVerticalScrollIndicator={true}>
+                {modalFilteredSkills.length === 0 ? (
+                  <View style={{ padding: 20, alignItems: 'center' }}>
+                    <Ionicons name="search-outline" size={24} color="#64748b" />
+                    <Text style={{ color: '#94a3b8', fontSize: 12.5, marginTop: 6, textAlign: 'center' }}>
+                      Tidak ada keahlian yang cocok.
+                    </Text>
+                  </View>
+                ) : (
+                  modalFilteredSkills.map((sk) => {
+                    const isSelected = selectedModalSkillId === sk.id;
+                    return (
+                      <TouchableOpacity
+                        key={sk.id}
+                        onPress={() => setSelectedModalSkillId(sk.id)}
+                        activeOpacity={0.8}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          paddingVertical: 9,
+                          paddingHorizontal: 10,
+                          borderRadius: 10,
+                          marginBottom: 4,
+                          backgroundColor: isSelected ? 'rgba(124, 92, 255, 0.22)' : 'rgba(255,255,255,0.02)',
+                          borderWidth: 1,
+                          borderColor: isSelected ? '#7c5cff' : 'transparent',
+                        }}
+                      >
+                        <View style={{ flex: 1, marginRight: 8 }}>
+                          <Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>{sk.name}</Text>
+                          <Text style={{ color: '#a78bfa', fontSize: 11, marginTop: 2 }}>{sk.category?.name || 'Umum'}</Text>
+                        </View>
+                        <Ionicons
+                          name={isSelected ? 'checkmark-circle' : 'radio-button-off'}
+                          size={18}
+                          color={isSelected ? '#7c5cff' : 'rgba(255,255,255,0.22)'}
+                        />
+                      </TouchableOpacity>
+                    );
+                  })
+                )}
+              </ScrollView>
             </View>
 
             {/* Action Buttons */}
@@ -1783,8 +2061,54 @@ export default function HomeScreen({ onNavigate }) {
 
             <ScrollView
               showsVerticalScrollIndicator={false}
-              style={{ maxHeight: 380, marginTop: 10 }}
+              style={{ maxHeight: 420, marginTop: 10 }}
             >
+              {pendingRequests.length > 0 && (
+                <View style={{ marginBottom: 12 }}>
+                  <Text style={styles.notifSectionTitle}>
+                    AJAKAN SWAP MENUNGGU KONFIRMASI ({pendingRequests.length})
+                  </Text>
+                  {pendingRequests.map((req) => (
+                    <View key={`swap-req-${req.id}`} style={styles.notifSwapCard}>
+                      <Text style={styles.notifSwapTitle}>
+                        {req.requester?.name || 'Rekan Komunitas'} mengajak Swap! 🤝
+                      </Text>
+                      <Text style={styles.notifSwapMeta}>
+                        Ingin belajar: <Text style={{ color: '#2fd8a0', fontWeight: '700' }}>{req.partner_skill?.name || req.partnerSkill?.name || 'Skill Anda'}</Text>
+                        {'\n'}Menawarkan: <Text style={{ color: '#c4b5fd', fontWeight: '700' }}>{req.requester_skill?.name || req.requesterSkill?.name || 'Skill Mitra'}</Text>
+                      </Text>
+                      {req.message ? (
+                        <Text style={styles.notifSwapMsg}>&ldquo;{req.message}&rdquo;</Text>
+                      ) : null}
+                      <View style={styles.notifSwapBtnRow}>
+                        <TouchableOpacity
+                          style={[
+                            styles.btnNotifAccept,
+                            respondingSwapId === req.id && { opacity: 0.55 },
+                          ]}
+                          disabled={respondingSwapId === req.id}
+                          onPress={() => handleRespondSwapInNotif(req.id, 'accept')}
+                        >
+                          <Text style={styles.btnNotifAcceptText}>
+                            {respondingSwapId === req.id ? 'Memproses...' : '✓ Setujui Swap'}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[
+                            styles.btnNotifReject,
+                            respondingSwapId === req.id && { opacity: 0.55 },
+                          ]}
+                          disabled={respondingSwapId === req.id}
+                          onPress={() => handleRespondSwapInNotif(req.id, 'reject')}
+                        >
+                          <Text style={styles.btnNotifRejectText}>Tolak</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+
               {notificationsList.length > 0 ? (
                 notificationsList.map((notif, idx) => (
                   <View
@@ -1796,9 +2120,9 @@ export default function HomeScreen({ onNavigate }) {
                   >
                     <View style={styles.notifIconCircle}>
                       <Ionicons
-                        name="chatbubble-ellipses-outline"
+                        name={notif.type === 'swap_request' ? 'swap-horizontal' : 'chatbubble-ellipses-outline'}
                         size={16}
-                        color="#a78bfa"
+                        color={notif.type === 'swap_request' ? '#2fd8a0' : '#a78bfa'}
                       />
                     </View>
                     <View style={{ flex: 1, marginLeft: 10 }}>
@@ -1806,7 +2130,7 @@ export default function HomeScreen({ onNavigate }) {
                         {notif.title || 'Pemberitahuan SkillSwap'}
                       </Text>
                       <Text style={styles.notifItemDesc}>
-                        {notif.message || notif.data?.message || 'Ada pembaruan aktivitas.'}
+                        {notif.body || notif.message || notif.data?.message || 'Ada pembaruan aktivitas.'}
                       </Text>
                       <Text style={styles.notifItemTime}>
                         {notif.created_at || 'Baru saja'}
@@ -1814,7 +2138,7 @@ export default function HomeScreen({ onNavigate }) {
                     </View>
                   </View>
                 ))
-              ) : (
+              ) : pendingRequests.length === 0 ? (
                 <View style={styles.emptyNotifBox}>
                   <Ionicons
                     name="notifications-off-outline"
@@ -1825,7 +2149,7 @@ export default function HomeScreen({ onNavigate }) {
                     Belum ada pemberitahuan baru saat ini.
                   </Text>
                 </View>
-              )}
+              ) : null}
             </ScrollView>
           </View>
         </View>
@@ -1843,7 +2167,15 @@ export default function HomeScreen({ onNavigate }) {
           activeOpacity={1}
           onPress={() => setIsDrawerOpen(false)}
         >
-          <View style={styles.drawerCard}>
+          <View
+            style={[
+              styles.drawerCard,
+              {
+                paddingTop: Math.max(insets.top, 18),
+                paddingBottom: Math.max(insets.bottom, 20),
+              },
+            ]}
+          >
             {/* Drawer User Header */}
             <View style={styles.drawerUserBox}>
               <View style={styles.drawerAvatar}>
@@ -2778,6 +3110,43 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  notifSectionTitle: {
+    color: '#2fd8a0',
+    fontSize: 10.5,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    marginBottom: 8,
+  },
+  notifSwapCard: {
+    backgroundColor: 'rgba(47, 216, 160, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(47, 216, 160, 0.4)',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 8,
+  },
+  notifSwapTitle: { color: '#ffffff', fontSize: 13, fontWeight: '800', marginBottom: 4 },
+  notifSwapMeta: { color: '#cbd5e1', fontSize: 11.5, lineHeight: 16 },
+  notifSwapMsg: { color: '#a5b4fc', fontSize: 11, fontStyle: 'italic', marginTop: 4 },
+  notifSwapBtnRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  btnNotifAccept: {
+    flex: 1,
+    backgroundColor: '#2fd8a0',
+    borderRadius: 9,
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  btnNotifAcceptText: { color: '#0c0822', fontWeight: '900', fontSize: 12 },
+  btnNotifReject: {
+    paddingHorizontal: 14,
+    backgroundColor: 'rgba(255, 92, 122, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 92, 122, 0.4)',
+    borderRadius: 9,
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  btnNotifRejectText: { color: '#ff5c7a', fontWeight: '800', fontSize: 12 },
   notifItemTitle: {
     color: '#ffffff',
     fontSize: 12.5,

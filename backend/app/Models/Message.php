@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 class Message extends Model
 {
@@ -65,6 +66,13 @@ class Message extends Model
         if (in_array($this->type, ['image', 'document', 'file', 'audio', 'voice', 'video_call', 'swapbot'], true) || $this->isSwapBot()) {
             $decoded = json_decode((string) $this->body, true);
             if (is_array($decoded)) {
+                if (! empty($decoded['url']) && is_string($decoded['url'])) {
+                    $normalized = User::normalizeStoredAvatarValue($decoded['url']);
+                    if (str_starts_with($normalized, '/uploads/')) {
+                        $decoded['url'] = url($normalized);
+                    }
+                }
+
                 return $decoded;
             }
         }
@@ -121,6 +129,7 @@ class Message extends Model
             if ($att && ($att['call_status'] ?? '') === 'missed') {
                 return '📞 Panggilan tak terjawab';
             }
+
             return '📹 Panggilan Video';
         }
 
@@ -149,12 +158,13 @@ class Message extends Model
                     }
                 }
                 if (! empty($att['message'])) {
-                    return '🤖 ' . \Illuminate\Support\Str::limit(strip_tags((string) $att['message']), 42);
+                    return '🤖 '.Str::limit(strip_tags((string) $att['message']), 42);
                 }
                 if (! empty($att['chat_message'])) {
-                    return '🤖 ' . \Illuminate\Support\Str::limit(strip_tags((string) $att['chat_message']), 42);
+                    return '🤖 '.Str::limit(strip_tags((string) $att['chat_message']), 42);
                 }
             }
+
             return '🤖 SwapBot AI';
         }
 
@@ -166,15 +176,16 @@ class Message extends Model
                     return $dec['call_status'] === 'missed' ? '📞 Panggilan tak terjawab' : '📹 Panggilan Video';
                 }
                 if (! empty($dec['message'])) {
-                    return '🤖 ' . \Illuminate\Support\Str::limit(strip_tags((string) $dec['message']), 42);
+                    return '🤖 '.Str::limit(strip_tags((string) $dec['message']), 42);
                 }
                 if (! empty($dec['chat_message'])) {
-                    return '🤖 ' . \Illuminate\Support\Str::limit(strip_tags((string) $dec['chat_message']), 42);
+                    return '🤖 '.Str::limit(strip_tags((string) $dec['chat_message']), 42);
                 }
             }
+
             return '🤖 SwapBot AI';
         }
 
-        return \Illuminate\Support\Str::limit($body, 42);
+        return Str::limit($body, 42);
     }
 }

@@ -125,7 +125,7 @@ export function ResourceSnippetCard({ payload }) {
       <View style={cardStyles.tagRow}>
         <View style={cardStyles.tagPill}>
           <Ionicons name="sparkles" size={11} color="#a78bfa" style={{ marginRight: 4 }} />
-          <Text style={cardStyles.tagText}>Rangkuman Instan SwapBot</Text>
+          <Text style={cardStyles.tagText}>Rangkuman Instan Swappin</Text>
         </View>
       </View>
     </View>
@@ -207,7 +207,7 @@ export function GamificationAndBattleCard({ payload, onNavigateBattle }) {
 
       {badges.length > 0 && (
         <View style={{ marginTop: 10 }}>
-          <Text style={cardStyles.sectionHeader}>BADGE APRESIASI SWAPBOT:</Text>
+          <Text style={cardStyles.sectionHeader}>BADGE APRESIASI SWAPPIN:</Text>
           <View style={cardStyles.badgeListRow}>
             {badges.map((b, idx) => (
               <View key={idx} style={cardStyles.badgePill}>
@@ -414,7 +414,7 @@ export function SwapBotNotesModal({ visible, notes, onClose }) {
               </View>
               <div>
                 <Text style={modalStyles.title}>Catatan Materi AI</Text>
-                <Text style={modalStyles.subtitle}>Dirangkum otomatis oleh SwapBot</Text>
+                <Text style={modalStyles.subtitle}>Dirangkum otomatis oleh Swappin</Text>
               </div>
             </View>
             <TouchableOpacity onPress={onClose} style={modalStyles.closeBtn}>
@@ -437,7 +437,7 @@ export function SwapBotNotesModal({ visible, notes, onClose }) {
                 <Ionicons name="sparkles" size={32} color="#64748b" style={{ marginBottom: 8 }} />
                 <Text style={modalStyles.emptyText}>Belum ada poin materi terdeteksi.</Text>
                 <Text style={modalStyles.emptySubtext}>
-                  SwapBot akan mencatat poin ilmu secara otomatis seiring obrolan berlangsung.
+                  Swappin akan mencatat poin ilmu secara otomatis seiring obrolan berlangsung.
                 </Text>
               </View>
             )}
@@ -494,7 +494,7 @@ export default function SwapBotMessageItem({
         <View style={styles.botAvatarCircle}>
           <Ionicons name="sparkles" size={13} color="#0c0822" />
         </View>
-        <Text style={styles.botHeaderName}>SwapBot</Text>
+        <Text style={styles.botHeaderName}>Swappin</Text>
         <View style={styles.aiBadge}>
           <Text style={styles.aiBadgeText}>AI FACILITATOR</Text>
         </View>

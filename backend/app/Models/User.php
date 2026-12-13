@@ -34,11 +34,53 @@ class User extends Authenticatable
     ];
 
     /**
+     * Resolve local or ephemeral tunnel avatar URLs dynamically to the active host.
+     */
+    public function getAvatarAttribute(?string $value): ?string
+    {
+        $raw = trim((string) ($value ?? ''));
+        if ($raw === '') {
+            return $value;
+        }
+
+        if (str_starts_with($raw, '/uploads/') || str_starts_with($raw, 'uploads/')) {
+            return url('/'.ltrim($raw, '/'));
+        }
+
+        if (preg_match('#^https?://(?:localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|[a-z0-9-]+\.trycloudflare\.com)(?::\d+)?(/uploads/.+)$#i', $raw, $matches)) {
+            return url($matches[1]);
+        }
+
+        return $raw;
+    }
+
+    /**
+     * Normalize any uploaded avatar URL back into a portable relative /uploads/... path when possible.
+     */
+    public static function normalizeStoredAvatarValue(?string $value): string
+    {
+        $raw = trim((string) ($value ?? ''));
+        if ($raw === '') {
+            return '';
+        }
+
+        if (str_starts_with($raw, '/uploads/') || str_starts_with($raw, 'uploads/')) {
+            return '/'.ltrim($raw, '/');
+        }
+
+        if (preg_match('#^https?://(?:localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|[a-z0-9-]+\.trycloudflare\.com)(?::\d+)?(/uploads/.+)$#i', $raw, $matches)) {
+            return $matches[1];
+        }
+
+        return $raw;
+    }
+
+    /**
      * Determine whether the user has uploaded or set a custom profile photo (not empty or stock placeholder).
      */
     public function getHasProfilePhotoAttribute(): bool
     {
-        $avatar = trim((string) ($this->avatar ?? ''));
+        $avatar = trim((string) ($this->getRawOriginal('avatar') ?? $this->avatar ?? ''));
         if ($avatar === '') {
             return false;
         }
